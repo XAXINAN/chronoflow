@@ -6,6 +6,18 @@
 
 2026-12-10 17:20（北京时间）开始本轮工作。用户随后明确要求先全量审查、再统一修复：先逐模块检查 Java、Python、Admin、Mobile，以及数据库、基础设施和文档，记录问题与未验证项；完成审查后集中修复、串行验证并整理交付。审查阶段保留现有工作区修改，不继续修改产品代码。每阶段汇报进度；原定 4–6 小时为估计，不能作为缩减全量审查或虚报完成的依据，达到该范围仍未完成时如实报告。本轮不构建 APK。
 
+## 2026-12-10 20:25 杭州上线
+
+杭州服务器（`8.136.20.182`，域名 `chronocloud.top`）已从旧镜像升级到本仓库版本：
+
+- 镜像：`chronoflow-ai:2.1.0`、`chronoflow-business:2.1.0`，构建自 `11d80ff17f7b`；摘要记录在服务器 `/root/cfdeploy/deploy-record.txt`，本机清单为 `dist/release/images-2.1.0-11d80ff17f7b.txt`。
+- 数据库：备份 `db-20261210T122008Z.dump` 后应用三个 20261210 迁移；新增 `chronoflow_app` 最小权限角色，Java 已以该角色连接。
+- 配置：Nginx 站点配置替换并通过 `nginx -t`；AI 容器改用独立证书副本 `/opt/chronoflow/certs/chronocloud.top`，并加 certbot deploy hook。
+- 验收：三个容器 healthy；`/api/health`、`/api/ready` 200；`/`、`/console/` 与静态资源 200；`/api/todos`、`/api/ai/*`、旧 `18443` 入口未认证均 401；Java 运行角色为 `chronoflow_app`，建表/读 AI 表/改审计均被拒绝。
+- 回滚：`AI_IMAGE=chronoflow-ai:2.0.0 BUSINESS_IMAGE=chronoflow-business:0.5.1` 重建，并恢复 `/root/cfdeploy/nginx-<ts>.conf`；详见服务器发布记录。
+
+本次部署的镜像是 `11d80ff`，而 Nginx 与 Compose 的后续修正（`2ee54c1`、`b666e7c`）只属于运行配置，不改变镜像内容。未做真机与真实第三方（短信/邮件/对象存储/实人认证/模型）端到端验证，也未发布新 APK。
+
 ## 2026-12-10 20:10 修复结果
 
 全量审查的 76 项已逐项处理，逐条状态与证据见[全量审查记录](full-review.md#修复结果2026-12-10-2010-复核)。摘要：

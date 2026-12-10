@@ -1,0 +1,50 @@
+// 直接测试 TS 源码，不依赖构建产物路径（原实现依赖 process.argv[2]，node --test 下必挂）。
+// 通过 node 的 TypeScript 类型擦除加载 .ts；--experimental-strip-types 在 Node 22+ 可用。
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const src = path.join(here, '..', 'src', 'features');
+
+const { occurrenceAt, nextOccurrence, isOccurrence } = await import(path.join(src, 'calendar', 'schedule.ts'));
+const { reminderCandidates } = await import(path.join(src, 'calendar', 'reminders.ts'));
+const { getScheduleUrgencyStats } = await import(path.join(src, 'statistics', 'statistics.ts'));
+
+const rule = { interval: 1, unit: 'month', end_type: 'count', end_value: 4 };
+const first = new Date(2026, 0, 31, 12);
+
+// 月末 clamp：1/31 → 2/28 → 3/31，且不产生漂移。
+assert.equal(occurrenceAt(first, rule, 1).getDate(), 28);
+assert.equal(occurrenceAt(first, rule, 2).getDate(), 31);
+
+const event = { id: 1, user_id: 1, title: 'x', start_at: first.toISOString(), recurrence: rule, skipped_dates: ['2026-02-28'] };
+assert.equal(isOccurrence(event, new Date(2026, 1, 28)), false);
+assert.equal(nextOccurrence(event, new Date(2026, 1, 1)).getMonth(), 2);
+assert.equal(getScheduleUrgencyStats([event], new Date(2026, 1, 1).getTime()).total, 1);
+
+// 非法间隔应当无效。
+assert.equal(nextOccurrence({ ...event, recurrence: { ...rule, interval: 0 } }, first), null);
+
+// 闰年 2/29 的年度重复保日期。
+assert.equal(occurrenceAt(new Date(2024, 1, 29, 12), { ...rule, unit: 'year' }, 4).getDate(), 29);
+
+// 远期日程：按日期结束的规则不受 10000 次上限限制。
+const longStart = new Date(2026, 0, 1, 12);
+const longRule = { interval: 1, unit: 'day', end_type: 'date', end_value: '2100-12-31' };
+const longEvent = { ...event, start_at: longStart.toISOString(), recurrence: longRule, skipped_dates: [] };
+const distantDay = new Date(longStart); distantDay.setDate(distantDay.getDate() + 15000);
+assert.equal(nextOccurrence(longEvent, distantDay).getTime(), distantDay.getTime());
+assert.equal(isOccurrence(longEvent, distantDay), true);
+assert.equal(nextOccurrence({ ...longEvent, recurrence: { ...longRule, end_value: '2030-01-01' } }, distantDay), null);
+assert.equal(nextOccurrence({ ...longEvent, recurrence: { ...longRule, end_type: 'count', end_value: 3 } }, new Date(2030, 0, 1)), null);
+
+// 提醒按触发时间排序，远期日程不会被近期日程饿死。
+const now = new Date(2026, 0, 1);
+const late = { ...event, id: 2, start_at: new Date(2026, 0, 20, 12).toISOString(), recurrence: null, reminder_minutes: 0 };
+const early = { ...late, id: 3, start_at: new Date(2026, 0, 2, 12).toISOString() };
+assert.deepEqual(reminderCandidates([late, early], now).map(item => item.event.id), [3, 2]);
+const distant = { ...late, id: 4, start_at: new Date(2026, 5, 1, 12).toISOString() };
+assert.deepEqual(reminderCandidates([distant], now).map(item => item.event.id), [4]);
+
+console.log('schedule and reminder tests passed');

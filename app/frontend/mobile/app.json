@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "时纪流",
+    "slug": "chronoflow",
+    "owner": "chronocloud",
+    "scheme": "chronoflow",
+    "icon": "./assets/icon.png",
+    "version": "1.0.6",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "extra": {
+      "eas": {
+        "projectId": "f72c5b79-c73a-428f-9580-8b83683a7993"
+      }
+    },
+    "plugins": [
+      "expo-notifications",
+      "./plugins/withChronoflowReleaseSigning",
+      "expo-secure-store",
+      "./plugins/withChronoflowSplash",
+      "./plugins/withChronoflowUpdater",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "用于在应用内完成人脸实名认证。",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "用于从相册中选择头像。",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.chronocloud.chronoflow",
+      "buildNumber": "5",
+      "infoPlist": {
+        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证。",
+        "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。"
+      }
+    },
+    "android": {
+      "package": "com.chronocloud.chronoflow",
+      "versionCode": 26,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#20211e"
+      }
+    }
+  }
+}

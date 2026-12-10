@@ -1,0 +1,112 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as Location from 'expo-location';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+
+export type PickedPlace = { name: string; latitude: number; longitude: number };
+type Props = { visible: boolean; onClose: () => void; onPick: (place: PickedPlace) => void };
+
+export default function MapPicker({ visible, onClose, onPick }: Props) {
+  const insets = useSafeAreaInsets();
+  const web = useRef<WebView<{}>>(null);
+  const [locationMessage, setLocationMessage] = useState('正在获取当前位置…');
+  const [locationDenied, setLocationDenied] = useState(false);
+  const [coordinates, setCoordinates] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!visible) { setReady(false); setCoordinates(null); return; }
+    let active = true;
+    setLocationMessage('正在获取当前位置…'); setLocationDenied(false);
+    void (async () => {
+      try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!active) return;
+        if (!permission.granted) { setLocationDenied(true); setLocationMessage('未开启定位，可搜索或拖动地图选点'); return; }
+        const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (active) { setCoordinates(position.coords); setLocationMessage(''); }
+      } catch { if (active) setLocationMessage('定位失败，可搜索或拖动地图选点'); }
+    })();
+    return () => { active = false; };
+  }, [visible]);
+  useEffect(() => {
+    if (!visible || !locationDenied) return;
+    let active = true;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      void (async () => {
+        try {
+          const permission = await Location.getForegroundPermissionsAsync();
+          if (!active || !permission.granted) return;
+          setLocationMessage('正在获取当前位置…');
+          const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          if (active) { setCoordinates(position.coords); setLocationDenied(false); setLocationMessage(''); }
+        } catch { if (active) setLocationMessage('定位失败，可搜索或拖动地图选点'); }
+      })();
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [visible, locationDenied]);
+  useEffect(() => {
+    if (ready && coordinates) web.current?.injectJavaScript(`window.locate(${JSON.stringify(coordinates.longitude)},${JSON.stringify(coordinates.latitude)}); true;`);
+  }, [coordinates, ready]);
+  const html = useMemo(() => {
+    const key = process.env.EXPO_PUBLIC_AMAP_KEY || '';
+    // 安全密钥（securityJsCode）绝不能打进客户端：EXPO_PUBLIC_* 会被内联进 bundle，
+    // 解包即可获取。改为指向服务端代理（serviceHost），由代理注入密钥。
+    const serviceHost = process.env.EXPO_PUBLIC_AMAP_SERVICE_HOST || '';
+    return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>
+      html,body,#map{margin:0;width:100%;height:100%;font-family:system-ui}#map{position:absolute;inset:0}
+      .search{position:absolute;z-index:2;top:12px;left:12px;right:12px;display:flex;gap:8px;background:white;border-radius:13px;padding:8px;box-shadow:0 3px 18px #0002}
+      .search input{flex:1;min-width:0;border:0;outline:0;font-size:15px;padding:4px 6px}.search button,.result{border:0;background:#111111;color:white;border-radius:9px;padding:9px 12px;font-size:14px}
+      #results{position:absolute;z-index:3;top:66px;left:12px;right:12px;background:white;border-radius:12px;box-shadow:0 3px 18px #0002;overflow:hidden;display:none;max-height:40%;overflow-y:auto}
+      .result{display:block;width:100%;text-align:left;background:white;color:#111111;border-radius:0;border-bottom:1px solid #eee;padding:12px 14px}.result small{display:block;color:#858585;margin-top:4px}
+      .hint{position:absolute;z-index:2;bottom:86px;left:12px;right:12px;text-align:center;background:white;border-radius:12px;padding:10px;box-shadow:0 3px 18px #0002;color:#555555;font-size:13px}
+      .pick{position:absolute;z-index:2;bottom:18px;left:16px;right:16px;border:0;border-radius:14px;background:#111111;color:white;padding:16px;font-size:16px}.pick:disabled{opacity:.5}
+    </style><script>window._AMapSecurityConfig=${JSON.stringify(serviceHost ? { serviceHost } : {})}</script><script src="https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.Geocoder,AMap.PlaceSearch"></script></head><body>
+      <div id="map"></div><div class="search"><input id="keyword" placeholder="搜索地点" enterkeyhint="search"><button onclick="searchPlace()">搜索</button></div><div id="results"></div>
+      <div class="hint">搜索地点，或拖动地图选择大概位置</div><button id="pick" class="pick" onclick="choose()" disabled>选择此地图位置</button>
+      <script>
+        let map,marker,geo,placeSearch,selectedSearchPoi=false,place=null,userMoved=false,geocodeSerial=0;
+        const results=document.getElementById('results');
+        const pickButton=document.getElementById('pick');
+        if(window.AMap){
+          map=new AMap.Map('map',{zoom:15});
+          marker=new AMap.Marker({position:map.getCenter()});map.add(marker);geo=new AMap.Geocoder();placeSearch=new AMap.PlaceSearch({pageSize:8,city:'全国'});
+          function resolve(){const serial=++geocodeSerial;const pos=map.getCenter();marker.setPosition(pos);const selection={name:'地图所选位置',latitude:pos.lat,longitude:pos.lng};if(selectedSearchPoi){place={...place,latitude:pos.lat,longitude:pos.lng}}else{place=selection;geo.getAddress(pos,(s,r)=>{if(serial===geocodeSerial&&!selectedSearchPoi&&s==='complete'&&r.regeocode){place={...selection,name:r.regeocode.pois?.[0]?.name||r.regeocode.addressComponent?.district||'地图所选位置'}}})}pickButton.disabled=!place}
+          map.on('moveend',resolve);map.on('dragstart',()=>{++geocodeSerial;userMoved=true;selectedSearchPoi=false;place=null;pickButton.disabled=true}); window.locate=(lng,lat)=>{if(userMoved||selectedSearchPoi)return;AMap.convertFrom([lng,lat],'gps',(status,result)=>{if(status==='complete'&&result.locations?.length&&!userMoved&&!selectedSearchPoi){selectedSearchPoi=false;map.setZoomAndCenter(16,result.locations[0])}else{window.ReactNativeWebView.postMessage(JSON.stringify({type:'location-error'}))}})};window.ReactNativeWebView.postMessage(JSON.stringify({type:'ready'}));
+        }
+        let searchSerial=0,searchTimer=null,composing=false;
+        const input=document.getElementById('keyword');
+        function searchPlace(){
+          clearTimeout(searchTimer);
+          const keyword=input.value.trim(),serial=++searchSerial;
+          results.replaceChildren();
+          if(!keyword){results.style.display='none';return}
+          results.style.display='block';
+          const waiting=document.createElement('div');waiting.className='result';waiting.textContent=placeSearch?'搜索中…':'地点搜索暂不可用';results.appendChild(waiting);
+          if(!placeSearch)return;
+          placeSearch.search(keyword,(status,result)=>{
+            if(serial!==searchSerial || input.value.trim()!==keyword)return;
+            results.replaceChildren();
+            if(status!=='complete'||!result.poiList?.pois?.length){const empty=document.createElement('div');empty.className='result';empty.textContent='没有找到地点，请换个关键词';results.appendChild(empty);return}
+            result.poiList.pois.forEach(poi=>{const row=document.createElement('button');row.className='result';const name=document.createElement('span');name.textContent=poi.name||'未命名地点';row.appendChild(name);const address=document.createElement('small');address.textContent=typeof poi.address==='string'?poi.address:(poi.cityname||'');row.appendChild(address);row.onclick=()=>{const pos=poi.location;if(!pos)return;clearTimeout(searchTimer);++searchSerial;++geocodeSerial;input.value=poi.name||'地图所选位置';selectedSearchPoi=true;place={name:poi.name||'地图所选位置',latitude:pos.lat,longitude:pos.lng};pickButton.disabled=false;map.setZoom(17);map.setCenter(pos);marker.setPosition(pos);results.style.display='none';input.blur()};results.appendChild(row)})
+          });
+        }
+        function scheduleSearch(){clearTimeout(searchTimer);++searchSerial;results.replaceChildren();results.style.display='none';if(!composing&&input.value.trim())searchTimer=setTimeout(searchPlace,350)}
+        input.addEventListener('compositionstart',()=>{composing=true;clearTimeout(searchTimer);++searchSerial;results.style.display='none'});
+        input.addEventListener('compositionend',()=>{composing=false;scheduleSearch()});
+        input.addEventListener('input',()=>{if(!composing)scheduleSearch()});
+        input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!composing){event.preventDefault();searchPlace()}});
+        function choose(){if(place)window.ReactNativeWebView?.postMessage(JSON.stringify(place))}
+      </script></body></html>`;
+  }, []);
+  return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><View style={styles.top}><Text style={styles.heading}>选择地图位置</Text><Pressable onPress={onClose}><Text style={styles.close}>关闭</Text></Pressable></View>
+      <WebView ref={web} source={{ html }} onMessage={event => { try { const data = JSON.parse(event.nativeEvent.data); if (data.type === 'ready') setReady(true); else if (data.type === 'location-error') setLocationMessage('定位失败，可搜索或拖动地图选点'); else if (typeof data.name === 'string' && Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) { onPick(data); onClose(); } } catch { /* ignore malformed map payload */ } }} />
+      {!!locationMessage && <View style={styles.note}><Text style={styles.noteText}>{locationMessage}</Text>{locationDenied && <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }}><Text style={[styles.noteText, { marginTop: 6, textDecorationLine: 'underline' }]}>打开系统设置</Text></Pressable>}</View>}
+      {!process.env.EXPO_PUBLIC_AMAP_KEY && <View style={styles.note}><Text style={styles.noteText}>请在 mobile/.env 配置高德地图 Web 服务 Key 后使用地图选点。</Text></View>}
+    </View>
+  </Modal>;
+}
+
+const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: '#f7f7f7' }, top: { height: 56, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, heading: { fontSize: 17, fontWeight: '700', color: '#111111' }, close: { color: '#111111', fontWeight: '600' }, note: { padding: 12, backgroundColor: '#f2f2f2' }, noteText: { color: '#444444', textAlign: 'center' } });

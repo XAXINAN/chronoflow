@@ -1,0 +1,18 @@
+# Only the production build inputs are sent to the Docker daemon.
+**
+!pom.xml
+!src/
+!src/main/
+!src/main/**
+src/test/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.db
+**/*.sqlite*
+**/*.log
+**/.git/

@@ -1,0 +1,9 @@
+{
+  "platform": "android",
+  "version": "1.0.6",
+  "version_code": 26,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.6.apk",
+  "sha256": "PENDING_BUILD",
+  "size_bytes": 0,
+  "notes": "区分组织日程与个人日程的视觉样式，优化日历浏览体验。"
+}

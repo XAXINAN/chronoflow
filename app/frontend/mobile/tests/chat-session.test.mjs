@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { ChatSession } from '../src/features/chat/chatSession.ts';
+
+const session = new ChatSession();
+const previous = session.generation;
+const old = new AbortController();
+session.controller = old;
+session.reset();
+assert.equal(old.signal.aborted, true);
+assert.notEqual(session.generation, previous);
+assert.equal(session.selection, 1);
+assert.equal(session.list, 1);
+assert.equal(session.isCurrent(previous), false);
+assert.equal(session.isCurrent(session.generation, 0), false);
+assert.equal(session.isCurrent(session.generation, 1), true);
+const current = new AbortController();
+session.controller = current;
+session.finish(old);
+assert.equal(session.controller, current);
+session.finish(current);
+assert.equal(session.controller, null);
+console.log('chat session boundary tests passed');

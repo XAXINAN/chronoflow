@@ -1,0 +1,17 @@
+# The image needs only runtime dependencies and the application package.
+*
+!requirements.txt
+!app/
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.db
+**/*.sqlite*
+**/*.log
+**/.git/

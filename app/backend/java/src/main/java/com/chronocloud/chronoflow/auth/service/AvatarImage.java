@@ -1,0 +1,80 @@
+package com.chronocloud.chronoflow.auth.service;
+
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.metadata.exif.ExifIFD0Directory;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+final class AvatarImage {
+    private AvatarImage() {}
+
+    static byte[] normalize(byte[] data, int maxBytes) {
+        if (data.length == 0 || data.length > maxBytes) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "头像文件超过大小限制");
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) throw new IllegalArgumentException("unsupported image");
+            ImageReader reader = readers.next();
+            try {
+                String format = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
+                if (!java.util.Set.of("jpeg", "jpg", "png", "webp").contains(format) || animated(data, format)) throw new IllegalArgumentException("unsupported image");
+                reader.setInput(input, false, false);
+                int width = reader.getWidth(0), height = reader.getHeight(0);
+                if (width <= 0 || height <= 0 || (long) width * height > 40_000_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片像素尺寸过大");
+                BufferedImage image = reader.read(0);
+                int orientation = 1;
+                try {
+                    var exif = ImageMetadataReader.readMetadata(new ByteArrayInputStream(data)).getFirstDirectoryOfType(ExifIFD0Directory.class);
+                    if (exif != null && exif.containsTag(ExifIFD0Directory.TAG_ORIENTATION)) orientation = exif.getInt(ExifIFD0Directory.TAG_ORIENTATION);
+                } catch (Exception ignored) { /* No usable EXIF orientation. */ }
+                boolean swap = orientation >= 5 && orientation <= 8;
+                int w = swap ? height : width, h = swap ? width : height;
+                BufferedImage oriented = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D transform = oriented.createGraphics();
+                switch (orientation) {
+                    case 2 -> { transform.translate(width, 0); transform.scale(-1, 1); }
+                    case 3 -> { transform.translate(width, height); transform.rotate(Math.PI); }
+                    case 4 -> { transform.translate(0, height); transform.scale(1, -1); }
+                    case 5 -> { transform.rotate(Math.PI / 2); transform.scale(1, -1); }
+                    case 6 -> { transform.translate(height, 0); transform.rotate(Math.PI / 2); }
+                    case 7 -> { transform.translate(height, width); transform.scale(-1, 1); transform.rotate(Math.PI / 2); }
+                    case 8 -> { transform.translate(0, width); transform.rotate(-Math.PI / 2); }
+                    default -> { }
+                }
+                transform.drawImage(image, 0, 0, null);
+                transform.dispose();
+                int crop = Math.min(w, h), x = (w - crop) / 2, y = (h - crop) / 2;
+                BufferedImage result = new BufferedImage(512, 512, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = result.createGraphics();
+                g.setColor(Color.WHITE); g.fillRect(0, 0, 512, 512);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.drawImage(oriented, 0, 0, 512, 512, x, y, x + crop, y + crop, null);
+                g.dispose();
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (!ImageIO.write(result, "jpeg", output)) throw new IllegalStateException("JPEG writer unavailable");
+                return output.toByteArray();
+            } finally { reader.dispose(); }
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "文件不是有效图片或图片尺寸过大", ex); }
+    }
+
+    private static boolean animated(byte[] data, String format) {
+        if ("png".equals(format)) {
+            for (int i = 8; i + 12 <= data.length;) {
+                long size = ((data[i] & 255L) << 24) | ((data[i+1] & 255L) << 16) | ((data[i+2] & 255L) << 8) | (data[i+3] & 255L);
+                if (size > data.length - i - 12L) return true;
+                if (data[i+4] == 'a' && data[i+5] == 'c' && data[i+6] == 'T' && data[i+7] == 'L') return true;
+                i += (int) size + 12;
+            }
+        }
+        return "webp".equals(format) && data.length >= 21 && data[12] == 'V' && data[13] == 'P' && data[14] == '8' && data[15] == 'X' && (data[20] & 2) != 0;
+    }
+}

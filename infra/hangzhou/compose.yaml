@@ -1,0 +1,120 @@
+name: chronoflow-mobile-api
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: chronoflow_mobile
+      POSTGRES_USER: chronoflow_mobile
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - chronoflow_mobile_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chronoflow_mobile -d chronoflow_mobile"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../app/backend/python
+      dockerfile: Dockerfile
+    image: chronoflow-ai:2.0.0
+    env_file:
+      - ../.env.hangzhou-ai
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://chronoflow_ai@postgres:5432/chronoflow_mobile
+      PGPASSWORD: ${AI_DB_PASSWORD:?AI_DB_PASSWORD must be set}
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8443"
+      - --ssl-certfile
+      - /etc/letsencrypt/live/chronocloud.top/fullchain.pem
+      - --ssl-keyfile
+      - /etc/letsencrypt/live/chronocloud.top/privkey.pem
+    ports:
+      - "127.0.0.1:18444:8443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:8443/ready', context=ssl._create_unverified_context(), timeout=4)"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  java-api:
+    build:
+      context: ../../app/backend/java
+      dockerfile: Dockerfile
+    image: chronoflow-business:0.5.1
+    env_file:
+      - ../.env.hangzhou-mobile-api
+    environment:
+      APP_ENV: production
+      SERVER_PORT: "8081"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/chronoflow_mobile
+      SPRING_DATASOURCE_USERNAME: chronoflow_mobile
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      AVATAR_CLEANUP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:18081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "java", "-cp", "/app/healthcheck", "HealthCheck"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  ai-db-setup:
+    image: postgres:17-alpine
+    profiles: ["db-admin"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: chronoflow_mobile
+      PGUSER: chronoflow_mobile
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      AI_DB_PASSWORD: ${AI_DB_PASSWORD:?AI_DB_PASSWORD must be set}
+    volumes:
+      - ../../database/scripts/provision-ai-role.sql:/provision-ai-role.sql:ro
+    entrypoint: ["psql"]
+    command: ["-X", "-f", "/provision-ai-role.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  db-init:
+    image: postgres:17-alpine
+    profiles: ["db-admin"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: chronoflow_mobile
+      PGUSER: chronoflow_mobile
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - ../../database/schema.sql:/schema.sql:ro
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/schema.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  chronoflow_mobile_data:

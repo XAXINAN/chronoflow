@@ -1,0 +1,135 @@
+import { useRef, useState } from 'react';
+import * as Notifications from 'expo-notifications';
+import { useAppDialog } from '../../shared/components/AppDialog';
+import type { PickedPlace } from '../../shared/components/MapPicker';
+import type { PlaceResult } from '../../shared/components/PlaceSearch';
+import { addDays, dateFromKey, dateKey, localInput } from './schedule';
+import type { EventItem, Recurrence } from '../../shared/models/api';
+import { api, ApiError } from '../../shared/services/api';
+
+type PickerTarget = 'startDate' | 'startTime' | 'recurrenceEnd';
+
+export function useEventController(token: string | null, events: EventItem[], selected: Date, load: (token: string) => Promise<void>) {
+  const Alert = useAppDialog();
+  const [bulkSelecting, setBulkSelecting] = useState(false);
+  const [selectedEventIds, setSelectedEventIds] = useState<Set<number>>(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [editor, setEditor] = useState(false); const [editing, setEditing] = useState<EventItem | null>(null);
+  const [eventSaving, setEventSaving] = useState(false);
+  const eventSavePending = useRef(false);
+  const [title, setTitle] = useState(''); const [startAt, setStartAt] = useState(localInput()); const [notes, setNotes] = useState('');
+  const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null); const [pickerValue, setPickerValue] = useState(new Date());
+  const [place, setPlace] = useState<PickedPlace | null>(null); const [placeText, setPlaceText] = useState(''); const [placeResults, setPlaceResults] = useState<PlaceResult[]>([]); const [placeSearchOpen, setPlaceSearchOpen] = useState(false); const [placeSearchError, setPlaceSearchError] = useState(false); const [placeSearching, setPlaceSearching] = useState(false); const [placeSearchComplete, setPlaceSearchComplete] = useState(false); const [mapConsent, setMapConsent] = useState(false); const [mapIntent, setMapIntent] = useState<'search' | 'picker'>('picker'); const [manualAddress, setManualAddress] = useState(''); const [mapVisible, setMapVisible] = useState(false);
+  const [repeat, setRepeat] = useState(false); const [repeatEvery, setRepeatEvery] = useState('1'); const [repeatUnit, setRepeatUnit] = useState<Recurrence['unit']>('week');
+  const [endType, setEndType] = useState<Recurrence['end_type']>('date'); const [endValue, setEndValue] = useState(() => dateKey(addDays(new Date(), 7)));
+  const [reminderOn, setReminderOn] = useState(false);
+  const [reminderAhead, setReminderAhead] = useState(false);
+  const [reminderMinutes, setReminderMinutes] = useState('10');
+
+  function openDateTimePicker(target: PickerTarget) {
+    const value = target === 'startDate' || target === 'startTime'
+      ? new Date(startAt)
+      : dateFromKey(endValue) || addDays(new Date(startAt), 7);
+    setPickerTarget(target); setPickerValue(value);
+  }
+  function applyPickerValue(value: Date) {
+    if (pickerTarget === 'startDate' || pickerTarget === 'startTime') {
+      setStartAt(localInput(value));
+      if (endType === 'date' && endValue < dateKey(value)) setEndValue(dateKey(addDays(value, 7)));
+    } else if (pickerTarget === 'recurrenceEnd') {
+      setEndValue(dateKey(value));
+    }
+  }
+  function chooseRecurrenceEndType(type: 'date' | 'count') {
+    setEndType(type);
+    setEndValue(type === 'date' ? dateKey(addDays(new Date(startAt), 7)) : '10');
+  }
+  async function saveEvent() {
+    if (!token || eventSavePending.current) return;
+    if (!title.trim() || !place || !Number.isFinite(new Date(startAt).getTime()) || (repeat && (!repeatEvery.trim() || (endType === 'count' && !endValue.trim()))) || (reminderOn && reminderAhead && !reminderMinutes.trim())) { Alert.alert('请填写必填项', '请填写标有红色 * 的必填项。'); return; }
+    const recurrence: Recurrence | null = repeat ? { interval: Math.max(1, Number(repeatEvery) || 1), unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : Math.max(1, Number(endValue) || 1) } : null;
+    const body = { title: title.trim(), start_at: new Date(startAt).toISOString(), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0) };
+    eventSavePending.current = true;
+    setEventSaving(true);
+    try {
+      try { if (editing) await api(`/events/${editing.id}`, token, { method: 'PUT', body: JSON.stringify(body) }); else await api('/events', token, { method: 'POST', body: JSON.stringify(body) }); }
+      catch (e) { Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+      setEditor(false);
+      if (reminderOn) {
+        try {
+          const current = await Notifications.getPermissionsAsync();
+          if (!current.granted && !(await Notifications.requestPermissionsAsync()).granted) Alert.alert('提醒未开启', '日程已保存。允许系统通知后才能收到提醒。');
+        } catch { Alert.alert('提醒未开启', '日程已保存，请检查系统通知设置。'); }
+      }
+      try { await load(token); } catch { Alert.alert('日程已保存', '列表暂未刷新，请稍后重新打开应用查看。'); }
+    } finally { eventSavePending.current = false; setEventSaving(false); }
+  }
+  function startEventSelection(item: EventItem) {
+    if (bulkDeleting) return;
+    setBulkSelecting(true);
+    setSelectedEventIds(new Set([item.id]));
+  }
+  function toggleEventSelection(id: number) {
+    if (bulkDeleting) return;
+    setSelectedEventIds(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
+  function cancelEventSelection() {
+    if (bulkDeleting) return;
+    setBulkSelecting(false); setSelectedEventIds(new Set());
+  }
+  function confirmBulkDelete() {
+    if (!token || !selectedEventIds.size || bulkDeleting) return;
+    const ids = [...selectedEventIds];
+    const hasRepeating = events.some(event => selectedEventIds.has(event.id) && event.recurrence);
+    Alert.alert('删除日程', `确定删除选中的 ${ids.length} 条日程吗？${hasRepeating ? '其中的重复日程会删除整条规则及所有日期。' : ''}`, [
+      { text: '取消', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: () => { void (async () => {
+        setBulkDeleting(true);
+        const failed: number[] = [];
+        for (let index = 0; index < ids.length; index += 4) {
+          await Promise.all(ids.slice(index, index + 4).map(async id => {
+            try { await api(`/events/${id}`, token, { method: 'DELETE' }); }
+            catch (error) { if (!(error instanceof ApiError && error.status === 404)) failed.push(id); }
+          }));
+        }
+        let refreshed = true;
+        try { await load(token); } catch { refreshed = false; }
+        setSelectedEventIds(new Set(failed));
+        if (!failed.length) setBulkSelecting(false);
+        setBulkDeleting(false);
+        if (failed.length) Alert.alert('部分日程未能删除', `已删除 ${ids.length - failed.length} 条，${failed.length} 条未删除。请检查网络后重试。${refreshed ? '' : '列表暂未刷新。'}`);
+        else if (!refreshed) Alert.alert('日程已删除', '列表暂未刷新，请重新打开应用查看。');
+      })(); } },
+    ]);
+  }
+  function deleteEvent() {
+    if (!editing || !token || eventSavePending.current) return;
+    Alert.alert('删除日程', editing.recurrence ? '确定删除整个重复日程及其所有日期吗？' : '确定删除这个日程吗？', [
+      { text: '取消', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: () => { void (async () => {
+        try { await api(`/events/${editing.id}`, token, { method: 'DELETE' }); }
+        catch (error) { Alert.alert('删除失败', error instanceof Error ? error.message : '请稍后重试'); return; }
+        setEditor(false);
+        try { await load(token); } catch { Alert.alert('日程已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
+      })(); } },
+    ]);
+  }
+  function openEditor(item?: EventItem) {
+    if (!item) { setReminderOn(false); setReminderAhead(false); setReminderMinutes('10'); }
+    const entryTime = new Date();
+    const selectedDateTime = new Date(selected);
+    selectedDateTime.setHours(entryTime.getHours(), entryTime.getMinutes(), 0, 0);
+    const initialStartAt = item ? localInput(new Date(item.start_at)) : localInput(selectedDateTime);
+    setEditing(item || null); setTitle(item?.title || ''); setStartAt(initialStartAt); setNotes(item?.notes || '');
+    setPlaceText(item?.place_name || ''); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); setPlaceSearchOpen(false);
+    setPlace(item?.latitude != null && item.longitude != null ? { name: item.place_name || '地图所选位置', latitude: item.latitude, longitude: item.longitude } : null);
+    const recurrence = item?.recurrence;
+    setManualAddress(item?.address || ''); setRepeat(Boolean(recurrence)); setRepeatEvery(String(recurrence?.interval || 1)); setRepeatUnit(recurrence?.unit || 'week');
+    setEndType(recurrence?.end_type === 'count' ? 'count' : 'date');
+    setEndValue(recurrence?.end_type === 'date' ? String(recurrence.end_value) : recurrence?.end_type === 'count' ? String(recurrence.end_value || 10) : dateKey(addDays(new Date(initialStartAt), 7)));
+    if (item?.reminder_minutes == null) { setReminderOn(false); setReminderAhead(false); setReminderMinutes('10'); }
+    else { setReminderOn(true); setReminderAhead(item.reminder_minutes > 0); setReminderMinutes(item.reminder_minutes > 0 ? String(item.reminder_minutes) : '10'); }
+    setEditor(true);
+  }
+  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, mapConsent, setMapConsent, mapIntent, setMapIntent, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
+}

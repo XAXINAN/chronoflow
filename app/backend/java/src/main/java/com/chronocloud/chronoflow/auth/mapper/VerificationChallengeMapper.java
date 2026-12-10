@@ -25,6 +25,13 @@ public interface VerificationChallengeMapper {
     void createChallenge(@Param("key") String key, @Param("hash") String hash, @Param("expiry") Instant expiry);
     @Insert("INSERT INTO verification_sends(subject_key,ip_key,sent_at) VALUES (#{subject},#{ip},now())")
     void recordSend(@Param("subject") String subject, @Param("ip") String ip);
+    /**
+     * Moves the reservation row to a failure key so the subject cooldown is
+     * released while the attempt keeps counting toward the per-IP budget until
+     * it ages out.
+     */
+    @Update("UPDATE verification_sends SET subject_key=#{failed} WHERE subject_key=#{key}")
+    void markSendFailed(@Param("key") String key, @Param("failed") String failed);
     @Select("SELECT code_hash,expires_at,attempts FROM verification_challenges WHERE subject_key=#{key} FOR UPDATE")
     List<Challenge> lockChallenge(@Param("key") String key);
     @Update("UPDATE verification_challenges SET attempts=attempts+1 WHERE subject_key=#{key}")

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../shared/services/api';
+import { RequestGate } from '../../shared/domain/requestGeneration';
 import { useConfirmDialog } from '../../shared/components/confirm';
 import type { Organization, TenantPerson } from '../../shared/models/api';
 
@@ -17,15 +18,32 @@ export function useOrganizationMembers({ org, orgs, onChanged }: { org: Organiza
   const [results, setResults] = useState<TenantPerson[]>([]);
   const [searched, setSearched] = useState(false);
   const [searchTotal, setSearchTotal] = useState(0);
+  // 切换组织会通过 key 卸载本实例；页面/刷新仍可能乱序，代次守卫只允许最新响应写入。
+  const membersGate = useRef(new RequestGate());
+  const mounted = useRef(true);
 
   useEffect(() => {
-    let active = true;
+    mounted.current = true;
+    const gate = membersGate.current;
+    return () => { mounted.current = false; gate.invalidate(); };
+  }, []);
+
+  useEffect(() => {
+    const ticket = membersGate.current.begin();
     setLoading(true);
     api.get<{ total: number; items: TenantPerson[] }>(`/tenant/persons?organization_id=${org.id}&page=${page}&size=50`)
-      .then(result => { if (active) { setMembers(result.items); setTotal(result.total); } })
-      .catch(err => { if (active) setError(err instanceof Error ? err.message : '加载成员失败'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then(result => {
+        if (!mounted.current || !membersGate.current.isCurrent(ticket)) return;
+        setMembers(result.items); setTotal(result.total); setError('');
+      })
+      .catch(err => {
+        if (!mounted.current || !membersGate.current.isCurrent(ticket)) return;
+        setError(err instanceof Error ? err.message : '加载成员失败');
+      })
+      .finally(() => {
+        if (!mounted.current || !membersGate.current.isCurrent(ticket)) return;
+        setLoading(false);
+      });
   }, [org.id, page, revision]);
 
   async function refresh() {

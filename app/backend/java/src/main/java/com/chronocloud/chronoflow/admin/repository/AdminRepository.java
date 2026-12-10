@@ -15,12 +15,20 @@ public class AdminRepository {
     public List<Map<String,Object>> tenantForProfile(long id) { return mapper.tenantForProfile(id).stream().map(t -> {
         Map<String,Object> out = new LinkedHashMap<>(); out.put("id",t.id()); out.put("code",t.code()); out.put("name",t.name()); return out;
     }).toList(); }
-    public List<Map<String,Object>> admins() { return mapper.admins().stream().map(a -> {
-        Map<String,Object> out = new LinkedHashMap<>(); out.put("id",a.id()); out.put("username",a.username()); out.put("role",a.role()); out.put("tenant_id",a.tenantId()); out.put("disabled",a.disabled()); return out;
-    }).toList(); }
-    public List<Map<String,Object>> users() { return mapper.users().stream().map(u -> {
-        Map<String,Object> out = new LinkedHashMap<>(); out.put("id",u.id()); out.put("phone",u.phone()); out.put("disabled",u.disabled()); out.put("created_at",u.createdAt()); return out;
-    }).toList(); }
+    public Map<String,Object> admins(int page,int size) {
+        int total=mapper.adminCount();
+        List<Map<String,Object>> items=mapper.admins(size,(long)(page-1)*size).stream().map(a -> {
+            Map<String,Object> out = new LinkedHashMap<>(); out.put("id",a.id()); out.put("username",a.username()); out.put("role",a.role()); out.put("tenant_id",a.tenantId()); out.put("disabled",a.disabled()); return out;
+        }).toList();
+        return Map.of("total",total,"items",items);
+    }
+    public Map<String,Object> users(int page,int size) {
+        int total=mapper.userCount();
+        List<Map<String,Object>> items=mapper.users(size,(long)(page-1)*size).stream().map(u -> {
+            Map<String,Object> out = new LinkedHashMap<>(); out.put("id",u.id()); out.put("phone",u.phone()); out.put("disabled",u.disabled()); out.put("created_at",u.createdAt()); return out;
+        }).toList();
+        return Map.of("total",total,"items",items);
+    }
     public List<Boolean> lockUserStatus(long user) { return mapper.lockUserStatus(user); }
     public void changeUserStatus(long user, boolean disabled) { mapper.changeUserStatus(user,disabled); }
     public int subjectAttempts(String subject) { return mapper.subjectAttempts(subject); }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdate';
+import { boundDownloadStatus, canInstall } from './updateBinding';
 import type { UpdateInfo, UpdateStatus } from './softwareUpdate';
 
 type Options = { booting: boolean; policyAccepted: boolean; ageConfirmed: boolean; legalPageOpen: boolean; version: string; versionCode: number };
@@ -34,13 +35,14 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     const refresh = () => {
       void updateStatus().then(status => {
         if (!active) return;
-        setDownloadStatus(status);
-        if (downloadStartedHere.current && status.state === 'complete') setUpdateVisible(true);
+        const bound = boundDownloadStatus(status, updateInfo);
+        setDownloadStatus(bound);
+        if (downloadStartedHere.current && canInstall(bound, updateInfo)) setUpdateVisible(true);
       }).catch(() => { /* 轮询失败不打断下载，下一次继续 */ });
     };
     const timer = setInterval(refresh, POLLING_INTERVAL_MS);
     return () => { active = false; clearInterval(timer); };
-  }, [policyAccepted, isDownloading]);
+  }, [policyAccepted, isDownloading, updateInfo]);
 
   // 回到前台时刷新一次状态（覆盖后台被系统暂停轮询的情况）。
   useEffect(() => {
@@ -48,15 +50,16 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') { autoInstallWhenReady.current = false; return; }
       void updateStatus().then(status => {
-        setDownloadStatus(status);
-        if (downloadStartedHere.current && status.state === 'complete') setUpdateVisible(true);
+        const bound = boundDownloadStatus(status, updateInfo);
+        setDownloadStatus(bound);
+        if (downloadStartedHere.current && canInstall(bound, updateInfo)) setUpdateVisible(true);
       }).catch(() => {});
     });
     return () => subscription.remove();
-  }, [policyAccepted]);
+  }, [policyAccepted, updateInfo]);
 
   useEffect(() => {
-    if (!autoInstallWhenReady.current || AppState.currentState !== 'active' || downloadStatus.state !== 'complete' || !updateInfo || downloadStatus.hash !== updateInfo.sha256) return;
+    if (!autoInstallWhenReady.current || AppState.currentState !== 'active' || !canInstall(downloadStatus, updateInfo)) return;
     autoInstallWhenReady.current = false;
     void installAppUpdate();
   }, [downloadStatus, updateInfo]);
@@ -68,7 +71,9 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     try {
       const info = await getUpdateInfo();
       const current = await updateStatus();
-      setDownloadStatus(current); setUpdateInfo(info);
+      // 只展示属于该版本的下载状态：版本已更替时旧安装包不再显示"立即安装"。
+      setDownloadStatus(boundDownloadStatus(current, info));
+      setUpdateInfo(info);
       if (info.version_code <= versionCode) { if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`); return; }
       setUpdateVisible(true);
     } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); }
@@ -86,8 +91,14 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     }
   }
   async function installAppUpdate() {
+    // 安装边界再校验一次：下载状态必须与当前版本元数据完全一致。
+    if (!updateInfo || !canInstall(downloadStatus, updateInfo)) {
+      setUpdateVisible(false);
+      Alert.alert('需要重新下载', '已下载的安装包与当前版本不一致，请重新检查更新并下载。');
+      return;
+    }
     try {
-      const result = await installUpdate();
+      const result = await installUpdate(updateInfo);
       if (result === 'permission') { setUpdateVisible(false); Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再点击“立即安装”。'); }
     } catch (error) { setUpdateVisible(false); Alert.alert('无法安装', error instanceof Error ? error.message : '请重新下载更新。'); }
   }

@@ -29,7 +29,7 @@ public class TenantOrganizationService {
 
     @Transactional
     public Map<String,Object> create(CreateRequest body,AdminPrincipal admin) {
-        long tenant=access.requireTenant(admin); access.requireTenantAdmin(tenant,admin); repository.lockTenant(tenant); String name=body.name().strip();
+        long tenant=access.lockTenant(admin); access.requireTenantAdmin(tenant,admin); String name=body.name().strip();
         requireUniqueName(tenant,name,null); Long parent=validateParent(tenant,body.parent_id());
         long id=repository.create(tenant,parent,name);
         Map<String,Object> detail=new LinkedHashMap<>(); detail.put("name",name); detail.put("parent_id",parent);
@@ -39,7 +39,7 @@ public class TenantOrganizationService {
 
     @Transactional
     public Map<String,Object> update(long orgId,PatchRequest body,AdminPrincipal admin) {
-        long tenant=access.requireTenant(admin); access.requireTenantAdmin(tenant,admin); repository.lockTenant(tenant); var org=repository.find(tenant,orgId);
+        long tenant=access.lockTenant(admin); access.requireTenantAdmin(tenant,admin); var org=repository.find(tenant,orgId);
         if(body.name()!=null) {
             String name=body.name().strip(); requireUniqueName(tenant,name,orgId);
             if(!name.equals(org.name())) { repository.rename(orgId,name); access.audit(admin,"org.rename","organization",orgId,tenant,null,Map.of("from",org.name(),"to",name)); }
@@ -62,7 +62,7 @@ public class TenantOrganizationService {
 
     @Transactional
     public Map<String,Object> status(long orgId,StatusRequest body,AdminPrincipal admin) {
-        long tenant=access.requireTenant(admin); access.requireTenantAdmin(tenant,admin); repository.lockTenant(tenant); var org=repository.find(tenant,orgId);
+        long tenant=access.lockTenant(admin); access.requireTenantAdmin(tenant,admin); var org=repository.find(tenant,orgId);
         if(body.disabled()&&!org.disabled()) {
             if(repository.hasChildrenOrMembers(orgId)) throw conflict("该组织仍有下级组织或成员，请先处理下级组织与成员归属");
         }

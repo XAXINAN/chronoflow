@@ -4,14 +4,16 @@ import hashlib
 from contextlib import closing
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import time
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 _tmp = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(_tmp.name) / "ai-test.db")
@@ -82,6 +84,41 @@ class AiServiceTests(unittest.TestCase):
         self.assertNotIn("/todos", paths)
         self.assertEqual(self.ai_client.get("/openapi.json").status_code, 404)
 
+    def test_mcp_configuration_rejects_invalid_entries(self):
+        from app.agent.configuration import load_backend_mcp_servers
+
+        for value in ('[null]', '["bad"]', '[{"enabled":"false"}]'):
+            with self.subTest(value=value), patch.object(settings, "agent_mcp_connections_json", value):
+                with self.assertRaisesRegex(ValueError, "index 0"):
+                    load_backend_mcp_servers()
+        with patch.object(settings, "agent_mcp_connections_json", '[{"enabled":false}]'):
+            self.assertEqual(load_backend_mcp_servers(), {})
+
+    def test_explicit_missing_backend_skill_directory_is_rejected(self):
+        from app.agent.configuration import load_backend_skills
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(settings, "agent_skills_dir", str(Path(directory) / "missing")):
+                with self.assertRaisesRegex(ValueError, "AGENT_SKILLS_DIR"):
+                    load_backend_skills()
+
+    def test_duplicate_backend_skill_names_are_rejected(self):
+        from app.agent.configuration import load_backend_skills
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for folder in ("first", "second"):
+                path = root / folder
+                path.mkdir()
+                (path / "SKILL.md").write_text("---\nname: same-skill\ndescription: test\n---\ncontent\n")
+            with patch.object(settings, "agent_skills_dir", directory):
+                with self.assertRaisesRegex(ValueError, "Duplicate backend Skill name"):
+                    load_backend_skills()
+
+    def test_unknown_environment_is_rejected(self):
+        with self.assertRaises(ValueError):
+            Settings(app_env="prodution", _env_file=None)
+
     def test_production_cors_requires_explicit_https_origins(self):
         from pydantic import ValidationError
 
@@ -112,6 +149,12 @@ class AiServiceTests(unittest.TestCase):
                       if line.startswith("JWT_SECRET="))
         with self.assertRaises(ValidationError):
             Settings(app_env="production", jwt_secret=secret, cors_origins="https://example.com", _env_file=None)
+
+    def test_production_secret_length_is_measured_in_utf8_bytes(self):
+        with self.assertRaises(ValueError):
+            Settings(app_env="production", jwt_secret="密" * 10, cors_origins="https://example.com", _env_file=None)
+        config = Settings(app_env="production", jwt_secret="密" * 11, cors_origins="https://example.com", _env_file=None)
+        self.assertEqual(config.jwt_secret, "密" * 11)
 
     def test_java_user_token_and_conversation_isolation(self):
         owner = self.token(self.user_id)
@@ -161,8 +204,9 @@ class AiServiceTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         items = {item["id"]: item for item in response.json()}
         self.assertTrue(all(items[item_id]["message_count"] == 2 for item_id in ids))
-        # Identity, revocation and list each use one query, regardless of list size.
-        self.assertEqual(len(statements), 3, statements)
+        # Identity, token revocation, account token version and list each use
+        # one query, regardless of list size.
+        self.assertEqual(len(statements), 4, statements)
 
     def test_conversation_list_shows_unanswered_messages_only_to_owner(self):
         with SessionLocal.begin() as db:
@@ -222,6 +266,24 @@ class AiServiceTests(unittest.TestCase):
             with SessionLocal.begin() as db:
                 db.execute(text("UPDATE users SET disabled = false WHERE id = :id"), {"id": self.user_id})
 
+    def test_authentication_database_failure_is_unavailable_without_details(self):
+        from sqlalchemy.exc import OperationalError
+
+        failure = OperationalError("sensitive query", {}, Exception("sensitive database error"))
+        with patch("sqlalchemy.orm.Session.execute", side_effect=failure):
+            response = self.ai_client.get("/ai/conversations", headers=self.headers(self.token(self.user_id)))
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "Authentication temporarily unavailable"})
+        self.assertNotIn("sensitive", response.text)
+
+    def test_user_id_outside_java_long_range_is_rejected_before_database_access(self):
+        for subject in (str(1 << 63), str(-(1 << 63) - 1)):
+            token = self.token(self.user_id, sub=subject)
+            with patch("sqlalchemy.orm.Session.execute") as execute:
+                response = self.ai_client.get("/ai/conversations", headers=self.headers(token))
+            self.assertEqual(response.status_code, 401)
+            execute.assert_not_called()
+
     def test_unconfigured_chat_does_not_save_messages(self):
         headers = self.headers(self.token(self.user_id))
         created = self.ai_client.post("/ai/conversations", headers=headers)
@@ -233,7 +295,7 @@ class AiServiceTests(unittest.TestCase):
         self.assertEqual(messages.json(), [])
 
     def test_tool_call_collision_cannot_modify_another_conversation(self):
-        from app.agent.runner import ToolCallEvent
+        from app.agent.contracts import ToolCallEvent
         from app.services.agent_audit import persist_tool_call
         from app.models import AgentToolCallAudit
         from sqlalchemy import select
@@ -253,18 +315,18 @@ class AiServiceTests(unittest.TestCase):
             self.assertIsNone(audit.result_summary)
 
     def test_tool_credentials_are_redacted_from_stream_and_audit(self):
-        from app.agent.runner import ContentDelta, ToolCallEvent
+        from app.agent.contracts import ContentDelta, ToolCallEvent
         from app.agent.streaming import ChatStreamingService
-        from app.services.agent_audit import redact_summary
+        from app.services.agent_audit import redact_sensitive, redact_summary
         from app.models import AgentToolCallAudit
         from sqlalchemy import select
 
-        secrets = ["plain-password", "nested-secret", "sk-example-token", "bearer-secret"]
+        secrets = ["plain-password", "nested-secret", "sk-example-token", "bearer-secret", "query-secret", "combo-secret", "truncated-secret", "header-key-secret", "basic-secret"]
         call_id = uuid.uuid4().hex
         class Runner:
             async def stream(self, request):
                 yield ToolCallEvent(call_id, "example", "started", input={"password": secrets[0], "query": "hello"})
-                yield ToolCallEvent(call_id, "example", "completed", output={"nested": [{"api_key": secrets[1]}], "text": secrets[2], "header": "Bearer " + secrets[3]})
+                yield ToolCallEvent(call_id, "example", "completed", output={"nested": [{"api_key": secrets[1]}], "text": secrets[2], "header": "Bearer " + secrets[3], "url": "https://example.com/?api_key=" + secrets[4] + "&q=ok", "combined": "token=Bearer " + secrets[5], "fragment": '{"password":"' + secrets[6], "headers": {"X-API-Key": secrets[7]}, "raw_header": "Authorization: Basic " + secrets[8]})
                 yield ContentDelta("finished")
 
         headers = self.headers(self.token(self.user_id))
@@ -285,6 +347,7 @@ class AiServiceTests(unittest.TestCase):
             self.assertIn("hello", combined)
             self.assertNotIn("legacy-secret", redact_summary('{"api_key":"legacy-secret'))
             self.assertNotIn("legacy-secret", redact_summary('{"api_key":"legacy-secret"}'))
+            self.assertNotIn("encoded-credential", redact_sensitive("Authorization=Basic encoded-credential"))
         finally:
             settings.dashscope_api_key = ""
 
@@ -420,6 +483,602 @@ class AiServiceTests(unittest.TestCase):
         self.assertEqual(response.headers["x-accel-buffering"], "no")
         self.assertIn("event: content.delta", response.text)
         settings.dashscope_api_key = ""
+
+    def test_plain_cookie_headers_are_redacted_without_damaging_prose(self):
+        from app.services.agent_audit import redact_sensitive
+
+        secrets = ("example-sensitive-cookie", "one", "two", "structured-cookie")
+        samples = (
+            "Cookie: session=example-sensitive-cookie",
+            "Set-Cookie: session=example-sensitive-cookie; Path=/; HttpOnly; SameSite=Lax",
+            "GET / HTTP/1.1\r\nCookie: a=one; b=two\r\nAccept: */*",
+        )
+        for sample in samples:
+            with self.subTest(sample=sample):
+                redacted = redact_sensitive(sample)
+                self.assertIn("[redacted]", redacted)
+                for secret in secrets:
+                    self.assertNotIn(secret, redacted)
+        structured = {
+            "headers": [{"Cookie": "session=structured-cookie"}],
+            "raw": "Cookie: a=one; b=two",
+            "list": ["Set-Cookie: a=one; b=two"],
+        }
+        dumped = json.dumps(redact_sensitive(structured), ensure_ascii=False)
+        for secret in secrets:
+            self.assertNotIn(secret, dumped)
+        for prose in ("I enjoy cookies: chocolate chip.", "The word cookie: means a biscuit."):
+            self.assertEqual(redact_sensitive(prose), prose)
+        self.assertEqual(redact_sensitive("Cookie: not-a-pair"), "Cookie: not-a-pair")
+
+    def test_conversation_and_message_history_pagination_is_stable(self):
+        with SessionLocal.begin() as db:
+            user_id = db.execute(text(
+                "INSERT INTO users(phone, disabled, created_at) VALUES (:phone, false, CURRENT_TIMESTAMP) RETURNING id"
+            ), {"phone": "139" + uuid.uuid4().hex[:8]}).scalar_one()
+            conversations = [ChatConversation(user_id=user_id, title=f"分页测试{i}") for i in range(3)]
+            db.add_all(conversations)
+            db.flush()
+            ids = [conversation.id for conversation in conversations]
+            for index, conversation in enumerate(conversations):
+                db.add_all([
+                    ChatMessage(conversation_id=conversation.id, role="user" if offset % 2 == 0 else "assistant",
+                                content=f"分页-{index}-{offset}")
+                    for offset in range(4)
+                ])
+
+        headers = self.headers(self.token(user_id))
+        first = self.ai_client.get("/ai/conversations", headers=headers, params={"limit": 2, "offset": 0})
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual([item["id"] for item in first.json()], [ids[2], ids[1]])
+        second = self.ai_client.get("/ai/conversations", headers=headers, params={"limit": 2, "offset": 2})
+        self.assertEqual([item["id"] for item in second.json()], [ids[0]])
+        repeat = self.ai_client.get("/ai/conversations", headers=headers, params={"limit": 2, "offset": 0})
+        self.assertEqual([item["id"] for item in repeat.json()], [ids[2], ids[1]])
+
+        messages = self.ai_client.get(
+            f"/ai/conversations/{ids[2]}/messages", headers=headers, params={"limit": 2, "offset": 1}
+        )
+        self.assertEqual(messages.status_code, 200, messages.text)
+        self.assertEqual([item["content"] for item in messages.json()], ["分页-2-1", "分页-2-2"])
+        self.assertEqual(self.ai_client.get(
+            f"/ai/conversations/{ids[2]}/messages", headers=headers, params={"limit": 0}
+        ).status_code, 422)
+
+    def test_history_context_window_is_bounded_and_compacts_overflow(self):
+        from app.models import ChatMessage
+        from app.services import chat as chat_service
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        with SessionLocal.begin() as db:
+            db.add_all([
+                ChatMessage(conversation_id=conversation_id, role="user" if index % 2 == 0 else "assistant",
+                            content=f"旧消息-{index}")
+                for index in range(6)
+            ])
+
+        captured = {}
+
+        class Runner:
+            async def invoke(self, request):
+                captured["messages"] = list(request.messages)
+                return "已压缩后的回复"
+
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch.object(settings, "chat_history_context_limit", 4), \
+                 patch("app.services.chat.summarize_compaction", new=AsyncMock(return_value="测试摘要")), \
+                 patch("app.routers.chat._agent_runner", return_value=Runner()):
+                response = self.ai_client.post(
+                    "/ai/chat", headers=headers,
+                    json={"message": "new turn", "conversation_id": conversation_id},
+                )
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(response.status_code, 200, response.text)
+        # The overflow window was compacted, so only the new candidate went to the model.
+        self.assertEqual(len(captured["messages"]), 1)
+        self.assertEqual(captured["messages"][0]["content"], "new turn")
+        with SessionLocal() as db:
+            conversation = db.get(ChatConversation, conversation_id)
+            self.assertEqual(conversation.memory_summary, "测试摘要")
+            self.assertEqual(conversation.compacted_message_count, 4)
+            rows = db.query(ChatMessage).filter(ChatMessage.conversation_id == conversation_id).all()
+            self.assertEqual([row.content for row in rows if row.role == "assistant"][-1], "已压缩后的回复")
+
+    def test_blocking_database_units_run_off_the_event_loop(self):
+        import asyncio
+        from app.agent.contracts import ContentDelta, ToolCallEvent
+        from app.agent.streaming import ChatStreamingService
+        from app.services import agent_audit
+        from app.services import chat as chat_service, chat_lease
+
+        loop_states = []
+
+        def assert_worker_thread():
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                loop_states.append(True)
+            else:
+                loop_states.append(False)
+
+        original_save = chat_service._save_assistant_message
+        original_persist = agent_audit.persist_tool_call
+        original_acquire = chat_lease.acquire
+
+        def acquire(*args, **kwargs):
+            assert_worker_thread()
+            return original_acquire(*args, **kwargs)
+
+        def save(*args, **kwargs):
+            assert_worker_thread()
+            return original_save(*args, **kwargs)
+
+        def persist(*args, **kwargs):
+            assert_worker_thread()
+            return original_persist(*args, **kwargs)
+
+        class Runner:
+            async def invoke(self, request):
+                return "reply"
+
+            async def stream(self, request):
+                yield ToolCallEvent(uuid.uuid4().hex, "example", "started")
+                yield ContentDelta("done")
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch("app.services.chat._save_assistant_message", side_effect=save), \
+                 patch("app.services.agent_audit.persist_tool_call", side_effect=persist), \
+                 patch("app.routers.chat.chat_lease.acquire", side_effect=acquire), \
+                 patch("app.routers.chat._agent_runner", return_value=Runner()), \
+                 patch("app.routers.chat._streaming_service", return_value=ChatStreamingService(Runner())):
+                normal = self.ai_client.post(
+                    "/ai/chat", headers=headers,
+                    json={"message": "hello", "conversation_id": conversation_id},
+                )
+                streamed = self.ai_client.post(
+                    "/ai/chat/stream", headers=headers,
+                    json={"message": "hello again", "conversation_id": conversation_id},
+                )
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(normal.status_code, 200, normal.text)
+        self.assertEqual(streamed.status_code, 200, streamed.text)
+        self.assertGreaterEqual(len(loop_states), 2)
+        self.assertTrue(all(loop_states), loop_states)
+
+    def test_memory_model_uses_configured_timeout_and_retries(self):
+        from app.services import chat_memory
+
+        chat_memory.memory_model.cache_clear()
+        try:
+            with patch.object(settings, "qwen_timeout_seconds", 9.5), \
+                 patch.object(settings, "qwen_max_retries", 4), \
+                 patch.object(settings, "dashscope_api_key", "test-only-key"):
+                model = chat_memory.memory_model()
+        finally:
+            chat_memory.memory_model.cache_clear()
+        self.assertEqual(model.request_timeout, 9.5)
+        self.assertEqual(model.max_retries, 4)
+
+    def test_mcp_http_is_rejected_in_production_without_explicit_allowlist(self):
+        from app.agent.configuration import load_backend_mcp_servers
+
+        http_url = '[{"name":"plain","url":"http://mcp.internal.example/sse"}]'
+        https_url = '[{"name":"secure","url":"https://mcp.internal.example/sse"}]'
+        with patch.object(settings, "app_env", "development"), \
+             patch.object(settings, "agent_mcp_connections_json", http_url), \
+             patch.object(settings, "agent_mcp_allow_insecure_hosts", ""):
+            self.assertEqual(load_backend_mcp_servers()["mcp_0_plain"]["url"], "http://mcp.internal.example/sse")
+        with patch.object(settings, "app_env", "production"), \
+             patch.object(settings, "agent_mcp_connections_json", http_url), \
+             patch.object(settings, "agent_mcp_allow_insecure_hosts", ""):
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                load_backend_mcp_servers()
+        with patch.object(settings, "app_env", "production"), \
+             patch.object(settings, "agent_mcp_connections_json", http_url), \
+             patch.object(settings, "agent_mcp_allow_insecure_hosts", "other.example"):
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                load_backend_mcp_servers()
+        with patch.object(settings, "app_env", "production"), \
+             patch.object(settings, "agent_mcp_connections_json", http_url), \
+             patch.object(settings, "agent_mcp_allow_insecure_hosts", "mcp.internal.example"):
+            self.assertEqual(load_backend_mcp_servers()["mcp_0_plain"]["url"], "http://mcp.internal.example/sse")
+        with patch.object(settings, "app_env", "production"), \
+             patch.object(settings, "agent_mcp_connections_json", https_url), \
+             patch.object(settings, "agent_mcp_allow_insecure_hosts", ""):
+            self.assertIn("mcp_0_secure", load_backend_mcp_servers())
+
+    def test_streaming_budget_truncates_content_and_bounds_tool_payloads(self):
+        from app.agent.contracts import ContentDelta, ToolCallEvent
+        from app.agent.streaming import ChatStreamingService
+        from app.models import AgentToolCallAudit
+        from sqlalchemy import select
+
+        call_id = uuid.uuid4().hex
+        large = "x" * 500
+
+        class Runner:
+            async def stream(self, request):
+                yield ContentDelta("a" * 10)
+                yield ContentDelta("b" * 10)
+                yield ToolCallEvent(call_id, "search", "completed", output=large)
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch.object(settings, "agent_stream_max_content_chars", 12), \
+                 patch.object(settings, "agent_stream_max_tool_payload_bytes", 64), \
+                 patch("app.routers.chat._streaming_service", return_value=ChatStreamingService(Runner())):
+                response = self.ai_client.post(
+                    "/ai/chat/stream", headers=headers,
+                    json={"message": "hello", "conversation_id": conversation_id},
+                )
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("event: budget.limit", response.text)
+        self.assertIn("event: complete", response.text)
+        messages = self.ai_client.get(f"/ai/conversations/{conversation_id}/messages", headers=headers).json()
+        assistant = [item for item in messages if item["role"] == "assistant"]
+        self.assertEqual(len(assistant), 1)
+        self.assertEqual(len(assistant[0]["content"]), 12)
+        self.assertEqual(assistant[0]["content"], "a" * 10 + "b" * 2)
+        with SessionLocal() as db:
+            row = db.scalar(select(AgentToolCallAudit).where(AgentToolCallAudit.call_id == call_id))
+            self.assertIn("truncated", row.result_summary)
+            self.assertNotIn("x" * 100, response.text)
+
+    def test_streaming_budget_aborts_on_too_many_tool_calls_and_releases_lease(self):
+        from app.agent.contracts import ToolCallEvent
+        from app.agent.streaming import ChatStreamingService
+        from app.services import chat_lease
+
+        class Runner:
+            async def stream(self, request):
+                for _ in range(3):
+                    yield ToolCallEvent(uuid.uuid4().hex, "search", "started")
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch.object(settings, "agent_stream_max_tool_calls", 2), \
+                 patch("app.routers.chat._streaming_service", return_value=ChatStreamingService(Runner())):
+                response = self.ai_client.post(
+                    "/ai/chat/stream", headers=headers,
+                    json={"message": "hello", "conversation_id": conversation_id},
+                )
+            messages = self.ai_client.get(f"/ai/conversations/{conversation_id}/messages", headers=headers).json()
+            replacement = chat_lease.acquire(self.user_id, conversation_id)
+            replacement.close()
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("STREAM_BUDGET_EXCEEDED", response.text)
+        self.assertEqual([item["content"] for item in messages], ["hello"])
+
+    def test_stream_generator_releases_lease_when_aborted(self):
+        import asyncio
+        from app.agent.contracts import ContentDelta
+        from app.agent.streaming import ChatStreamingService
+
+        class Lease:
+            closed = False
+
+            def close(self):
+                self.closed = True
+
+        class Runner:
+            async def stream(self, request):
+                yield ContentDelta("first")
+                yield ContentDelta("second")
+
+        async def run():
+            lease = Lease()
+            generator = ChatStreamingService(Runner()).stream_message(
+                user_id=self.user_id,
+                conversation_id=1,
+                messages=[],
+                system_prompt="system",
+                memory_system_prompt="system",
+                skills=(),
+                lease=lease,
+            )
+            first = await generator.__anext__()
+            self.assertIn("content.delta", first)
+            await generator.aclose()
+            self.assertTrue(lease.closed)
+
+        asyncio.run(run())
+
+    def test_tokens_signed_by_java_are_accepted(self):
+        java = shutil.which("java")
+        if java is None:
+            self.skipTest("Java runtime is not available")
+        script = Path(__file__).resolve().parents[2] / "java" / "scripts" / "GenerateUserJwt.java"
+        self.assertTrue(script.is_file(), script)
+
+        def java_token(user_id: int, token_type: str = "user", iat_offset: int = 0, ttl: int = 3600) -> str:
+            result = subprocess.run(
+                [java, str(script), settings.jwt_secret, str(user_id), token_type, str(iat_offset), str(ttl)],
+                capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+        token = java_token(self.user_id)
+        header = jwt.get_unverified_header(token)
+        self.assertEqual(header["alg"], "HS256")
+        self.assertEqual(header.get("typ"), "JWT")
+        claims = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+        self.assertEqual(claims["sub"], str(self.user_id))
+        self.assertEqual(claims["type"], "user")
+        self.assertIn("jti", claims)
+        self.assertIn("iat", claims)
+        self.assertIn("exp", claims)
+
+        accepted = self.ai_client.get("/ai/conversations", headers=self.headers(token))
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.assertEqual(self.ai_client.get(
+            "/ai/conversations", headers=self.headers(java_token(self.user_id, "admin"))
+        ).status_code, 401)
+        self.assertEqual(self.ai_client.get(
+            "/ai/conversations", headers=self.headers(java_token(self.user_id, ttl=-60))
+        ).status_code, 401)
+
+        revoked = java_token(self.user_id)
+        with SessionLocal.begin() as db:
+            db.add(RevokedUserToken(
+                token_hash=hashlib.sha256(revoked.encode()).hexdigest(),
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            ))
+        self.assertEqual(self.ai_client.get(
+            "/ai/conversations", headers=self.headers(revoked)
+        ).status_code, 401)
+
+
+    def test_retry_finds_request_older_than_the_context_window(self):
+        from app.models import ChatMessage
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        with SessionLocal.begin() as db:
+            db.add(ChatMessage(
+                conversation_id=conversation_id, role="user", content="old request",
+                message_metadata={"request_id": "old-request"},
+            ))
+            db.flush()
+            db.add(ChatMessage(conversation_id=conversation_id, role="assistant", content="old reply"))
+            db.add_all([
+                ChatMessage(conversation_id=conversation_id, role="user" if index % 2 == 0 else "assistant",
+                            content=f"filler-{index}")
+                for index in range(10)
+            ])
+
+        class Runner:
+            async def invoke(self, request):
+                raise AssertionError("a completed request must not call the model again")
+
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch.object(settings, "chat_history_context_limit", 4), \
+                 patch("app.routers.chat._agent_runner", return_value=Runner()):
+                response = self.ai_client.post(
+                    "/ai/chat", headers=headers,
+                    json={"conversation_id": conversation_id, "message": "old request", "request_id": "old-request"},
+                )
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["reply"], "old reply")
+
+
+    def test_java_token_version_claim_controls_account_wide_invalidation(self):
+        prefix = f"uv:{self.user_id}:%"
+
+        def clear_markers():
+            with SessionLocal.begin() as db:
+                db.execute(text("DELETE FROM revoked_user_tokens WHERE token_hash LIKE :prefix"), {"prefix": prefix})
+
+        clear_markers()
+        self.addCleanup(clear_markers)
+
+        def call(**claims):
+            return self.ai_client.get(
+                "/ai/conversations", headers=self.headers(self.token(self.user_id, **claims))
+            )
+
+        # No version markers: legacy/missing and any non-negative version pass.
+        self.assertEqual(call().status_code, 200)
+        self.assertEqual(call(ver=0).status_code, 200)
+        self.assertEqual(call(ver=7).status_code, 200)
+
+        expires = datetime.now(timezone.utc) + timedelta(days=2)
+        with SessionLocal.begin() as db:
+            db.add_all([
+                RevokedUserToken(token_hash=f"uv:{self.user_id}:1", expires_at=expires),
+                RevokedUserToken(token_hash=f"uv:{self.user_id}:3", expires_at=expires),
+            ])
+
+        # The maximum marker is authoritative, and a missing ver means 0.
+        self.assertEqual(call(ver=3).status_code, 200)
+        self.assertEqual(call(ver=4).status_code, 200)
+        self.assertEqual(call(ver=2).status_code, 401)
+        self.assertEqual(call(ver=0).status_code, 401)
+        self.assertEqual(call().status_code, 401)
+        # Markers are scoped to the user id encoded in the token_hash prefix.
+        self.assertEqual(self.ai_client.get(
+            "/ai/conversations", headers=self.headers(self.token(self.other_user_id))
+        ).status_code, 200)
+
+    def test_invalid_token_version_claim_is_rejected(self):
+        for version in ("1", True, -1, 1.5):
+            with self.subTest(version=version):
+                response = self.ai_client.get(
+                    "/ai/conversations",
+                    headers=self.headers(self.token(self.user_id, ver=version)),
+                )
+                self.assertEqual(response.status_code, 401, response.text)
+
+    def test_token_version_read_failure_is_unavailable_without_details(self):
+        from sqlalchemy.exc import OperationalError
+        from sqlalchemy.orm import Session as OrmSession
+
+        original = OrmSession.execute
+
+        def failing_execute(self, statement, *args, **kwargs):
+            sql = str(statement).upper()
+            if "REVOKED_USER_TOKENS" in sql and "LIKE" in sql:
+                raise OperationalError("sensitive uv query", {}, Exception("sensitive database error"))
+            return original(self, statement, *args, **kwargs)
+
+        with patch("sqlalchemy.orm.Session.execute", new=failing_execute):
+            response = self.ai_client.get(
+                "/ai/conversations", headers=self.headers(self.token(self.user_id))
+            )
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertEqual(response.json(), {"detail": "Authentication temporarily unavailable"})
+        self.assertNotIn("sensitive", response.text)
+
+
+    def test_streaming_heartbeat_is_emitted_while_waiting_and_not_persisted(self):
+        import asyncio
+        from app.agent.contracts import ContentDelta
+        from app.agent.streaming import ChatStreamingService
+
+        class SlowRunner:
+            async def stream(self, request):
+                await asyncio.sleep(0.12)
+                yield ContentDelta("first")
+                await asyncio.sleep(0.12)
+                yield ContentDelta("second")
+
+        headers = self.headers(self.token(self.user_id))
+        conversation_id = self.ai_client.post("/ai/conversations", headers=headers).json()["id"]
+        settings.dashscope_api_key = "test-only"
+        try:
+            with patch.object(settings, "agent_stream_heartbeat_seconds", 0.05), \
+                 patch("app.routers.chat._streaming_service", return_value=ChatStreamingService(SlowRunner())):
+                response = self.ai_client.post(
+                    "/ai/chat/stream", headers=headers,
+                    json={"message": "hello", "conversation_id": conversation_id},
+                )
+        finally:
+            settings.dashscope_api_key = ""
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertGreaterEqual(response.text.count(": heartbeat\n\n"), 2, response.text)
+        for frame in (part for part in response.text.split("\n\n") if part):
+            self.assertTrue(frame.startswith(": heartbeat") or frame.startswith("event: "), frame)
+        self.assertLess(response.text.index(": heartbeat"), response.text.index("event: content.delta"))
+        self.assertIn("event: complete", response.text)
+
+        messages = self.ai_client.get(f"/ai/conversations/{conversation_id}/messages", headers=headers).json()
+        assistant = [item for item in messages if item["role"] == "assistant"]
+        self.assertEqual([item["content"] for item in assistant], ["firstsecond"])
+        self.assertNotIn("heartbeat", "".join(item["content"] for item in messages))
+
+    def test_streaming_disconnect_stops_heartbeat_cancels_upstream_and_releases_lease(self):
+        import asyncio
+        from app.agent.contracts import ContentDelta
+        from app.agent.streaming import ChatStreamingService
+        from app.routers.chat import _LeasedStreamingResponse
+
+        class Lease:
+            closed = False
+
+            def close(self):
+                self.closed = True
+
+        class SlowRunner:
+            cancelled = False
+
+            async def stream(self, request):
+                try:
+                    await asyncio.sleep(10)
+                    yield ContentDelta("never")
+                finally:
+                    self.cancelled = True
+
+        async def run():
+            lease = Lease()
+            runner = SlowRunner()
+            stream = ChatStreamingService(runner).stream_message(
+                user_id=self.user_id,
+                conversation_id=1,
+                messages=[],
+                system_prompt="system",
+                memory_system_prompt="system",
+                skills=(),
+                lease=lease,
+            )
+            sent: list[bytes] = []
+
+            async def receive():
+                await asyncio.Future()
+
+            async def send(message):
+                if message["type"] == "http.response.body":
+                    body = message.get("body", b"")
+                    sent.append(body)
+                    if b"heartbeat" in body:
+                        raise RuntimeError("client disconnected")
+
+            response = _LeasedStreamingResponse(stream, lease=lease)
+            with patch.object(settings, "agent_stream_heartbeat_seconds", 0.02):
+                try:
+                    await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
+                except BaseException:
+                    pass
+            for _ in range(50):
+                if runner.cancelled and lease.closed:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertTrue(sent)
+            self.assertTrue(runner.cancelled)
+            self.assertTrue(lease.closed)
+
+        asyncio.run(run())
+
+    def test_production_enforces_streaming_timeout_budget(self):
+        from pydantic import ValidationError
+
+        base = {
+            "app_env": "production",
+            "jwt_secret": "test-production-key-with-32-characters",
+            "cors_origins": "https://example.com",
+            "_env_file": None,
+        }
+        config = Settings(
+            **base, qwen_timeout_seconds=40, qwen_max_retries=1,
+            agent_stream_heartbeat_seconds=20, ai_stream_timeout_budget_seconds=100,
+        )
+        self.assertEqual(config.ai_stream_timeout_budget_seconds, 100)
+        with self.assertRaisesRegex(ValidationError, "AI_STREAM_TIMEOUT_BUDGET_SECONDS"):
+            Settings(
+                **base, qwen_timeout_seconds=40, qwen_max_retries=1,
+                agent_stream_heartbeat_seconds=20.1, ai_stream_timeout_budget_seconds=100,
+            )
+        with self.assertRaisesRegex(ValidationError, "AI_STREAM_TIMEOUT_BUDGET_SECONDS"):
+            Settings(
+                **base, qwen_timeout_seconds=150, qwen_max_retries=2,
+                agent_stream_heartbeat_seconds=15, ai_stream_timeout_budget_seconds=400,
+            )
+        # The documented default combination (120s x 3 + 15s) fits in 400s.
+        Settings(**base, qwen_timeout_seconds=120, qwen_max_retries=2,
+                 agent_stream_heartbeat_seconds=15, ai_stream_timeout_budget_seconds=400)
+        # Development is not constrained by the production proxy budget.
+        Settings(
+            app_env="development", qwen_timeout_seconds=500, qwen_max_retries=10,
+            agent_stream_heartbeat_seconds=15, ai_stream_timeout_budget_seconds=400, _env_file=None,
+        )
+
 
 
 if __name__ == "__main__":

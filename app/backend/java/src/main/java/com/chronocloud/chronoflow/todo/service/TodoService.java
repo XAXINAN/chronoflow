@@ -1,11 +1,11 @@
 package com.chronocloud.chronoflow.todo.service;
 
+import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.todo.model.TodoRequest;
 import com.chronocloud.chronoflow.todo.model.TodoResponse;
 import com.chronocloud.chronoflow.todo.repository.TodoRepository;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,8 +19,10 @@ public class TodoService {
         this.repository = repository;
     }
 
-    public List<TodoResponse> list(long userId) {
-        return repository.list(userId);
+    public Pagination.PageResult<TodoResponse> list(long userId, Integer limit, Integer offset) {
+        var page = Pagination.page(limit, offset);
+        long total = repository.count(userId);
+        return page.result(repository.list(userId, page.limit(), page.offset()), total);
     }
 
     public TodoResponse create(long userId, TodoRequest body) {

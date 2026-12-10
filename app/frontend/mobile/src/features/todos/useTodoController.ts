@@ -4,6 +4,8 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { TodoItem } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
+import { toLocalOffsetString } from '../calendar/schedule';
+import { summarizeBulkComplete } from './bulkComplete';
 
 export function useTodoController(token: string | null, todos: TodoItem[], load: (token: string) => Promise<void>) {
   const Alert = useAppDialog();
@@ -37,7 +39,8 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setTodoAdding(true);
     const payload = {
       title: newTodo.trim(),
-      due_at: todoDueAt ? todoDueAt.toISOString() : null,
+      // 与日程一致：发送带设备时区偏移的时间，服务端按 OffsetDateTime 解析。
+      due_at: todoDueAt ? toLocalOffsetString(todoDueAt) : null,
       place_name: todoPlace?.name ?? null,
       latitude: todoPlace?.latitude ?? null,
       longitude: todoPlace?.longitude ?? null,
@@ -143,17 +146,22 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
       { text: '取消', style: 'cancel' },
       { text: '确定', onPress: () => { void (async () => {
         setTodoBulkDeleting(true);
+        const completed: number[] = [];
+        const gone: number[] = [];
         const failed: number[] = [];
         for (let index = 0; index < ids.length; index += 4) {
           await Promise.all(ids.slice(index, index + 4).map(async id => {
-            try { await api(`/todos/${id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) }); }
-            catch (error) { if (!(error instanceof ApiError && error.status === 404)) failed.push(id); }
+            try { await api(`/todos/${id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) }); completed.push(id); }
+            catch (error) { if (error instanceof ApiError && error.status === 404) gone.push(id); else failed.push(id); }
           }));
         }
-        try { await load(token); } catch { /* 列表刷新失败不阻断后续处理 */ }
-        setSelectedTodoIds(new Set(failed));
-        if (!failed.length) setTodoBulkSelecting(false);
+        let refreshed = true;
+        try { await load(token); } catch { refreshed = false; }
+        const report = summarizeBulkComplete({ attempted: ids.length, completed, gone, failed, refreshed });
+        setSelectedTodoIds(new Set(report.keepSelection ? failed : []));
+        if (report.closeSelection) setTodoBulkSelecting(false);
         setTodoBulkDeleting(false);
+        Alert.alert(report.title, report.message);
       })(); } },
     ]);
   }

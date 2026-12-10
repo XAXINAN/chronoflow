@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Protocol, cast
+from typing import Protocol
 
 from langchain_openai import ChatOpenAI
 
@@ -43,17 +42,3 @@ _QWEN_PROVIDER = QwenOpenAIProvider()
 def llm_provider() -> LlmProvider:
     return _provider()
 
-
-def model_text(value: object) -> str:
-    content = getattr(value, "content", value)
-    if isinstance(content, str):
-        return content
-    if isinstance(content, Sequence) and not isinstance(content, (str, bytes)):
-        parts: list[str] = []
-        for item in cast(Sequence[object], content):
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict) and isinstance(item.get("text"), str):
-                parts.append(cast(str, item["text"]))
-        return "".join(parts)
-    return ""

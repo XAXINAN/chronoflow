@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../shared/services/api';
+import { RequestGate, appendUnique } from '../../shared/domain/requestGeneration';
 import { Empty, ErrorBar } from '../../shared/components/shell';
 import { useConfirmDialog } from '../../shared/components/confirm';
 
@@ -10,6 +11,7 @@ type Entry = { content:Content; departmentIds:number[] };
 export function OrganizationContent({ token, tenant, departments }: {token:string; tenant:number; departments:Department[]}) {
   const [rows,setRows]=useState<Entry[]>([]);
   const [hasMore,setHasMore]=useState(false);
+  const [loading,setLoading]=useState(true);
   const [kind,setKind]=useState<'event'|'todo'>('event');
   const [title,setTitle]=useState('');
   const [notes,setNotes]=useState('');
@@ -20,10 +22,57 @@ export function OrganizationContent({ token, tenant, departments }: {token:strin
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const { confirm, confirmNode } = useConfirmDialog();
+  // 刷新与加载更多共用代次：保存/删除后的刷新、分页和切换组织都不能互相覆盖。
+  const gate = useRef(new RequestGate());
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; gate.current.invalidate(); };
+  }, []);
+
   const available=departments.filter(d => d.tenantId===tenant);
-  const reload=useCallback(async () => { const page=await api.get<Entry[]>(`/department-admin/organizations/${tenant}/content`,token); setRows(page); setHasMore(page.length===100); },[tenant,token]);
-  async function loadMore(){if(!rows.length || busy)return;setBusy(true);try{const page=await api.get<Entry[]>(`/department-admin/organizations/${tenant}/content?before=${rows[rows.length-1].content.id}`,token);setRows(previous=>[...previous,...page]);setHasMore(page.length===100);}catch(err){setError(err instanceof Error?err.message:'加载失败');}finally{setBusy(false);}}
-  useEffect(() => { setEditing(null); setAudience([]); setTitle(''); setNotes(''); setTime(''); setKind('event'); setRows([]); setHasMore(false); void reload().catch(err => setError(err instanceof Error ? err.message : '加载失败')); },[reload]);
+
+  const reload=useCallback(async () => {
+    const ticket = gate.current.begin();
+    setLoading(true);
+    try {
+      const page=await api.get<Entry[]>(`/department-admin/organizations/${tenant}/content`,token);
+      if (!mounted.current || !gate.current.isCurrent(ticket)) return;
+      setRows(page);
+      setHasMore(page.length===100);
+      setError('');
+    } catch (err) {
+      if (!mounted.current || !gate.current.isCurrent(ticket)) return;
+      setError(err instanceof Error ? err.message : '加载失败');
+    } finally {
+      if (mounted.current && gate.current.isCurrent(ticket)) setLoading(false);
+    }
+  },[tenant,token]);
+
+  async function loadMore(){
+    if(!rows.length || busy)return;
+    const ticket = gate.current.begin();
+    setBusy(true);
+    try{
+      const page=await api.get<Entry[]>(`/department-admin/organizations/${tenant}/content?before=${rows[rows.length-1].content.id}`,token);
+      if (!mounted.current || !gate.current.isCurrent(ticket)) return;
+      setRows(previous=>appendUnique(previous,page,entry=>entry.content.id));
+      setHasMore(page.length===100);
+      setError('');
+    }catch(err){
+      if (!mounted.current || !gate.current.isCurrent(ticket)) return;
+      setError(err instanceof Error?err.message:'加载失败');
+    }finally{
+      if (mounted.current && gate.current.isCurrent(ticket)) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    setEditing(null); setAudience([]); setTitle(''); setNotes(''); setTime(''); setKind('event'); setRows([]); setHasMore(false);
+    void reload();
+  },[reload]);
+
   function reset() { setEditing(null); setTitle(''); setNotes(''); setTime(''); setAudience([]); setKind('event'); }
   function edit(row:Entry) {
     const c=row.content; setEditing(c.id); setKind(c.kind); setTitle(c.title); setNotes(c.notes ?? ''); setAudience(row.departmentIds);
@@ -56,7 +105,7 @@ export function OrganizationContent({ token, tenant, departments }: {token:strin
   }
   return <>
     {confirmNode}
-    <ErrorBar message={error} onClose={() => setError('')} />
+    <ErrorBar message={error} onClose={() => setError('')} onRetry={() => void reload()} />
     {notice && <p role="status">{notice}</p>}
     <section className="panel"><div className="panel-head"><h2>{editing ? '编辑组织内容' : '发布组织内容'}</h2></div>
       <form onSubmit={e => void submit(e)}>
@@ -71,9 +120,9 @@ export function OrganizationContent({ token, tenant, departments }: {token:strin
       </form>
     </section>
     <section className="panel"><div className="panel-head"><h2>已发布内容</h2></div>
-      <div className="table-wrap"><table><thead><tr><th>类型</th><th>标题</th><th>时间</th><th>可见部门</th><th>操作</th></tr></thead><tbody>
+      {loading && !rows.length ? <p>加载中…</p> : <div className="table-wrap"><table><thead><tr><th>类型</th><th>标题</th><th>时间</th><th>可见部门</th><th>操作</th></tr></thead><tbody>
         {rows.map(row => <tr key={row.content.id}><td>{row.content.kind==='event' ? '日程' : '待办'}</td><td>{row.content.title}</td><td>{row.content.scheduledAt ? new Date(row.content.scheduledAt).toLocaleString('zh-CN') : '—'}</td><td>{row.departmentIds.map(id => available.find(d => d.id===id)?.name ?? id).join('、')}</td><td><button className="text-action" onClick={() => edit(row)}>编辑</button><button className="text-action danger-action" disabled={busy} onClick={() => void remove(row)}>删除</button></td></tr>)}
-      </tbody></table>{!rows.length && <Empty text="暂无可管理的内容。" />}{hasMore && <button className="button ghost" disabled={busy} onClick={() => void loadMore()}>加载更多</button>}</div>
+      </tbody></table>{!rows.length && <Empty text="暂无可管理的内容。" />}{hasMore && <button className="button ghost" disabled={busy} onClick={() => void loadMore()}>加载更多</button>}</div>}
     </section>
   </>;
 }

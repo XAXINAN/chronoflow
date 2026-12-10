@@ -15,8 +15,26 @@ public interface AvatarCleanupMapper {
     void queueExpired();
     @Delete("DELETE FROM avatar_upload_intents WHERE expires_at < now() - interval '1 hour'")
     void deleteExpired();
-    @Select("SELECT id,object_key,attempts FROM avatar_object_cleanups WHERE next_attempt_at<=now() ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED")
-    List<Task> lockDue();
+    /**
+     * Claims due tasks by pushing their deadline into the future (a lease), in a
+     * short transaction. The actual object-storage call happens after commit so
+     * no row lock is held while waiting on the object store.
+     */
+    @Select(value = """
+        WITH due AS (
+            SELECT id FROM avatar_object_cleanups
+            WHERE next_attempt_at <= now()
+            ORDER BY id
+            LIMIT #{batch}
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE avatar_object_cleanups task
+        SET next_attempt_at = now() + (#{leaseSeconds} * interval '1 second')
+        FROM due
+        WHERE task.id = due.id
+        RETURNING task.id, task.object_key, task.attempts
+        """, affectData = true)
+    List<Task> claimDue(@Param("leaseSeconds") int leaseSeconds, @Param("batch") int batch);
     @Delete("DELETE FROM avatar_object_cleanups WHERE id=#{id}")
     void delete(@Param("id") long id);
     @Update("UPDATE avatar_object_cleanups SET attempts=#{attempts},next_attempt_at=#{next} WHERE id=#{id}")

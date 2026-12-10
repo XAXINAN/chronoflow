@@ -1,0 +1,43 @@
+name: AI database role
+
+on:
+  push:
+    paths:
+      - 'database/schema.sql'
+      - 'database/scripts/provision-ai-role.sql'
+      - 'database/scripts/provision-app-role.sql'
+      - 'scripts/test-ai-db-role.sh'
+      - 'scripts/test-app-db-role.sh'
+      - 'scripts/test-tenant-relations.sh'
+      - 'database/migrations/**'
+      - 'infra/hangzhou/compose.yaml'
+      - '.github/workflows/database-role.yml'
+  pull_request:
+    paths:
+      - 'database/schema.sql'
+      - 'database/scripts/provision-ai-role.sql'
+      - 'database/scripts/provision-app-role.sql'
+      - 'scripts/test-ai-db-role.sh'
+      - 'scripts/test-app-db-role.sh'
+      - 'scripts/test-tenant-relations.sh'
+      - 'database/migrations/**'
+      - 'infra/hangzhou/compose.yaml'
+      - '.github/workflows/database-role.yml'
+
+jobs:
+  role-permissions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deployment Compose configuration
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          AI_DB_PASSWORD: ci-only-ai-password
+          APP_DB_PASSWORD: ci-only-app-password
+        run: |
+          touch infra/.env.hangzhou-ai infra/.env.hangzhou-mobile-api
+          trap 'rm -f infra/.env.hangzhou-ai infra/.env.hangzhou-mobile-api' EXIT
+          docker compose -f infra/hangzhou/compose.yaml config --quiet
+      - run: ./scripts/test-ai-db-role.sh
+      - run: ./scripts/test-app-db-role.sh
+      - run: ./scripts/test-tenant-relations.sh

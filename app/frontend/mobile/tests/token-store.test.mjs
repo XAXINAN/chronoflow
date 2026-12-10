@@ -27,6 +27,11 @@ const otherSecure = storage('secret');
 await assert.rejects(createTokenStore(brokenLegacy, otherSecure).remove(), /storage unavailable/);
 assert.equal(await otherSecure.get(), null);
 
+const failedMigrationSecure = storage();
+const failedMigration = createTokenStore(brokenLegacy, failedMigrationSecure);
+await assert.rejects(failedMigration.set('new-session'), /storage unavailable/);
+assert.equal(await failedMigrationSecure.get(), null);
+
 const web = storage();
 const webTokens = createTokenStore(web, null);
 await webTokens.set('web-token');

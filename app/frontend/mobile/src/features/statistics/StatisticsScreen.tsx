@@ -1,7 +1,7 @@
-import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import { getScheduleUrgencyStats } from './statistics';
+import { getScheduleUrgencyStats, nextUrgencyRefreshAt } from './statistics';
 import type { UrgencyGroup } from './statistics';
 import { ink, muted, urgencyColors } from '../../shared/styles/theme';
 import { ProportionalBar } from '../../shared/components/ProportionalBar';
@@ -11,8 +11,41 @@ type Props = {
   todos: TodoItem[];
 };
 
+// 兜底刷新间隔：即使没有命中换档时刻，也最多 15 分钟校正一次（设备休眠导致的定时器漂移）。
+const MAX_REFRESH_MS = 15 * 60_000;
+// 边界过去后再多等 1 秒，确保重算时剩余时间已经跨过边界。
+const BOUNDARY_PADDING_MS = 1_000;
+const MIN_REFRESH_MS = 1_000;
+
 export function StatisticsScreen({ events, todos }: Props) {
-  const scheduleStats = useMemo(() => getScheduleUrgencyStats(events), [events]);
+  const [now, setNow] = useState(() => Date.now());
+
+  // 紧急程度只取决于当前时间：到时间边界、回到前台时都必须重算，
+  // 不能只在 events 引用变化时计算（否则停留在页面上数字会一直不动）。
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const arm = () => {
+      if (!active) return;
+      const current = Date.now();
+      setNow(current);
+      const boundary = nextUrgencyRefreshAt(events, current);
+      const delay = boundary == null
+        ? MAX_REFRESH_MS
+        : Math.min(MAX_REFRESH_MS, Math.max(MIN_REFRESH_MS, boundary - current + BOUNDARY_PADDING_MS));
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(arm, delay);
+    };
+    arm();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') arm(); });
+    return () => {
+      active = false;
+      if (timer !== null) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [events]);
+
+  const scheduleStats = useMemo(() => getScheduleUrgencyStats(events, now), [events, now]);
   const todoStats = useMemo(() => ({
     total: todos.length,
     incomplete: todos.filter(todo => !todo.completed).length,

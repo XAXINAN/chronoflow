@@ -27,6 +27,18 @@ public interface DepartmentClaimMapper {
     @Select("SELECT a.id,t.id AS tenant_id,t.code AS organization_code,t.name AS organization_name,COALESCE(d.public_department_id,d.id) AS department_id,d.name AS department_name,p.personnel_number,a.role FROM department_accounts a JOIN tenants t ON t.id=a.tenant_id JOIN organizations d ON d.id=a.department_id JOIN tenant_persons p ON p.id=a.person_id WHERE a.user_id=#{user} AND a.status='active' ORDER BY t.name,d.id")
     java.util.List<Identity> identities(@Param("user") long user);
 
+    /** 调用者/来源地址维度的整体限流，覆盖不存在目标的探测请求。 */
+    @Select("SELECT pg_advisory_xact_lock(#{key})")
+    String advisoryLock(@Param("key") long key);
+    @Select("SELECT count(*) FROM claim_rate_limits WHERE user_id=#{user} AND created_at>=now()-interval '10 minutes'")
+    int userAttempts(@Param("user") long user);
+    @Select("SELECT count(*) FROM claim_rate_limits WHERE ip_key=#{ip} AND created_at>=now()-interval '10 minutes'")
+    int ipAttempts(@Param("ip") String ip);
+    @Insert("INSERT INTO claim_rate_limits(user_id,ip_key) VALUES(#{user},#{ip})")
+    void recordAttempt(@Param("user") long user, @Param("ip") String ip);
+    @Delete("DELETE FROM claim_rate_limits WHERE user_id=#{user} AND created_at<now()-interval '1 day'")
+    int deleteOldAttempts(@Param("user") long user);
+
     record Identity(long id, long tenantId, String organizationCode, String organizationName, long departmentId, String departmentName, String personnelNumber, String role) {}
     record Person(long id, Long userId) {}
     @Insert("INSERT INTO department_audits(actor_user_id,tenant_id,department_id,action,target_id,result) VALUES (#{user},#{tenant},#{department},'account.claim',#{account},#{result})")

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
@@ -53,7 +54,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
                 "ALIYUN_DM_ACCOUNT_NAME=", "ALIYUN_DM_FROM_ALIAS=", "EMAIL_SMTP_HOST=",
                 "EMAIL_SMTP_USERNAME=", "EMAIL_SMTP_PASSWORD=", "EMAIL_FROM=",
                 "OSS_ACCESS_KEY_ID=", "OSS_ACCESS_KEY_SECRET=", "ALIYUN_CLOUDAUTH_ACCESS_KEY_ID=",
-                "ALIYUN_CLOUDAUTH_ACCESS_KEY_SECRET=", "REALNAME_DATA_KEY=UNLUb1ju-iH0DdMHEdz6tslo_qngA9X2GZzP0OG49Ko="})
+                "ALIYUN_CLOUDAUTH_ACCESS_KEY_SECRET=", "REALNAME_DATA_KEY=UNLUb1ju-iH0DdMHEdz6tslo_qngA9X2GZzP0OG49Ko=",
+                "chronoflow.retention.enabled=true", "chronoflow.retention.batch-size=2"})
 class BusinessApiIntegrationTest {
     private static final String JWT_SECRET = "test-only-jwt-secret-for-postgresql-contracts";
 
@@ -84,10 +86,17 @@ class BusinessApiIntegrationTest {
     @Autowired JwtEncoder jwtEncoder;
     @Autowired JwtDecoder jwtDecoder;
     @Autowired ObjectMapper objectMapper;
+    @Autowired com.chronocloud.chronoflow.auth.service.UserTokenVersions userTokenVersions;
+    @Autowired com.chronocloud.chronoflow.auth.service.AdminTokenVersions adminTokenVersions;
+    @Autowired com.chronocloud.chronoflow.auth.mapper.AuthMapper authMapper;
+    @Autowired com.chronocloud.chronoflow.auth.mapper.AvatarCleanupMapper avatarCleanups;
     @Value("${chronoflow.jwt-secret}") String configuredSecret;
 
     @BeforeEach
     void clearRows() {
+        jdbc.update("DELETE FROM tenant_admin_persons");
+        jdbc.update("DELETE FROM sms_outbox");
+        jdbc.update("DELETE FROM claim_rate_limits");
         jdbc.update("DELETE FROM organization_notifications");
         jdbc.update("DELETE FROM department_password_attempts");
         jdbc.update("DELETE FROM user_login_passwords");
@@ -346,7 +355,7 @@ class BusinessApiIntegrationTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> personalPassword.setPassword(manager,"wrong","my-long-password"));
         personalPassword.setPassword(manager,"123456","my-long-password");
         var response=postOnce("/auth/department-admin/password",Map.of("phone","13800139831","password","my-long-password"));
-        assertEquals(HttpStatus.OK,response.getStatusCode());
+        assertEquals(HttpStatus.OK,response.getStatusCode(),response.getBody());
         assertEquals(HttpStatus.OK,get("/department-admin/departments",json(response).get("access_token").asText()).getStatusCode());
         for(int i=0;i<5;i++) assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> personalPassword.authenticate("13800139831","bad","127.0.0.8"));
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> personalPassword.authenticate("13800139831","my-long-password","127.0.0.8"));
@@ -859,7 +868,7 @@ class BusinessApiIntegrationTest {
         assertEquals(200,created.getStatusCode().value(),created.getBody());
         JsonNode tenant=json(created); long tenantId=tenant.path("id").asLong();
         assertTrue(tenant.path("code").asText().matches("T[A-Z0-9]{7}"));
-        assertEquals(1,json(get("/platform/tenants",platform)).size());
+        assertEquals(1,json(get("/platform/tenants",platform)).path("items").size());
         ResponseEntity<String> assigned=postAs("/platform/tenants/"+tenantId+"/admin",Map.of(
                 "new_username","tenant-migration-admin","initial_password","tenant-password-123"),platform);
         assertEquals(200,assigned.getStatusCode().value(),assigned.getBody());
@@ -1315,6 +1324,310 @@ class BusinessApiIntegrationTest {
         assertTrue(json(halfLocation).path("detail").isArray());
     }
 
+    @Test
+    void eventAndTodoListsAreBoundedAndOrderedWithStablePagination() throws Exception {
+        long userId = createUser("13800139101");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        for (int i = 1; i <= 3; i++) {
+            ResponseEntity<String> created = send(HttpMethod.POST, "/events", Map.of(
+                    "title", "event-" + i, "start_at", "2026-03-0" + i + "T10:00:00+08:00",
+                    "place_name", "office", "latitude", 30.0, "longitude", 120.0), accessToken);
+            assertEquals(200, created.getStatusCode().value(), created.getBody());
+        }
+        ResponseEntity<String> firstPage = get("/events?limit=2&offset=0", accessToken);
+        assertEquals(2, json(firstPage).size());
+        assertEquals("3", firstPage.getHeaders().getFirst("X-Total-Count"));
+        assertEquals("true", firstPage.getHeaders().getFirst("X-Has-More"));
+        assertEquals("event-1", json(firstPage).get(0).path("title").asText());
+        assertEquals("event-2", json(firstPage).get(1).path("title").asText());
+        ResponseEntity<String> lastPage = get("/events?limit=2&offset=2", accessToken);
+        assertEquals(1, json(lastPage).size());
+        assertEquals("false", lastPage.getHeaders().getFirst("X-Has-More"));
+        assertEquals(3, json(get("/events", accessToken)).size());
+        assertEquals(422, get("/events?limit=0", accessToken).getStatusCode().value());
+        assertEquals(422, get("/events?offset=-1", accessToken).getStatusCode().value());
+
+        for (int i = 1; i <= 3; i++) {
+            assertEquals(200, send(HttpMethod.POST, "/todos",
+                    Map.of("title", "todo-" + i, "completed", false), accessToken).getStatusCode().value());
+        }
+        ResponseEntity<String> todos = get("/todos?limit=1", accessToken);
+        assertEquals(1, json(todos).size());
+        assertEquals("3", todos.getHeaders().getFirst("X-Total-Count"));
+        assertEquals("true", todos.getHeaders().getFirst("X-Has-More"));
+    }
+
+    @Test
+    void longStoredNotesRemainReadableButNewNotesAreBounded() throws Exception {
+        long userId = createUser("13800139102");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        String longNotes = "x".repeat(6000);
+        jdbc.update("INSERT INTO events(user_id,title,start_at,notes,skipped_dates,created_at,updated_at) VALUES (?, 'legacy', now(), ?, '[]', now(), now())",
+                userId, longNotes);
+        ResponseEntity<String> read = get("/events", accessToken);
+        assertEquals(200, read.getStatusCode().value(), read.getBody());
+        assertEquals(6000, json(read).get(0).path("notes").asText().length());
+
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("title", "new"); body.put("start_at", "2026-05-01T10:00:00+08:00");
+        body.put("place_name", "office"); body.put("latitude", 30.0); body.put("longitude", 120.0);
+        body.put("notes", "y".repeat(4001));
+        ResponseEntity<String> tooLong = send(HttpMethod.POST, "/events", body, accessToken);
+        assertEquals(422, tooLong.getStatusCode().value(), tooLong.getBody());
+        assertEquals("body", json(tooLong).path("detail").get(0).path("loc").get(0).asText());
+        assertEquals("notes", json(tooLong).path("detail").get(0).path("loc").get(1).asText());
+        body.put("notes", "y".repeat(4000));
+        assertEquals(200, send(HttpMethod.POST, "/events", body, accessToken).getStatusCode().value());
+    }
+
+    @Test
+    void accountDeletionDefersStagingAvatarCleanupUntilUploadAuthorizationExpires() throws Exception {
+        long userId = createUser("13800139103");
+        jdbc.update("UPDATE users SET avatar_key='avatars/users/3/current.jpg' WHERE id=?", userId);
+        jdbc.update("INSERT INTO avatar_upload_intents(id,user_id,object_key,expected_size,expires_at) VALUES ('defer-1',?,'avatars/staging/3/pending.upload',10,now()+interval '5 minutes')", userId);
+        OffsetDateTime intentExpiry = jdbc.queryForObject(
+                "SELECT expires_at FROM avatar_upload_intents WHERE id='defer-1'", OffsetDateTime.class);
+        HttpHeaders headers = bearer(token(userId, null, Instant.now().plusSeconds(3600), true));
+        ResponseEntity<String> response = http.exchange(uri("/auth/account"), HttpMethod.DELETE,
+                new HttpEntity<>(null, headers), String.class);
+        assertEquals(200, response.getStatusCode().value(), response.getBody());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM avatar_object_cleanups", Integer.class));
+        OffsetDateTime staging = jdbc.queryForObject("SELECT next_attempt_at FROM avatar_object_cleanups WHERE object_key=?",
+                OffsetDateTime.class, "avatars/staging/3/pending.upload");
+        assertTrue(staging.isAfter(intentExpiry), staging + " must be after " + intentExpiry);
+        OffsetDateTime current = jdbc.queryForObject("SELECT next_attempt_at FROM avatar_object_cleanups WHERE object_key=?",
+                OffsetDateTime.class, "avatars/users/3/current.jpg");
+        assertTrue(current.isBefore(OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(10)));
+    }
+
+    @Test
+    void avatarCleanupClaimsOnlyDueTasksAndLeasesThem() {
+        jdbc.update("INSERT INTO avatar_object_cleanups(object_key,attempts,next_attempt_at,created_at) VALUES ('due',0,now()-interval '1 minute',now()),('future',0,now()+interval '1 hour',now())");
+        OffsetDateTime futureBefore = jdbc.queryForObject(
+                "SELECT next_attempt_at FROM avatar_object_cleanups WHERE object_key='future'", OffsetDateTime.class);
+        var claimed = avatarCleanups.claimDue(300, 100);
+        assertTrue(claimed.stream().anyMatch(task -> "due".equals(task.key())));
+        assertFalse(claimed.stream().anyMatch(task -> "future".equals(task.key())));
+        OffsetDateTime dueAfter = jdbc.queryForObject(
+                "SELECT next_attempt_at FROM avatar_object_cleanups WHERE object_key='due'", OffsetDateTime.class);
+        assertTrue(dueAfter.isAfter(OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(200)));
+        OffsetDateTime futureAfter = jdbc.queryForObject(
+                "SELECT next_attempt_at FROM avatar_object_cleanups WHERE object_key='future'", OffsetDateTime.class);
+        assertEquals(futureBefore.toInstant(), futureAfter.toInstant());
+    }
+
+    @Test
+    void phoneChangeRevokesExistingSessionsAndDisableReenableCannotRestoreThem() throws Exception {
+        long userId = createUser("13800139104");
+        String oldPhone = "13800139104", newPhone = "13800139105";
+        String oldToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        assertEquals(200, get("/todos", oldToken).getStatusCode().value());
+
+        String currentKey = hmac("phone-change-current:" + userId + ":" + oldPhone);
+        String newKey = hmac("phone-change-new:" + userId + ":" + newPhone);
+        OffsetDateTime challengeExpiry = OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(300);
+        jdbc.update("INSERT INTO verification_challenges(subject_key,code_hash,expires_at,attempts) VALUES (?,?,?,0),(?,?,?,0)",
+                currentKey, hmac(currentKey + ":111111"), challengeExpiry,
+                newKey, hmac(newKey + ":222222"), challengeExpiry);
+        ResponseEntity<String> changed = send(HttpMethod.POST, "/auth/phone-change/verify",
+                Map.of("phone", newPhone, "current_code", "111111", "new_code", "222222"), oldToken);
+        assertEquals(200, changed.getStatusCode().value(), changed.getBody());
+        assertEquals(newPhone, jdbc.queryForObject("SELECT phone FROM users WHERE id=?", String.class, userId));
+        assertEquals(401, get("/todos", oldToken).getStatusCode().value());
+
+        String beforeDisable = versionedToken(userId, userTokenVersions.currentVersion(userId));
+        assertEquals(200, get("/todos", beforeDisable).getStatusCode().value());
+        userTokenVersions.invalidateAll(userId);
+        jdbc.update("UPDATE users SET disabled=true WHERE id=?", userId);
+        ResponseEntity<String> disabled = get("/todos", beforeDisable);
+        assertEquals(403, disabled.getStatusCode().value());
+        assertEquals("account_disabled", json(disabled).path("code").asText());
+        jdbc.update("UPDATE users SET disabled=false WHERE id=?", userId);
+        assertEquals(401, get("/todos", beforeDisable).getStatusCode().value(),
+                "re-enabling must not resurrect a token issued before the disable");
+        String fresh = versionedToken(userId, userTokenVersions.currentVersion(userId));
+        assertEquals(200, get("/todos", fresh).getStatusCode().value());
+
+        ResponseEntity<String> missing = send(HttpMethod.GET, "/todos", null, null);
+        assertEquals(401, missing.getStatusCode().value());
+        assertEquals("unauthenticated", json(missing).path("code").asText());
+    }
+
+    @Test
+    void skipDatesAreValidatedBoundedAndReconciledOnRuleChange() throws Exception {
+        long userId = createUser("13800139106");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("title", "weekly"); body.put("start_at", "2026-12-08T09:30:00+08:00");
+        body.put("place_name", "office"); body.put("latitude", 30.0); body.put("longitude", 120.0);
+        body.put("recurrence", Map.of("interval", 1, "unit", "week", "end_type", "count", "end_value", 4));
+        ResponseEntity<String> created = send(HttpMethod.POST, "/events", body, accessToken);
+        assertEquals(200, created.getStatusCode().value(), created.getBody());
+        long eventId = json(created).path("id").asLong();
+
+        assertEquals(422, send(HttpMethod.POST, "/events/" + eventId + "/skip",
+                Map.of("date", "2026-12-16"), accessToken).getStatusCode().value());
+        assertEquals(422, send(HttpMethod.POST, "/events/" + eventId + "/skip",
+                Map.of("date", "2027-02-01"), accessToken).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.POST, "/events/" + eventId + "/skip",
+                Map.of("date", "2026-12-15"), accessToken).getStatusCode().value());
+
+        body.put("recurrence", Map.of("interval", 1, "unit", "month", "end_type", "date", "end_value", "2026-12-31"));
+        assertEquals(200, send(HttpMethod.PUT, "/events/" + eventId, body, accessToken).getStatusCode().value());
+        assertEquals("[]", json(get("/events", accessToken)).get(0).path("skipped_dates").toString(),
+                "skip dates that are not occurrences of the new rule must be dropped");
+
+        body.put("recurrence", Map.of("interval", 1, "unit", "day", "end_type", "date", "end_value", "2029-12-31"));
+        assertEquals(200, send(HttpMethod.PUT, "/events/" + eventId, body, accessToken).getStatusCode().value());
+        jdbc.update("UPDATE events SET skipped_dates=? WHERE id=?", "[\"2026-12-15\",\"bogus\"]", eventId);
+        assertEquals(200, send(HttpMethod.POST, "/events/" + eventId + "/skip",
+                Map.of("date", "2026-12-20"), accessToken).getStatusCode().value());
+        JsonNode normalized = json(get("/events", accessToken)).get(0).path("skipped_dates");
+        assertEquals("[\"2026-12-15\",\"2026-12-20\"]", normalized.toString());
+
+        java.util.List<String> many = new java.util.ArrayList<>();
+        LocalDate date = LocalDate.parse("2026-01-01");
+        for (int i = 0; i < 500; i++) many.add(date.plusDays(i).toString());
+        jdbc.update("UPDATE events SET skipped_dates=? WHERE id=?", objectMapper.writeValueAsString(many), eventId);
+        ResponseEntity<String> capped = send(HttpMethod.POST, "/events/" + eventId + "/skip",
+                Map.of("date", "2028-06-01"), accessToken);
+        assertEquals(422, capped.getStatusCode().value());
+        assertTrue(json(capped).path("detail").asText().contains("上限") || json(capped).path("detail").get(0).path("msg").asText().contains("上限"));
+    }
+
+    @Test
+    void otpSendStateAllowsRetryAfterProviderFailureWithoutBypassingCooldown() {
+        String ip = "198.51.100.77", subject = "13800139107";
+        var first = verificationChallenges.reserve("sms", subject, ip, "123456");
+        assertEquals(429, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> verificationChallenges.reserve("sms", subject, ip, "654321")).getStatusCode().value());
+        verificationChallenges.failSend(first);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM verification_sends WHERE ip_key=?",
+                Integer.class, verificationChallenges.digest(ip)));
+        var retry = verificationChallenges.reserve("sms", subject, ip, "654321");
+        assertNotNull(retry);
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM verification_sends WHERE ip_key=?",
+                Integer.class, verificationChallenges.digest(ip)),
+                "the failed attempt must keep counting toward the per-IP abuse budget");
+        assertEquals(429, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> verificationChallenges.reserve("sms", subject, ip, "111111")).getStatusCode().value(),
+                "a successful retry must keep the 60s cooldown");
+    }
+
+    @Test
+    void concurrentOtpRequestsCannotBothReserveASend() throws Exception {
+        String ip = "198.51.100.78", subject = "13800139108";
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var tasks = List.of(
+                    executor.submit(() -> reserveStatus(ready, start, subject, ip)),
+                    executor.submit(() -> reserveStatus(ready, start, subject, ip)));
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            var statuses = List.of(tasks.get(0).get(15, TimeUnit.SECONDS), tasks.get(1).get(15, TimeUnit.SECONDS));
+            assertTrue(statuses.contains(200), statuses.toString());
+            assertTrue(statuses.contains(429), statuses.toString());
+        }
+    }
+
+    @Test
+    void consentUpdatesOnlyForwardAndKeepsServerRecordOnStaleRetry() throws Exception {
+        long userId = createUser("13800139109");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        OffsetDateTime accepted = OffsetDateTime.now(ZoneOffset.UTC);
+        ResponseEntity<String> first = send(HttpMethod.POST, "/auth/consent", Map.of(
+                "legal_policy_version", "2.2", "age_confirmed", true,
+                "accepted_at", accepted.toString()), accessToken);
+        assertEquals(200, first.getStatusCode().value(), first.getBody());
+        assertEquals(true, json(first).path("updated").asBoolean());
+        assertEquals("2.2", jdbc.queryForObject("SELECT legal_policy_version FROM users WHERE id=?", String.class, userId));
+
+        ResponseEntity<String> stale = send(HttpMethod.POST, "/auth/consent", Map.of(
+                "legal_policy_version", "1.0", "age_confirmed", true,
+                "accepted_at", accepted.minusDays(30).toString()), accessToken);
+        assertEquals(200, stale.getStatusCode().value(), stale.getBody());
+        assertEquals(false, json(stale).path("updated").asBoolean());
+        assertEquals("2.2", jdbc.queryForObject("SELECT legal_policy_version FROM users WHERE id=?", String.class, userId));
+
+        assertEquals(422, send(HttpMethod.POST, "/auth/consent", Map.of(
+                "legal_policy_version", "x".repeat(33), "age_confirmed", true,
+                "accepted_at", accepted.toString()), accessToken).getStatusCode().value());
+        assertEquals(422, send(HttpMethod.POST, "/auth/consent", Map.of(
+                "legal_policy_version", "2.2", "age_confirmed", false,
+                "accepted_at", accepted.toString()), accessToken).getStatusCode().value());
+        assertEquals(401, send(HttpMethod.POST, "/auth/consent", Map.of(
+                "legal_policy_version", "2.2", "age_confirmed", true,
+                "accepted_at", accepted.toString()), null).getStatusCode().value());
+    }
+
+    @Test
+    void historicalBadRecurrenceRowsRemainReadable() throws Exception {
+        long userId = createUser("13800139110");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        jdbc.update("INSERT INTO events(user_id,title,start_at,recurrence,skipped_dates,created_at,updated_at) "
+                        + "VALUES (?, 'legacy', '2026-01-03T00:00:00Z', ?, '[\"2026-01-01\",\"bogus\"]', now(), now())",
+                userId, "{\"interval\":1,\"unit\":\"day\",\"end_type\":\"date\",\"end_value\":\"2026-01-01\"}");
+        ResponseEntity<String> response = get("/events", accessToken);
+        assertEquals(200, response.getStatusCode().value(), response.getBody());
+        assertEquals("legacy", json(response).get(0).path("title").asText());
+    }
+
+    @Test
+    void adminDisableReenableInvalidatesOldTokensButNotFreshlyIssuedOnes() throws Exception {
+        String username = "admin-ver-" + System.nanoTime();
+        long adminId = jdbc.queryForObject(
+                "INSERT INTO admin_accounts(username,password_hash,role,tenant_id,disabled) VALUES (?,?, 'super_admin', null, false) RETURNING id",
+                Long.class, username, com.chronocloud.chronoflow.common.security.PasswordHash.encode("admin-pass-123"));
+        ResponseEntity<String> login = post("/admin/login", Map.of("username", username, "password", "admin-pass-123"));
+        assertEquals(200, login.getStatusCode().value(), login.getBody());
+        String oldToken = json(login).path("access_token").asText();
+        Jwt oldJwt = jwtDecoder.decode(oldToken);
+        assertEquals(0L, ((Number) oldJwt.getClaim("ver")).longValue());
+        assertEquals(200, get("/admin/me", oldToken).getStatusCode().value());
+
+        adminTokenVersions.invalidateAll(adminId);
+        jdbc.update("UPDATE admin_accounts SET disabled=true WHERE id=?", adminId);
+        ResponseEntity<String> disabled = get("/admin/me", oldToken);
+        assertEquals(403, disabled.getStatusCode().value(), disabled.getBody());
+        assertEquals("account_disabled", json(disabled).path("code").asText());
+        jdbc.update("UPDATE admin_accounts SET disabled=false WHERE id=?", adminId);
+        ResponseEntity<String> stale = get("/admin/me", oldToken);
+        assertEquals(401, stale.getStatusCode().value(), stale.getBody());
+        assertEquals("unauthenticated", json(stale).path("code").asText());
+
+        ResponseEntity<String> relogin = post("/admin/login", Map.of("username", username, "password", "admin-pass-123"));
+        assertEquals(200, relogin.getStatusCode().value(), relogin.getBody());
+        String freshToken = json(relogin).path("access_token").asText();
+        assertEquals(1L, ((Number) jwtDecoder.decode(freshToken).getClaim("ver")).longValue());
+        assertEquals(200, get("/admin/me", freshToken).getStatusCode().value());
+
+        // Both version ledgers survive the expiry sweep used by logout.
+        jdbc.update("INSERT INTO revoked_user_tokens(token_hash,expires_at) VALUES ('av:999:1', now()-interval '1 day'),('uv:999:1', now()-interval '1 day')");
+        authMapper.deleteExpiredTokens();
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT count(*) FROM revoked_user_tokens WHERE token_hash IN ('av:999:1','uv:999:1')", Integer.class));
+    }
+
+    private int reserveStatus(CountDownLatch ready, CountDownLatch start, String subject, String ip) throws Exception {
+        ready.countDown();
+        assertTrue(start.await(5, TimeUnit.SECONDS));
+        try {
+            verificationChallenges.reserve("sms", subject, ip, "123456");
+            return 200;
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            return exception.getStatusCode().value();
+        }
+    }
+
+    private String versionedToken(long userId, long version) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().id("ver-" + userId + "-" + System.nanoTime())
+                .subject(Long.toString(userId)).claim("type", "user").claim("ver", version)
+                .issuedAt(now).expiresAt(now.plusSeconds(3600));
+        return jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(), claims.build())).getTokenValue();
+    }
+
     private ResponseEntity<String> concurrentPatch(CountDownLatch ready, CountDownLatch start, long id,
                                                     Map<String, Object> body, String accessToken) throws Exception {
         ready.countDown();
@@ -1370,6 +1683,459 @@ class BusinessApiIntegrationTest {
 
     private Map<String, Object> verifyBody(String phone, String code) {
         return Map.of("phone", phone, "code", code, "age_confirmed", true, "legal_policy_version", "2.1");
+    }
+
+
+    // ---- 2026-12-10 review fixes: tenant scoping/paging, admin links, claim limits, SMS outbox ----
+
+    @Autowired com.chronocloud.chronoflow.platform.repository.PlatformTenantRepository platformTenants;
+    @Autowired com.chronocloud.chronoflow.department.service.SmsOutboxService smsOutbox;
+    @Autowired com.chronocloud.chronoflow.auth.service.VerificationChallengeService verificationChallenges;
+
+    private long insertTenant(String slug,String name) {
+        return jdbc.queryForObject("INSERT INTO tenants(slug,name) VALUES (?,?) RETURNING id",Long.class,slug,name);
+    }
+    private long insertOrganization(long tenant,Long parent,String name) {
+        return jdbc.queryForObject("INSERT INTO organizations(tenant_id,parent_id,name) VALUES (?,?,?) RETURNING id",Long.class,tenant,parent,name);
+    }
+    private long insertPerson(long tenant,String number,String name) {
+        return jdbc.queryForObject("INSERT INTO tenant_persons(tenant_id,personnel_number,name) VALUES (?,?,?) RETURNING id",Long.class,tenant,number,name);
+    }
+    private void insertMembership(long tenant,long organization,long person,String role) {
+        jdbc.update("INSERT INTO organization_memberships(tenant_id,organization_id,person_id,role) VALUES (?,?,?,?)",tenant,organization,person,role);
+    }
+    private long scopedManager(long tenant,long organization) {
+        long adminId=createAdmin("tenant_admin",tenant,false);
+        long person=insertPerson(tenant,"admin-"+adminId,"Manager");
+        insertMembership(tenant,organization,person,"manager");
+        return adminId;
+    }
+
+    @Test
+    void tenantMembershipAndJoinRequestPagingRespectScope() throws Exception {
+        long tenant=insertTenant("membership-page","Membership Page");
+        long adminId=createAdmin("tenant_admin",tenant);
+        String admin=token(adminId,"admin",Instant.now().plusSeconds(3600),true);
+        long root=insertOrganization(tenant,null,"Root");
+        long outside=insertOrganization(tenant,null,"Outside");
+        long p1=insertPerson(tenant,"P-1","One");
+        long p2=insertPerson(tenant,"P-2","Two");
+        long p4=insertPerson(tenant,"P-4","Four");
+        insertMembership(tenant,root,p1,"member");
+        insertMembership(tenant,root,p2,"member");
+        insertMembership(tenant,outside,p2,"member");
+        insertMembership(tenant,outside,p4,"member");
+
+        JsonNode firstPage=json(get("/tenant/memberships?page=1&size=2",admin));
+        assertEquals(4,firstPage.path("total").asInt());
+        assertEquals(2,firstPage.path("items").size());
+        JsonNode secondPage=json(get("/tenant/memberships?page=2&size=2",admin));
+        assertEquals(2,secondPage.path("items").size());
+        assertNotEquals(firstPage.path("items").get(0).path("id").asLong(),secondPage.path("items").get(0).path("id").asLong());
+
+        long managerId=scopedManager(tenant,root);
+        String manager=token(managerId,"admin",Instant.now().plusSeconds(3600),true);
+        JsonNode scoped=json(get("/tenant/memberships?page=1&size=50",manager));
+        assertEquals(3,scoped.path("total").asInt(),"组织负责人只应看到管理范围内的成员关系（含本人）");
+        assertEquals("managed",scoped.path("scope").asText());
+        assertTrue(scoped.path("items").findValuesAsText("organization_name").stream().allMatch("Root"::equals));
+        assertEquals(404,get("/tenant/memberships?organization_id="+outside,manager).getStatusCode().value());
+
+        long u1=createUser("13800139001"),u2=createUser("13800139002"),u3=createUser("13800139003");
+        long r1=jdbc.queryForObject("INSERT INTO join_requests(tenant_id,person_id,user_id,status) VALUES (?,?,?,'pending') RETURNING id",Long.class,tenant,p1,u1);
+        long r2=jdbc.queryForObject("INSERT INTO join_requests(tenant_id,person_id,user_id,status) VALUES (?,?,?,'pending') RETURNING id",Long.class,tenant,p2,u2);
+        jdbc.update("INSERT INTO join_requests(tenant_id,person_id,user_id,status) VALUES (?,?,?,'pending')",tenant,p4,u3);
+
+        JsonNode managerQueue=json(get("/tenant/join-requests?status=pending&page=1&size=50",manager));
+        assertEquals(1,managerQueue.path("total").asInt(),"部分范围申请对负责人不可审核，因此不出现在待审核队列");
+        assertEquals(p1,managerQueue.path("items").get(0).path("person").path("id").asLong());
+        JsonNode adminQueue=json(get("/tenant/join-requests?status=pending&page=1&size=2",admin));
+        assertEquals(3,adminQueue.path("total").asInt());
+        assertEquals(2,adminQueue.path("items").size());
+
+        assertEquals(200,postAs("/tenant/join-requests/"+r1+"/approve",Map.of(),manager).getStatusCode().value());
+        assertEquals(404,postAs("/tenant/join-requests/"+r2+"/approve",Map.of(),manager).getStatusCode().value());
+        assertEquals(200,postAs("/tenant/join-requests/"+r2+"/approve",Map.of(),admin).getStatusCode().value());
+    }
+
+    @Test
+    void tenantPersonPagingOrderAndVisibilityAreConsistent() throws Exception {
+        long tenant=insertTenant("person-page","Person Page");
+        long adminId=createAdmin("tenant_admin",tenant);
+        String admin=token(adminId,"admin",Instant.now().plusSeconds(3600),true);
+        long root=insertOrganization(tenant,null,"Root");
+        long outside=insertOrganization(tenant,null,"Outside");
+        long[] persons=new long[5];
+        for(int i=0;i<5;i++) {
+            persons[i]=insertPerson(tenant,"S-"+(i+1),"Person "+(i+1));
+            if(i<4) insertMembership(tenant,root,persons[i],"member");
+        }
+        insertMembership(tenant,outside,persons[1],"member");
+        long outsideOnly=insertPerson(tenant,"S-OUT","Outside Only");
+        insertMembership(tenant,outside,outsideOnly,"member");
+
+        JsonNode page1=json(get("/tenant/persons?page=1&size=2",admin));
+        assertEquals(7,page1.path("total").asInt());
+        assertEquals(2,page1.path("items").size());
+        long firstId=page1.path("items").get(0).path("id").asLong(),secondId=page1.path("items").get(1).path("id").asLong();
+        assertTrue(firstId<secondId,"分页必须使用稳定顺序");
+        JsonNode page2=json(get("/tenant/persons?page=2&size=2",admin));
+        assertTrue(page2.path("items").get(0).path("id").asLong()>secondId);
+        JsonNode page3=json(get("/tenant/persons?page=3&size=2",admin));
+        assertEquals(2,page3.path("items").size());
+
+        long managerId=scopedManager(tenant,root);
+        String manager=token(managerId,"admin",Instant.now().plusSeconds(3600),true);
+        JsonNode visible=json(get("/tenant/persons?page=1&size=50",manager));
+        assertEquals(7,visible.path("total").asInt(),"范围内至少一个组织或无组织的人员都应可见");
+        JsonNode partial=json(get("/tenant/persons/"+persons[1],manager));
+        assertEquals(200,get("/tenant/persons/"+persons[1],manager).getStatusCode().value(),partial.toString());
+        assertEquals(1,partial.path("memberships").size(),"详情只展示管理范围内的组织");
+        assertEquals(403,send(HttpMethod.PATCH,"/tenant/persons/"+persons[1],Map.of("name","Changed"),manager).getStatusCode().value(),
+                "部分范围人员不可修改");
+        assertEquals(200,send(HttpMethod.PATCH,"/tenant/persons/"+persons[4],Map.of("name","Renamed"),manager).getStatusCode().value(),
+                "无组织人员可修改");
+        String csv=json(get("/tenant/persons/export",manager)).path("csv_text").asText();
+        assertTrue(csv.contains("Person 2"));
+        assertTrue(csv.contains("Renamed"));
+        assertFalse(csv.contains("Outside Only"),"范围外人员不得出现在导出");
+    }
+
+    @Test
+    void tenantCsvRejectsOverlongFieldsAndAmbiguousOrganizations() throws Exception {
+        long tenant=insertTenant("csv-validation","CSV Validation");
+        long adminId=createAdmin("tenant_admin",tenant);
+        String admin=token(adminId,"admin",Instant.now().plusSeconds(3600),true);
+        long root=insertOrganization(tenant,null,"Root");
+        long classA=insertOrganization(tenant,root,"Class A");
+        long other=insertOrganization(tenant,null,"Other");
+        insertOrganization(tenant,other,"Class A");
+        long classB=insertOrganization(tenant,null,"Class B");
+        String longName="名".repeat(81);
+        String longNumber="1".repeat(41);
+        String csv="姓名,学号,组织\n"+longName+",N-1,Class B\nName,"+longNumber+",Class B\n"
+                + "Ambiguous,N-3,Class A\nPath,STU-N4,Root/Class A\n";
+
+        JsonNode preview=json(postAs("/tenant/persons/import/preview",Map.of("csv_text",csv),admin));
+        assertEquals(2,preview.path("summary").path("error").asInt());
+        assertEquals(1,preview.path("summary").path("ambiguous").asInt());
+        assertEquals(1,preview.path("summary").path("ok").asInt());
+        assertEquals("error",preview.path("rows").get(0).path("status").asText());
+        assertEquals("error",preview.path("rows").get(1).path("status").asText());
+        assertEquals("ambiguous",preview.path("rows").get(2).path("status").asText());
+
+        JsonNode imported=json(postAs("/tenant/persons/import",Map.of("csv_text",csv),admin));
+        assertEquals(1,imported.path("summary").path("created").asInt());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM tenant_persons WHERE tenant_id=? AND personnel_number IN ('N-1','N-2','N-3')",Integer.class,tenant));
+        ResponseEntity<String> foundPerson=get("/tenant/persons?q=STU-N4",admin);
+        assertEquals(1,json(foundPerson).path("items").size(),foundPerson.getBody());
+        long person=json(foundPerson).path("items").get(0).path("id").asLong();
+        assertEquals(classA,jdbc.queryForObject("SELECT organization_id FROM organization_memberships WHERE person_id=?",Long.class,person));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM organization_memberships WHERE person_id=? AND organization_id=?",Integer.class,person,classB));
+    }
+
+    @Test
+    void concurrentTenantDisableRejectsInFlightOrganizationWrites() throws Exception {
+        long tenant=insertTenant("disable-race","Disable Race");
+        long adminId=createAdmin("tenant_admin",tenant);
+        String admin=token(adminId,"admin",Instant.now().plusSeconds(3600),true);
+        long org=insertOrganization(tenant,null,"Root");
+        CountDownLatch locked=new CountDownLatch(1);
+        try(var executor=Executors.newFixedThreadPool(2)) {
+            var disabler=executor.submit(() -> {
+                var template=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                template.executeWithoutResult(status -> {
+                    jdbc.queryForObject("SELECT id FROM tenants WHERE id=? FOR UPDATE",Long.class,tenant);
+                    jdbc.update("UPDATE tenants SET disabled=true WHERE id=?",tenant);
+                    locked.countDown();
+                    try { Thread.sleep(500); } catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
+                });
+                return null;
+            });
+            assertTrue(locked.await(5,TimeUnit.SECONDS));
+            var update=executor.submit(() -> send(HttpMethod.PATCH,"/tenant/orgs/"+org,Map.of("name","Renamed after disable"),admin));
+            var create=executor.submit(() -> postAs("/tenant/orgs",Map.of("name","Created after disable"),admin));
+            assertEquals(403,update.get(15,TimeUnit.SECONDS).getStatusCode().value(),update.get().getBody());
+            assertEquals(403,create.get(15,TimeUnit.SECONDS).getStatusCode().value(),create.get().getBody());
+            disabler.get(15,TimeUnit.SECONDS);
+        }
+        assertEquals("Root",jdbc.queryForObject("SELECT name FROM organizations WHERE id=?",String.class,org));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM organizations WHERE tenant_id=?",Integer.class,tenant));
+        assertTrue(jdbc.queryForObject("SELECT disabled FROM tenants WHERE id=?",Boolean.class,tenant));
+    }
+
+    @Test
+    void legacyAdminListsArePaged() throws Exception {
+        long platformId=createAdmin("super_admin",null);
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        createUser("13800139101");createUser("13800139102");
+        JsonNode admins=json(get("/admin/admins?page=1&size=1",platform));
+        assertTrue(admins.path("total").asInt()>=1);
+        assertEquals(1,admins.path("items").size());
+        assertTrue(admins.path("items").get(0).has("username"));
+        JsonNode users=json(get("/admin/users?page=1&size=2",platform));
+        assertTrue(users.path("total").asInt()>=2);
+        assertEquals(2,users.path("items").size());
+        assertTrue(users.path("items").get(0).has("phone"));
+        assertEquals(422,get("/admin/admins?page=0",platform).getStatusCode().value());
+        assertEquals(422,get("/admin/users?size=500",platform).getStatusCode().value());
+    }
+
+    @Test
+    void platformTenantListIsPagedWithAggregateCounts() throws Exception {
+        long platformId=createAdmin("super_admin",null);
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        insertTenant("aggregate-c","Tenant C");
+        long tenantB=insertTenant("aggregate-b","Tenant B");
+        long tenantA=insertTenant("aggregate-a","Tenant A");
+        insertPerson(tenantA,"A-1","A One");
+        insertPerson(tenantA,"A-2","A Two");
+        insertOrganization(tenantA,null,"A Org");
+        jdbc.update("INSERT INTO admin_accounts(username,password_hash,role,tenant_id,disabled) VALUES ('owner-a','hash','tenant_admin',?,false)",tenantA);
+        insertPerson(tenantB,"B-1","B One");
+
+        JsonNode first=json(get("/platform/tenants?page=1&size=2",platform));
+        assertEquals(3,first.path("total").asInt());
+        assertEquals(2,first.path("items").size());
+        JsonNode second=json(get("/platform/tenants?page=2&size=2",platform));
+        assertEquals(1,second.path("items").size());
+        JsonNode rowA=json(get("/platform/tenants?q=Tenant A",platform)).path("items").get(0);
+        assertEquals(2,rowA.path("person_count").asInt());
+        assertEquals(1,rowA.path("organization_count").asInt());
+        assertEquals("owner-a",rowA.path("primary_admin_username").asText());
+        assertEquals(422,get("/platform/tenants?size=500",platform).getStatusCode().value());
+    }
+
+    @Test
+    void tenantAdminPersonLinkDoesNotReuseCollidingNormalPerson() throws Exception {
+        long platformId=createAdmin("super_admin",null);
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        long tenant=insertTenant("admin-link","Admin Link");
+        long collidingAdmin=jdbc.queryForObject("INSERT INTO admin_accounts(username,password_hash,role,tenant_id,disabled) VALUES ('colliding-admin','hash','tenant_admin',NULL,false) RETURNING id",Long.class);
+        long collidingPerson=insertPerson(tenant,"admin-"+collidingAdmin,"Normal Person");
+
+        var assigned=postAs("/platform/tenants/"+tenant+"/admin",Map.of("existing_username","colliding-admin"),platform);
+        assertEquals(200,assigned.getStatusCode().value(),assigned.getBody());
+        Long linked=jdbc.queryForObject("SELECT person_id FROM tenant_admin_persons WHERE admin_id=?",Long.class,collidingAdmin);
+        assertNotNull(linked);
+        assertNotEquals(collidingPerson,linked,"编号冲突的普通人员不得被复用为管理员");
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM tenant_person_roles WHERE person_id=? AND role='tenant_admin'",Integer.class,collidingPerson));
+
+        platformTenants.ensureTenantAdminPerson(tenant,collidingAdmin,"colliding-admin");
+        assertEquals(linked,jdbc.queryForObject("SELECT person_id FROM tenant_admin_persons WHERE admin_id=?",Long.class,collidingAdmin));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM tenant_person_roles WHERE person_id=? AND role='tenant_admin'",Integer.class,linked));
+
+        long legacyAdmin=jdbc.queryForObject("INSERT INTO admin_accounts(username,password_hash,role,tenant_id,disabled) VALUES ('legacy-owner','hash','tenant_admin',NULL,false) RETURNING id",Long.class);
+        long legacyPerson=insertPerson(tenant,"admin-"+legacyAdmin,"Legacy Admin");
+        jdbc.update("INSERT INTO tenant_person_roles(tenant_id,person_id,role) VALUES (?,?,'tenant_admin')",tenant,legacyPerson);
+        platformTenants.ensureTenantAdminPerson(tenant,legacyAdmin,"legacy-owner");
+        assertEquals(legacyPerson,jdbc.queryForObject("SELECT person_id FROM tenant_admin_persons WHERE admin_id=?",Long.class,legacyAdmin));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM tenant_persons WHERE tenant_id=? AND personnel_number=?",Integer.class,tenant,"admin-"+legacyAdmin));
+    }
+
+    @Test
+    void departmentClaimRateLimitCoversCrossTargetProbingAndConcurrency() throws Exception {
+        long user=createUser("13800139199");
+        for(int index=0;index<20;index++) {
+            int i=index;
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> departmentClaims.claim(user,"UNKNOWN"+i,1,"P"+i,"password"));
+        }
+        var limited=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> departmentClaims.claim(user,"UNKNOWN-X",1,"P","password"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS,limited.getStatusCode());
+        assertEquals("尝试次数过多，请稍后重试",limited.getReason());
+        assertEquals(20,jdbc.queryForObject("SELECT COUNT(*) FROM claim_rate_limits WHERE user_id=?",Integer.class,user));
+
+        long concurrentUser=createUser("13800139200");
+        int workers=25;
+        CountDownLatch ready=new CountDownLatch(workers),start=new CountDownLatch(1);
+        java.util.List<Integer> statuses=java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        try(var executor=Executors.newFixedThreadPool(workers)) {
+            for(int index=0;index<workers;index++) {
+                int i=index;
+                executor.submit(() -> {
+                    ready.countDown();
+                    try { start.await(); } catch (InterruptedException exception) { Thread.currentThread().interrupt(); return; }
+                    try { departmentClaims.claim(concurrentUser,"RACE"+i,1,"R"+i,"password"); statuses.add(200); }
+                    catch(org.springframework.web.server.ResponseStatusException exception) { statuses.add(exception.getStatusCode().value()); }
+                });
+            }
+            assertTrue(ready.await(10,TimeUnit.SECONDS));
+            start.countDown();
+            long deadline=System.currentTimeMillis()+20000;
+            while(statuses.size()<workers && System.currentTimeMillis()<deadline) Thread.sleep(50);
+        }
+        assertEquals(workers,statuses.size());
+        assertTrue(statuses.contains(HttpStatus.TOO_MANY_REQUESTS.value()),"并发探测必须触发整体限流");
+        assertEquals(20,jdbc.queryForObject("SELECT COUNT(*) FROM claim_rate_limits WHERE user_id=?",Integer.class,concurrentUser));
+    }
+
+    @Test
+    void smsOutboxSendsOnlyAfterCommitAndStoresNoPlaintextCode() throws Exception {
+        String subject="outbox-"+System.nanoTime();
+        String subjectKey=verificationChallenges.digest("outbox-test:"+subject);
+        var template=new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.executeWithoutResult(status -> {
+            smsOutbox.schedule(null,"outbox-test",subject,"13800000999","987654");
+            status.setRollbackOnly();
+        });
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM sms_outbox WHERE subject_key=?",Integer.class,subjectKey));
+        template.executeWithoutResult(status -> smsOutbox.schedule(null,"outbox-test",subject,"13800000999","987654"));
+        var row=jdbc.queryForMap("SELECT status,payload FROM sms_outbox WHERE subject_key=?",subjectKey);
+        assertEquals("sent",row.get("status"));
+        assertNull(row.get("payload"),"发送成功后必须清除验证码密文");
+        assertFalse(jdbc.queryForObject("SELECT COALESCE(payload,'') FROM sms_outbox WHERE subject_key=?",String.class,subjectKey).contains("987654"));
+
+        int workers=5;
+        CountDownLatch ready=new CountDownLatch(workers),start=new CountDownLatch(1);
+        try(var executor=Executors.newFixedThreadPool(workers)) {
+            for(int index=0;index<workers;index++) {
+                int i=index;
+                executor.submit(() -> {
+                    ready.countDown();
+                    try { start.await(); } catch (InterruptedException exception) { Thread.currentThread().interrupt(); return; }
+                    template.executeWithoutResult(status -> smsOutbox.schedule(null,"outbox-test",subject+"-"+i,"13800000999","111111"));
+                });
+            }
+            assertTrue(ready.await(10,TimeUnit.SECONDS));
+            start.countDown();
+        }
+        Thread.sleep(500);
+        assertEquals(workers+1,jdbc.queryForObject("SELECT COUNT(*) FROM sms_outbox WHERE kind='outbox-test' AND status='sent'",Integer.class));
+    }
+
+    private long insertTenant(String slug) { return insertTenant(slug,slug); }
+
+    @Test
+    void disablingUsersThroughEitherAdminApiRevokesExistingTokens() throws Exception {
+        long platformId=createAdmin("super_admin",null);
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        long platformDisabled=createUser("13800139106"),legacyDisabled=createUser("13800139107");
+        String platformToken=versionedToken(platformDisabled,userTokenVersions.currentVersion(platformDisabled));
+        String legacyToken=versionedToken(legacyDisabled,userTokenVersions.currentVersion(legacyDisabled));
+        assertEquals(200,get("/todos",platformToken).getStatusCode().value());
+        assertEquals(200,get("/todos",legacyToken).getStatusCode().value());
+
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/accounts/"+platformDisabled+"/status",
+                Map.of("disabled",true,"reason","违规使用"),platform).getStatusCode().value());
+        assertEquals(403,get("/todos",platformToken).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/accounts/"+platformDisabled+"/status",
+                Map.of("disabled",false,"reason","恢复账号"),platform).getStatusCode().value());
+        assertEquals(401,get("/todos",platformToken).getStatusCode().value(),
+                "重新启用不得恢复停用前的令牌");
+
+        assertEquals(200,send(HttpMethod.PATCH,"/admin/users/"+legacyDisabled+"/status",
+                Map.of("disabled",true,"reason","违规使用"),platform).getStatusCode().value());
+        assertEquals(403,get("/todos",legacyToken).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/admin/users/"+legacyDisabled+"/status",
+                Map.of("disabled",false,"reason","恢复账号"),platform).getStatusCode().value());
+        assertEquals(401,get("/todos",legacyToken).getStatusCode().value());
+    }
+
+    @Test
+    void organizationFeedbackAnonymizesDeletedAuthorsButKeepsRecordsVisible() throws Exception {
+        long tenant=insertTenant("feedback-anon","Feedback Anon");
+        long root=insertOrganization(tenant,null,"Root");
+        long managerUser=createUser("13800139111");
+        long managerPerson=insertPerson(tenant,"M-1","Dept Manager");
+        jdbc.update("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,role,status) VALUES (?,?,?,?,'primary','active')",
+                tenant,root,managerPerson,managerUser);
+        long activeUser=createUser("13800139112"),deletedUser=createUser("13800139113");
+        long activePerson=insertPerson(tenant,"E-1","Active Member");
+        long deletedPerson=insertPerson(tenant,"E-2","Deleted Member");
+        long activeAccount=jdbc.queryForObject("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,role,status) VALUES (?,?,?,?,'member','active') RETURNING id",
+                Long.class,tenant,root,activePerson,activeUser);
+        long deletedAccount=jdbc.queryForObject("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,role,status) VALUES (?,?,?,?,'member','active') RETURNING id",
+                Long.class,tenant,root,deletedPerson,deletedUser);
+        long activeFeedback=jdbc.queryForObject("INSERT INTO organization_feedback(tenant_id,department_id,account_id,author_user_id,message) VALUES (?,?,?,?,'需要帮助') RETURNING id",
+                Long.class,tenant,root,activeAccount,activeUser);
+        long deletedFeedback=jdbc.queryForObject("INSERT INTO organization_feedback(tenant_id,department_id,account_id,author_user_id,message) VALUES (?,?,?,?,'历史反馈') RETURNING id",
+                Long.class,tenant,root,deletedAccount,deletedUser);
+        // 模拟用户注销：author_user_id 置空，account_id 仍保留组织审计关联。
+        jdbc.update("UPDATE organization_feedback SET author_user_id=NULL WHERE id=?",deletedFeedback);
+
+        var rows=organizationFeedback.list(managerUser,tenant);
+        var activeRow=rows.stream().filter(row -> row.id()==activeFeedback).findFirst().orElseThrow();
+        var deletedRow=rows.stream().filter(row -> row.id()==deletedFeedback).findFirst().orElseThrow();
+        assertEquals("E-1",activeRow.personnelNumber(),"未注销用户仍返回工号");
+        assertEquals("已注销成员",deletedRow.personnelNumber(),"注销后不得通过 account_id 重新识别");
+        assertEquals("历史反馈",deletedRow.message(),"保留反馈正文与处理记录");
+        assertEquals(2,rows.size(),"组织管理员可见范围不变");
+        organizationFeedback.resolve(managerUser,tenant,deletedFeedback,"已处理");
+        assertEquals("resolved",organizationFeedback.list(managerUser,tenant).stream()
+                .filter(row -> row.id()==deletedFeedback).findFirst().orElseThrow().status());
+    }
+
+    @Test
+    void disablingAdminsOrTenantsRevokesTheirExistingTokens() throws Exception {
+        long platformId=createAdmin("super_admin",null);
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        long adminId=createAdmin("tenant_admin",null);
+        String adminToken=token(adminId,"admin",Instant.now().plusSeconds(3600),true);
+        assertEquals(200,get("/admin/me",adminToken).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/admins/"+adminId+"/status",
+                Map.of("disabled",true,"reason","测试停用"),platform).getStatusCode().value());
+        ResponseEntity<String> disabledAdmin= get("/admin/me",adminToken);
+        assertEquals(403,disabledAdmin.getStatusCode().value(),disabledAdmin.getBody());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/admins/"+adminId+"/status",
+                Map.of("disabled",false,"reason","恢复账号"),platform).getStatusCode().value());
+        assertEquals(401,get("/admin/me",adminToken).getStatusCode().value(),
+                "重新启用管理员不得恢复停用前的令牌");
+
+        long tenant=insertTenant("tenant-token-revoke","Tenant Token Revoke");
+        long tenantAdminId=createAdmin("tenant_admin",tenant);
+        String tenantAdminToken=token(tenantAdminId,"admin",Instant.now().plusSeconds(3600),true);
+        assertEquals(200,get("/admin/me",tenantAdminToken).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/tenants/"+tenant+"/status",
+                Map.of("disabled",true,"reason","暂停服务"),platform).getStatusCode().value());
+        ResponseEntity<String> disabledTenantAdmin= get("/admin/me",tenantAdminToken);
+        // 停用租户会同时撤销该租户管理员的令牌版本，因此过滤器以「令牌失效」(401) 拒绝，
+        // 而不是等到租户状态检查再返回 403。
+        assertEquals(401,disabledTenantAdmin.getStatusCode().value(),disabledTenantAdmin.getBody());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/tenants/"+tenant+"/status",
+                Map.of("disabled",false,"reason","恢复服务"),platform).getStatusCode().value());
+        assertEquals(401,get("/admin/me",tenantAdminToken).getStatusCode().value(),
+                "重新启用租户不得恢复停用前的管理员令牌");
+    }
+
+    @Autowired com.chronocloud.chronoflow.department.service.RetentionService retentionService;
+
+    @Test
+    void retentionDeletesOnlyRowsOlderThanTheConfiguredWindowInBatches() throws Exception {
+        long tenant=insertTenant("retention","Retention");
+        long root=insertOrganization(tenant,null,"Root");
+        long user=createUser("13800139201");
+        long person=insertPerson(tenant,"R-1","Retention User");
+        long account=jdbc.queryForObject("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,role,status) "
+                + "VALUES (?,?,?,?,'primary','active') RETURNING id",Long.class,tenant,root,person,user);
+        OffsetDateTime reference=OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime cutoff=reference.minusMonths(24);
+        for(int i=0;i<5;i++) {
+            jdbc.update("INSERT INTO organization_feedback(tenant_id,department_id,account_id,author_user_id,message,created_at) VALUES (?,?,?,?,?,?)",
+                    tenant,root,account,user,"过期反馈 "+i,cutoff.minusSeconds(60+i));
+            jdbc.update("INSERT INTO department_audits(actor_user_id,tenant_id,department_id,action,result,created_at) VALUES (?,?,?,?, 'success', ?)",
+                    user,tenant,root,"retention.expired",cutoff.minusSeconds(60+i));
+        }
+        long boundaryFeedback=jdbc.queryForObject("INSERT INTO organization_feedback(tenant_id,department_id,account_id,author_user_id,message,created_at) VALUES (?,?,?,?, '边界反馈', ?) RETURNING id",
+                Long.class,tenant,root,account,user,cutoff);
+        long boundaryAudit=jdbc.queryForObject("INSERT INTO department_audits(actor_user_id,tenant_id,department_id,action,result,created_at) VALUES (?,?,?,?, 'success', ?) RETURNING id",
+                Long.class,user,tenant,root,"retention.boundary",cutoff);
+        long recentFeedback=jdbc.queryForObject("INSERT INTO organization_feedback(tenant_id,department_id,account_id,author_user_id,message,created_at) VALUES (?,?,?,?, '近期反馈', ?) RETURNING id",
+                Long.class,tenant,root,account,user,reference);
+        jdbc.update("INSERT INTO department_audits(actor_user_id,tenant_id,department_id,action,result,created_at) VALUES (?,?,?,?, 'success', ?)",
+                user,tenant,root,"retention.recent",reference);
+
+        var deleted=retentionService.purgeOnce(reference);
+
+        assertEquals(5,deleted.get("feedback"),"5 条过期反馈应分批删除");
+        assertEquals(5,deleted.get("department_audits"),"5 条过期审计应分批删除");
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE tenant_id=?",Integer.class,tenant));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM department_audits WHERE tenant_id=?",Integer.class,tenant));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE id=?",Integer.class,boundaryFeedback),
+                "创建时间恰好等于保留期边界不得删除");
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM department_audits WHERE id=?",Integer.class,boundaryAudit));
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE id=?",Integer.class,recentFeedback));
     }
 
     private ResponseEntity<String> postOnce(String path, Object body) throws Exception {

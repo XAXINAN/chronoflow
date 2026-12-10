@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.event.controller;
 
+import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.event.model.EventRequest;
 import com.chronocloud.chronoflow.event.model.SkipRequest;
 import com.chronocloud.chronoflow.event.service.EventService;
@@ -9,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,9 +19,21 @@ import org.springframework.web.server.ResponseStatusException;
 public class EventController {
     private final EventService service;
     public EventController(EventService service) { this.service = service; }
+
+    /**
+     * Lists events with an optional time range. When {@code limit}/{@code offset}
+     * are omitted the historical behaviour is kept (newest-first stable order,
+     * bounded at 500 rows); truncation is reported by the X-Total-Count and
+     * X-Has-More headers so clients can page explicitly.
+     */
     @GetMapping("/events")
-    public List<Map<String, Object>> list(@RequestParam(required = false) OffsetDateTime start, @RequestParam(required = false) OffsetDateTime end) {
-        return service.list(userId(), start, end);
+    public ResponseEntity<List<Map<String, Object>>> list(
+            @RequestParam(required = false) OffsetDateTime start,
+            @RequestParam(required = false) OffsetDateTime end,
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) Integer offset) {
+        Pagination.PageResult<Map<String, Object>> page = service.list(userId(), start, end, limit, offset);
+        return ResponseEntity.ok().headers(page.headers()).body(page.items());
     }
     @PostMapping("/events")
     public Map<String, Object> create(@Valid @RequestBody EventRequest body) { return service.create(userId(), body); }

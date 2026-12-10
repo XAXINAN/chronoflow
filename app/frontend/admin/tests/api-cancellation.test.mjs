@@ -33,11 +33,20 @@ try {
   let unauthorized = false;
   setUnauthorizedHandler(() => { unauthorized = true; });
   globalThis.fetch = async (_url, init) => {
-    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(init.headers.get('Authorization'), null);
     return new Response('{}', { status: 401 });
   };
   await assert.rejects(api.post('/admin/login', {}, ''), error => error instanceof AdminApiError && error.status === 401);
   assert.equal(unauthorized, false);
+  globalThis.fetch = async () => new Response('null', { status: 401 });
+  await assert.rejects(api.get('/admin/me', 'existing-session'), error => error instanceof AdminApiError && error.status === 401);
+  assert.equal(unauthorized, true);
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(init.headers.get('X-Trace'), 'trace-id');
+    assert.equal(init.headers.get('Authorization'), 'Bearer existing-session');
+    return new Response('{}');
+  };
+  await request('/headers', { headers: new Headers({ 'X-Trace': 'trace-id', Authorization: 'Bearer wrong' }) });
 } finally {
   setTokenProvider(() => '');
   setUnauthorizedHandler(null);

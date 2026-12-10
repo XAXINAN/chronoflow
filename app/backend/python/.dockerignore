@@ -1,6 +1,7 @@
 # The image needs only runtime dependencies and the application package.
 *
 !requirements.txt
+!requirements.lock
 !app/
 **/__pycache__/
 **/*.py[cod]

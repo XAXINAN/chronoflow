@@ -1,3 +1,5 @@
+import { classifySessionFailure, type SessionInvalidReason } from '../domain/session';
+
 // 生产环境由 nginx 把 /api 反代到 API 容器（同源，避免 CORS）；本地开发默认直连 8000。
 const API = import.meta.env?.VITE_API_URL ?? '/api';
 
@@ -9,33 +11,46 @@ export type FieldError = { field: string; message: string };
 export class AdminApiError extends Error {
   readonly status: number;
   readonly fieldErrors: FieldError[];
-  constructor(status: number, message: string, fieldErrors: FieldError[] = []) {
+  /** 非空表示这是「认证/会话失效」，调用方应清理本地会话；普通 403 保持 null。 */
+  readonly sessionReason: SessionInvalidReason | null;
+  constructor(status: number, message: string, fieldErrors: FieldError[] = [], sessionReason: SessionInvalidReason | null = null) {
     super(message);
     this.name = 'AdminApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.sessionReason = sessionReason;
   }
   get isNetworkError() { return this.status === 0; }
   get isTimeout() { return this.status === 0 && this.message === TIMEOUT_MESSAGE; }
+  /** 401 或已识别的停用/租户失效 403；普通权限不足返回 false。 */
+  get isSessionInvalid() { return this.sessionReason !== null || this.status === 401; }
 }
 
 export const TIMEOUT_MESSAGE = '请求超时，请稍后重试';
 
-/** 全局 401 出口：由 useAdminSession 注册，中途失效时清理会话并回到登录页。 */
-type UnauthorizedHandler = (token: string) => void;
-let unauthorizedHandler: UnauthorizedHandler | null = null;
+/**
+ * 全局会话失效出口：由 useAdminSession 注册。
+ * 只有 401 或已识别的停用/租户失效 403 才会触发，普通权限不足不会清会话。
+ */
+export type SessionInvalidHandler = (invalid: { token: string; reason: SessionInvalidReason }) => void;
+let sessionInvalidHandler: SessionInvalidHandler | null = null;
 let notifiedToken: string | null = null;
 
-export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
-  unauthorizedHandler = handler;
+export function setSessionInvalidHandler(handler: SessionInvalidHandler | null) {
+  sessionInvalidHandler = handler;
   notifiedToken = null;
 }
 
-function notifyUnauthorized(token: string) {
-  // 并发请求同时 401 时，同一凭证只处理一次。
+/** 兼容旧调用/测试的 401 出口别名，任一已识别的会话失效都会触发。 */
+export function setUnauthorizedHandler(handler: ((token: string) => void) | null) {
+  setSessionInvalidHandler(handler ? ({ token }) => handler(token) : null);
+}
+
+function notifySessionInvalid(token: string, reason: SessionInvalidReason) {
+  // 并发请求同时失效时，同一凭证只处理一次。
   if (notifiedToken === token) return;
   notifiedToken = token;
-  unauthorizedHandler?.(token);
+  sessionInvalidHandler?.({ token, reason });
 }
 
 /** 把 FastAPI 的 422 detail 转成字段级错误，避免丢失"哪个字段错了"。 */
@@ -86,14 +101,13 @@ export async function request<T>(path: string, init: RequestOptions = {}, token 
   let response: Response;
   let payload: unknown;
   try {
+    const headers = new Headers(rest.headers);
+    if (!(rest.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     response = await fetch(`${API}${path}`, {
       ...rest,
       signal: controller.signal,
-      headers: {
-        ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...rest.headers,
-      },
+      headers,
     });
     try {
       payload = await response.json();
@@ -111,10 +125,16 @@ export async function request<T>(path: string, init: RequestOptions = {}, token 
   }
 
   if (!response.ok) {
-    const detail = (payload as { detail?: unknown }).detail;
+    const body = payload as { detail?: unknown; code?: unknown } | null;
+    const detail = body?.detail;
     const fieldErrors = parseFieldErrors(detail);
-    if (response.status === 401 && token) notifyUnauthorized(token);
-    throw new AdminApiError(response.status, messageFor(response.status, detail, fieldErrors), fieldErrors);
+    const sessionReason = classifySessionFailure({
+      status: response.status,
+      code: typeof body?.code === 'string' ? body.code : null,
+      detail: typeof detail === 'string' ? detail : null,
+    });
+    if (sessionReason && token) notifySessionInvalid(token, sessionReason);
+    throw new AdminApiError(response.status, messageFor(response.status, detail, fieldErrors), fieldErrors, sessionReason);
   }
   return payload as T;
 }

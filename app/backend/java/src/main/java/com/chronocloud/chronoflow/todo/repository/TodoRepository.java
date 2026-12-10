@@ -18,11 +18,11 @@ public class TodoRepository {
 
     public TodoRepository(TodoMapper mapper) { this.mapper = mapper; }
 
-    public List<TodoResponse> list(long userId) {
-        return mapper.selectList(new QueryWrapper<TodoEntity>()
-                .eq("user_id", userId).orderByAsc("completed").orderByDesc("created_at"))
-                .stream().map(TodoEntity::response).toList();
+    public List<TodoResponse> list(long userId, int limit, int offset) {
+        return mapper.page(userId, limit, offset).stream().map(TodoEntity::response).toList();
     }
+
+    public long count(long userId) { return mapper.count(userId); }
 
     public long create(long userId, TodoRequest body) {
         return mapper.create(userId, body.title(), body.completed(), body.due_at(),

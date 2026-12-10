@@ -57,7 +57,7 @@ public class EmailDeliveryService {
         JavaMailSenderImpl sender=new JavaMailSenderImpl(); sender.setHost(smtpHost); sender.setPort(smtpPort);
         sender.setUsername(smtpUsername); sender.setPassword(smtpPassword); sender.setDefaultEncoding("UTF-8");
         var props=sender.getJavaMailProperties(); props.put("mail.smtp.auth",!smtpUsername.isBlank());
-        props.put("mail.smtp.starttls.enable",startTls); props.put("mail.smtp.connectiontimeout","10000");
+        props.put("mail.smtp.starttls.enable",startTls); props.put("mail.smtp.starttls.required",startTls); props.put("mail.smtp.connectiontimeout","10000");
         props.put("mail.smtp.timeout","10000"); props.put("mail.smtp.writetimeout","10000");
         SimpleMailMessage message=new SimpleMailMessage(); message.setFrom(emailFrom.isBlank()?smtpUsername:emailFrom);
         message.setTo(email); message.setSubject("时纪流邮箱验证码");

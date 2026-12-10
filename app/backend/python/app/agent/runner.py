@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -11,36 +10,8 @@ from langchain.agents import create_agent
 from langchain_core.tools import StructuredTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from .configuration import SelectedSkill, load_backend_mcp_servers
+from .contracts import AgentEvent, AgentRequest, ContentDelta, ReasoningDelta, ToolCallEvent
 from .provider import LlmProvider
-
-
-@dataclass(frozen=True, slots=True)
-class AgentRequest:
-    messages: Sequence[Mapping[str, object]]
-    system_prompt: str
-    skills: Sequence[SelectedSkill]
-
-
-@dataclass(frozen=True, slots=True)
-class ContentDelta:
-    delta: str
-
-
-@dataclass(frozen=True, slots=True)
-class ReasoningDelta:
-    delta: str
-
-
-@dataclass(frozen=True, slots=True)
-class ToolCallEvent:
-    id: str
-    name: str
-    status: str
-    input: object | None = None
-    output: object | None = None
-
-
-AgentEvent = ContentDelta | ReasoningDelta | ToolCallEvent
 
 
 class LangChainAgentRunner:

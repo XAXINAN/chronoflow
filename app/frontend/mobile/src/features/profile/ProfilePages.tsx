@@ -89,13 +89,13 @@ export function AccountSecurityPage(props: {
         action="撤回"
         onPress={() => Alert.alert(
           '撤回同意并注销账号',
-          '撤回后，时纪流将无法继续处理账号登录、日程/待办同步，因此会立即注销账号并删除关联数据。此操作不可恢复；依法需要保留的信息除外。若只想退出账号，请返回设置页使用「退出登录」。',
+          '撤回后，时纪流将无法继续处理账号登录、日程/待办同步，因此会立即注销账号并删除个人数据。此操作不可恢复。组织反馈与部门审计等履职记录会在 24 个月保留期内保留、平台审计保留 12 个月，但不再关联你的身份。若只想退出账号，请返回设置页使用「退出登录」。',
           [{ text: '取消', style: 'cancel' }, { text: '确认撤回并注销', style: 'destructive', onPress: onWithdrawConsent }],
         )}
       />
       <DangerCard
         title="注销账号"
-        description="永久删除账号和关联数据"
+        description="永久删除个人数据；组织履职记录按期限去标识保留"
         action="注销"
         onPress={onRequestDeletion}
       />

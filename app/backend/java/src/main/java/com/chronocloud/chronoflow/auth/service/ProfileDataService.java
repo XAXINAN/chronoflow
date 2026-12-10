@@ -27,6 +27,8 @@ public class ProfileDataService {
     @Value("${OSS_ACCESS_KEY_ID:}") private String accessKey;
     @Value("${OSS_ACCESS_KEY_SECRET:}") private String accessSecret;
     @Value("${AVATAR_READ_URL_TTL_SECONDS:900}") private int readTtl;
+    @Value("${OSS_CONNECT_TIMEOUT_MS:5000}") private long connectTimeoutMs;
+    @Value("${OSS_READ_WRITE_TIMEOUT_MS:10000}") private long readWriteTimeoutMs;
     @Value("${REALNAME_DATA_KEY:}") private String dataKey;
     @Value("${ALIYUN_CLOUDAUTH_ACCESS_KEY_ID:}") private String cloudKey;
     @Value("${ALIYUN_CLOUDAUTH_ACCESS_KEY_SECRET:}") private String cloudSecret;
@@ -42,6 +44,7 @@ public class ProfileDataService {
             var builder = OSSClient.newBuilder().region(region)
                     .credentialsProvider(new StaticCredentialsProvider(accessKey, accessSecret));
             if (!endpoint.isBlank()) builder.endpoint(endpoint);
+            limits(builder);
             try (OSSClient client = builder.build()) {
                 return client.presign(GetObjectRequest.newBuilder().bucket(bucket).key(key).build(),
                         PresignOptions.newBuilder().expiration(Duration.ofSeconds(readTtl)).build()).url();
@@ -58,7 +61,15 @@ public class ProfileDataService {
         if (!storageConfigured()) throw new IllegalStateException("Avatar storage is not configured");
         var builder = OSSClient.newBuilder().region(region).credentialsProvider(new StaticCredentialsProvider(accessKey, accessSecret));
         if (!endpoint.isBlank()) builder.endpoint(endpoint);
+        limits(builder);
         return builder.build();
+    }
+
+    /** Bounded object-storage calls so a slow store cannot pin request threads. */
+    private void limits(com.aliyun.sdk.service.oss2.OSSClientBuilder builder) {
+        builder.connectTimeout(Duration.ofMillis(Math.max(100, connectTimeoutMs)))
+                .readWriteTimeout(Duration.ofMillis(Math.max(100, readWriteTimeoutMs)))
+                .retryMaxAttempts(2);
     }
 
     // Compatible with Python cryptography's Fernet wire format. Verify MAC before decrypting.

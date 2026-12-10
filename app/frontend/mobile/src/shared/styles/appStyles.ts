@@ -1701,6 +1701,8 @@ export const styles = StyleSheet.create({
     paddingTop: 13,
     textAlignVertical: 'top',
   },
+  // 输入框下方的字数/长度提示。
+  formHint: { color: muted, fontSize: 11, marginTop: 6, lineHeight: 16 },
   mapButton: {
     height: 50,
     flexDirection: 'row',

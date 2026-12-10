@@ -17,10 +17,14 @@ public interface AdminMapper {
     List<TenantRow> tenantForLogin(@Param("id") long id);
     @Select("SELECT id,code,name FROM tenants WHERE id=#{id}")
     List<TenantProfile> tenantForProfile(@Param("id") long id);
-    @Select("SELECT id,username,role,tenant_id,disabled FROM admin_accounts ORDER BY id")
-    List<AdminRow> admins();
-    @Select("SELECT id,phone,disabled,created_at FROM users ORDER BY id DESC")
-    List<UserRow> users();
+    @Select("SELECT id,username,role,tenant_id,disabled FROM admin_accounts ORDER BY id LIMIT #{limit} OFFSET #{offset}")
+    List<AdminRow> admins(@Param("limit") int limit, @Param("offset") long offset);
+    @Select("SELECT COUNT(*) FROM admin_accounts")
+    int adminCount();
+    @Select("SELECT id,phone,disabled,created_at FROM users ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}")
+    List<UserRow> users(@Param("limit") int limit, @Param("offset") long offset);
+    @Select("SELECT COUNT(*) FROM users")
+    int userCount();
     @Select("SELECT disabled FROM users WHERE id=#{id} FOR UPDATE")
     List<Boolean> lockUserStatus(@Param("id") long id);
     @Update("UPDATE users SET disabled=#{disabled} WHERE id=#{id}")

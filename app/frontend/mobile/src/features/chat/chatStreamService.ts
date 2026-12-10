@@ -1,6 +1,6 @@
 import { fetch as expoFetch } from 'expo/fetch';
-import { API_URL } from '../../shared/services/api';
-import { handleChatFrame } from './chatStream';
+import { API_URL, handleAuthenticationFailure } from '../../shared/services/api';
+import { CHAT_STREAM_IDLE_TIMEOUT_MS, CHAT_STREAM_MAX_DURATION_MS, consumeChatStream, withChatTimeout } from './chatStream';
 import type { ChatStreamCallbacks } from './chatStream';
 
 export async function streamChat(
@@ -9,40 +9,24 @@ export async function streamChat(
   callbacks: ChatStreamCallbacks,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await expoFetch(`${API_URL}/ai/chat/stream`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
-    body: JSON.stringify(input),
-    signal,
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { detail?: unknown };
-    throw new Error(typeof data.detail === 'string' ? data.detail : '纪灵暂时无法回复，请稍后再试');
-  }
-  if (!response.body) throw new Error('当前设备不支持流式接收');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let complete = false;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort);
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
-      buffer = buffer.replace(/\r\n/g, '\n');
-      let boundary = buffer.indexOf('\n\n');
-      while (boundary >= 0) {
-        complete = handleChatFrame(buffer.slice(0, boundary), callbacks) || complete;
-        buffer = buffer.slice(boundary + 2);
-        boundary = buffer.indexOf('\n\n');
-      }
-      if (done) break;
+    const response = await withChatTimeout(expoFetch(`${API_URL}/ai/chat/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    }), CHAT_STREAM_IDLE_TIMEOUT_MS, abort, controller.signal);
+    if (!response.ok) {
+      const data = await withChatTimeout(response.json().catch(() => ({})), CHAT_STREAM_IDLE_TIMEOUT_MS, abort, controller.signal) as { detail?: unknown };
+      handleAuthenticationFailure(response.status, data?.detail, token);
+      throw new Error(typeof data?.detail === 'string' ? data.detail : '纪灵暂时无法回复，请稍后再试');
     }
-    if (buffer.trim()) complete = handleChatFrame(buffer, callbacks) || complete;
-    if (!complete) throw new Error('连接中断，已保留已收到的内容');
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
+    if (!response.body) throw new Error('当前设备不支持流式接收');
+    // 心跳注释帧由 consumeChatStream 忽略；整体时长上限独立于心跳，避免模型卡死时无限等待。
+    await consumeChatStream(response.body.getReader(), callbacks, CHAT_STREAM_IDLE_TIMEOUT_MS, controller.signal, CHAT_STREAM_MAX_DURATION_MS);
+  } finally { signal?.removeEventListener('abort', abort); }
 }

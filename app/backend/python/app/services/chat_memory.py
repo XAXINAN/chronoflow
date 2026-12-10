@@ -35,6 +35,8 @@ def memory_model() -> ChatOpenAI:
         api_key=settings.dashscope_api_key,
         base_url=settings.qwen_base_url,
         temperature=0,
+        timeout=settings.qwen_timeout_seconds,
+        max_retries=settings.qwen_max_retries,
     )
 
 
@@ -62,73 +64,111 @@ def system_prompt_with_memory(system_prompt: str, summary: str | None) -> str:
     return f"{system_prompt}\n\n{memory_instruction(summary)}" if summary else system_prompt
 
 
-async def prepare_message(
-    db: Session,
+@dataclass(frozen=True)
+class CompactionWork:
+    """Everything needed to summarize older turns without holding a session."""
+
+    message: str
+    transcript: str
+    prior_summary: str | None
+    message_count: int
+    system_prompt: str
+
+
+@dataclass(frozen=True)
+class PreparationPlan:
+    messages: list[dict[str, str]]
+    tokens: int
+    compaction: CompactionWork | None
+
+
+def plan_message(
     conversation: ChatConversation,
     history: list[ChatMessage],
     message: str,
     system_prompt: str,
-) -> PreparedChatContext:
-    uncompressed = history[conversation.compacted_message_count:]
+    *,
+    force_compaction: bool = False,
+) -> PreparationPlan:
+    """Decide the bounded context for one turn.
+
+    ``history`` is expected to start at ``conversation.compacted_message_count``
+    and is already capped by the caller, so this function never loads or copies
+    the full conversation history.
+    """
     candidate = {"role": "user", "content": message}
     candidate_messages = [
-        *({"role": item.role, "content": item.content} for item in uncompressed),
+        *({"role": item.role, "content": item.content} for item in history),
         candidate,
     ]
     candidate_tokens = context_tokens(system_prompt, conversation.memory_summary, candidate_messages)
-    completed_turns = sum(item.role == "assistant" for item in uncompressed)
-    should_compact = completed_turns >= 30 or usage_percent(candidate_tokens) >= AUTO_CONTEXT_THRESHOLD_PERCENT
-    compacted = False
-    if should_compact and uncompressed:
-        await compact_messages(db, conversation, uncompressed, system_prompt)
-        compacted = True
-        candidate_messages = [candidate]
-        candidate_tokens = context_tokens(system_prompt, conversation.memory_summary, candidate_messages)
-
+    completed_turns = sum(item.role == "assistant" for item in history)
+    should_compact = (
+        force_compaction
+        or completed_turns >= 30
+        or usage_percent(candidate_tokens) >= AUTO_CONTEXT_THRESHOLD_PERCENT
+    )
+    if should_compact and history:
+        return PreparationPlan(
+            messages=[candidate],
+            tokens=0,
+            compaction=CompactionWork(
+                message=message,
+                transcript="\n".join(f"{item.role}: {item.content}" for item in history),
+                prior_summary=conversation.memory_summary,
+                message_count=len(history),
+                system_prompt=system_prompt,
+            ),
+        )
     if usage_percent(candidate_tokens) >= HARD_CONTEXT_THRESHOLD_PERCENT:
         raise ChatContextLimitReached
-
-    conversation.context_tokens = candidate_tokens
-    db.commit()
-    return PreparedChatContext(
-        messages=candidate_messages,
-        system_prompt=system_prompt_with_memory(system_prompt, conversation.memory_summary),
-        compacted=compacted,
-    )
+    return PreparationPlan(messages=candidate_messages, tokens=candidate_tokens, compaction=None)
 
 
-async def compact_messages(
-    db: Session,
-    conversation: ChatConversation,
-    messages: list[ChatMessage],
-    system_prompt: str,
-) -> None:
-    transcript = "\n".join(f"{item.role}: {item.content}" for item in messages)
-    prompt = (
+def compaction_prompt(work: CompactionWork) -> str:
+    return (
         "请将以下对话压缩为可供后续模型继续对话的中文记忆摘要。保留用户目标、"
         "明确事实、偏好、决策、未完成事项、工具结果和引用来源；删除寒暄与重复内容。"
         "只输出摘要正文，不超过 1200 个汉字。\n\n"
-        f"已有摘要：\n{conversation.memory_summary or '无'}\n\n新增对话：\n{transcript}"
+        f"已有摘要：\n{work.prior_summary or '无'}\n\n新增对话：\n{work.transcript}"
     )
-    response = await memory_model().ainvoke(prompt)
+
+
+async def summarize_compaction(work: CompactionWork) -> str:
+    response = await memory_model().ainvoke(compaction_prompt(work))
     summary = extract_model_text(response).strip()
     if not summary:
         raise RuntimeError("模型未返回记忆摘要")
+    return summary
+
+
+def apply_compaction(
+    conversation: ChatConversation,
+    work: CompactionWork,
+    summary: str,
+) -> PreparedChatContext:
+    candidate = [{"role": "user", "content": work.message}]
+    tokens = context_tokens(work.system_prompt, summary, candidate)
+    if usage_percent(tokens) >= HARD_CONTEXT_THRESHOLD_PERCENT:
+        raise ChatContextLimitReached
     conversation.memory_summary = summary
-    conversation.compacted_message_count += len(messages)
-    conversation.context_tokens = context_tokens(system_prompt, summary, [])
+    conversation.compacted_message_count += work.message_count
+    conversation.context_tokens = tokens
     conversation.last_compacted_at = datetime.now(timezone.utc)
-    db.commit()
+    return PreparedChatContext(
+        messages=candidate,
+        system_prompt=system_prompt_with_memory(work.system_prompt, summary),
+        compacted=True,
+    )
 
 
-async def refresh_usage(
+def refresh_usage(
     db: Session,
     conversation: ChatConversation,
     history: list[ChatMessage],
     system_prompt: str,
 ) -> None:
-    uncompressed = history[conversation.compacted_message_count:]
-    conversation.context_tokens = context_tokens(system_prompt, conversation.memory_summary, uncompressed)
+    conversation.context_tokens = context_tokens(system_prompt, conversation.memory_summary, history)
     db.commit()
 
 

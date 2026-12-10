@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.service.*;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 import com.chronocloud.chronoflow.department.mapper.PersonalPasswordMapper;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -19,17 +20,19 @@ public class PersonalPasswordService {
     private final PersonalPasswordMapper mapper;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
+    private final SmsOutboxService outbox;
+    private final com.chronocloud.chronoflow.auth.service.UserTokenVersions tokenVersions;
     private final DepartmentLoginService login;
     private final TransactionTemplate transactions;
     private final BCryptPasswordEncoder passwords=new BCryptPasswordEncoder();
-    public PersonalPasswordService(PersonalPasswordMapper mapper,VerificationChallengeService challenges,SmsDeliveryService sms,DepartmentLoginService login,PlatformTransactionManager manager){this.mapper=mapper;this.challenges=challenges;this.sms=sms;this.login=login;this.transactions=new TransactionTemplate(manager);}
+    public PersonalPasswordService(PersonalPasswordMapper mapper,VerificationChallengeService challenges,SmsDeliveryService sms,SmsOutboxService outbox,com.chronocloud.chronoflow.auth.service.UserTokenVersions tokenVersions,DepartmentLoginService login,PlatformTransactionManager manager){this.mapper=mapper;this.challenges=challenges;this.sms=sms;this.outbox=outbox;this.tokenVersions=tokenVersions;this.login=login;this.transactions=new TransactionTemplate(manager);}
     @Transactional
     public Map<String,String> requestCode(long user,String ip){
         String phone=mapper.lockPhone(user);if(phone==null) throw forbidden();
         String code=sms.developmentCode();boolean development=code!=null;
-        if(!development)code=String.format("%06d",new SecureRandom().nextInt(1_000_000));
+        if(!development)code=VerificationCodes.sixDigits();
         challenges.issue("personal-password",user+":"+phone,ip==null?"unknown":ip,code);
-        if(!development){sms.send(phone,code);return Map.of("message","验证码已发送");}
+        if(!development){outbox.schedule(null,"personal-password",user+":"+phone,phone,code);return Map.of("message","验证码已发送");}
         return Map.of("message","开发验证码已生成","development_code",code);
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)
@@ -38,6 +41,8 @@ public class PersonalPasswordService {
         String phone=mapper.lockPhone(user);if(phone==null)throw forbidden();
         challenges.verify("personal-password",user+":"+phone,code);
         mapper.save(user,passwords.encode(password));
+        // 改密后使既有令牌失效，避免泄露的旧会话继续可用（第 59 项）。
+        tokenVersions.invalidateAll(user);
     }
     public Map<String,Object> authenticate(String phone,String password,String ip){
         String number=phone.strip();

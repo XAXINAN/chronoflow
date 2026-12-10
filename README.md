@@ -10,19 +10,7 @@
 | AI API | `app/backend/python` | 可配置启用的对话、流式输出和工具 |
 | 基础设施 | `infra` | PostgreSQL、杭州 Compose 与 Nginx 配置 |
 
-从 [开发指南](docs/development.md) 启动本地环境；发布到杭州前阅读 [部署与运维](docs/deployment.md) 和 [移动端发布](docs/mobile-release.md)。接手项目请先读 [工作交接](docs/handoff.md)。
-
-## 文档目录
-
-- [工作交接](docs/handoff.md) —— **接手必读**：当前状态、关键决策、已知限制、待办
-- [产品功能与验收](docs/product.md)
-- [系统架构](docs/architecture.md)
-- [开发与测试](docs/development.md)
-- [接口约定](docs/api.md)
-- [部署与运维](docs/deployment.md)
-- [移动端发布](docs/mobile-release.md)
-- [前端评审报告](docs/frontend-review-wechat-standard.md) —— 按微信级企业标准的全量评审（原始记录）
-- [前端修复记录](docs/frontend-fixes.md) —— 上述评审问题的逐项修复说明
+完整工作区的 `docs/` 包含开发、架构、部署、移动端发布及工作交接资料；仅导出源码目录的版本可能不含该目录。上线前应获取并核对对应版本的完整文档。
 
 ## 开发入口
 
@@ -31,10 +19,11 @@
 docker compose -f infra/local/compose.yaml up -d postgres
 ```
 
-前后端改动提交前，执行一次全量校验：
+准备 Node.js 22 的最新维护版本和 npm，安装前端依赖后可分别执行模块检查：
 
 ```bash
-npm run verify
+npm --prefix app/frontend/admin run verify
+npm --prefix app/frontend/mobile run verify
 ```
 
-数据库初始化、服务启动和分模块测试命令见 [开发与测试](docs/development.md)。生产环境使用独立密钥和数据库；不要将真实凭据提交到仓库。
+以上只验证前端。Java 使用 `app/backend/java/mvnw`；Python 测试入口为 `app/backend/python` 下的 `python -m unittest discover -s tests`。Java 集成测试需要隔离的 PostgreSQL 测试容器，Python 测试依赖 `requirements-test.txt`；发布前还需验证数据库迁移、外部服务和移动端安装包。`database/schema.sql` 仅用于初始化新建空库，不要直接用于覆盖已有数据。生产环境使用独立密钥和数据库；不要将真实凭据提交到仓库。

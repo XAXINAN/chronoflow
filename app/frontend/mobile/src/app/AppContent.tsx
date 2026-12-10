@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import appConfig from '../../app.json';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
-import { WebView } from 'react-native-webview';
+import { LegalWebView } from '../shared/components/LegalWebView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError, setUnauthorizedHandler } from '../shared/services/api';
 import { deleteAccount, revokeSession } from '../features/profile/account';
@@ -23,6 +23,9 @@ import { useAppDialog } from '../shared/components/AppDialog';
 import { KeyboardAwareScrollView } from '../shared/components/KeyboardAwareScrollView';
 import { PageTransition } from '../shared/components/PageTransition';
 import { getSessionToken, removeSessionToken } from '../shared/services/sessionStorage';
+import { acceptPrivacyConsentOnServer, flushPendingConsent } from '../features/auth/consent';
+import { credentialChangeNotice, shouldEndSession } from '../shared/domain/credentials';
+import type { CredentialChangeEvent } from '../shared/domain/credentials';
 import { clearPersistedSession } from '../shared/services/sessionCleanup';
 import MapPicker, { PickedPlace } from '../shared/components/MapPicker';
 import PlaceSearch, { PlaceResult } from '../shared/components/PlaceSearch';
@@ -30,7 +33,8 @@ import { StatisticsScreen } from '../features/statistics/StatisticsScreen';
 import { DateTimePickerSheet } from '../shared/components/DateTimePickerSheet';
 import { PrivacyDisclosureScreen } from '../features/auth/PrivacyDisclosureScreen';
 import { SoftwareUpdate } from '../features/updates/SoftwareUpdate';
-import { emptyUpdateStatus, pauseUpdate } from '../features/updates/softwareUpdate';
+import { pauseUpdate } from '../features/updates/softwareUpdate';
+import { boundDownloadStatus } from '../features/updates/updateBinding';
 import { DefaultAvatar, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from '../features/profile/ProfilePages';
 import { UserAvatar } from '../shared/components/UserAvatar';
 import { AvatarPage } from '../features/profile/AvatarPage';
@@ -38,6 +42,11 @@ import { JoinTenantPage } from '../features/tenants/JoinTenantPage';
 import { OrganizationPage } from '../features/organizations/OrganizationPage';
 import { useOrganizationCalendar } from '../features/organizations/useOrganizationCalendar';
 import { hiddenOrganizationsKey } from '../features/organizations/organizationCalendar';
+import { useMapConsent } from '../features/maps/useMapConsent';
+import { MAP_CONSENT_KEY } from '../features/maps/mapConsent';
+import type { MapEntry } from '../features/maps/mapConsent';
+import { EVENT_NOTES_MAX_LENGTH } from '../shared/domain/limits';
+import type { OrganizationTodo } from '../features/organizations/organizationCalendar';
 import { PersonalPasswordPage } from '../features/security/PersonalPasswordPage';
 import { ChatScreen } from '../features/chat/ChatScreen';
 import { TodoScreen } from '../features/todos/TodoScreen';
@@ -67,7 +76,6 @@ const CHILD_PRIVACY_CONSENT_KEY = 'chronoflow-child-privacy-consent-v1';
 const AGE_GROUP_KEY = 'chronoflow-age-group-v1';
 // 首次授权流程变更后，请用户重新确认隐私说明。
 const LEGAL_POLICY_VERSION = '2.6';
-const AMAP_CONSENT_KEY = 'chronoflow-amap-consent-v2';
 const PRIVACY_POLICY_URL = 'https://chronocloud.top/privacy.html';
 const USER_TERMS_URL = 'https://chronocloud.top/terms.html';
 const CHILD_PRIVACY_URL = 'https://chronocloud.top/children.html';
@@ -123,10 +131,13 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [deleteBusy, setDeleteBusy] = useState(false);
   const { events, todos, account, setAccount, load, clear } = useUserData(token);
   const organizationCalendar = useOrganizationCalendar(token, account?.id);
+  // 日历与待办的所有地图 / 搜索入口共用一个同意状态（见 features/maps）。
+  const mapConsent = useMapConsent();
+  const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
   const { phone, setPhone, code, setCode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
   const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
-  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, mapConsent, setMapConsent, mapIntent, setMapIntent, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
+  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
   const { tab, profileSubpage, organizationSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
@@ -150,7 +161,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     calendarSubpage ?? '',
     editor ? '日程编辑' : '',
   ].join('|');
-  const profileController = useProfileController(token, account, setAccount, profileSubpage);
+  const profileController = useProfileController(token, account, setAccount, profileSubpage, handleCredentialChange);
   const { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, emailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, setEmailCodeSent, avatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, currentPhoneCooldown, newPhoneCooldown, realNameModal, setRealNameModal, setRealName, setIdNumber, setMetaInfo, realNameBusy, realNameWebVisible, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, refreshRealNameStatus } = profileController;
   function navigateProfileSubpage(nextPage: ProfileSubpage) {
     if (nextPage === '昵称修改') {
@@ -204,10 +215,12 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       setPolicyAccepted(Boolean(policyAcceptedBefore));
       if (ageConfirmedBefore && policyAcceptedBefore && savedToken) {
         setToken(savedToken);
+        // 上次同意若未同步到服务端（网络失败 / 端点暂未上线），启动时补一次。
+        void flushPendingConsent(savedToken, LEGAL_POLICY_VERSION);
         try { await load(savedToken); }
         catch (error) {
           if (!current() || currentToken.current !== savedToken) return;
-          if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          if (error instanceof ApiError && error.isUnauthorized) {
             await removeSessionToken();
             if (current() && currentToken.current === savedToken) setToken(null);
           } else setLoadError(true);
@@ -221,6 +234,15 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     }).finally(() => { if (current()) setBooting(false); });
     return () => { active = false; };
   }, [load, skipSessionRestore]);
+
+  // 已有会话期间，重试未同步的隐私同意记录（网络恢复 / 多设备登录后）。
+  useEffect(() => {
+    if (!token) return;
+    const flush = () => { void flushPendingConsent(token, LEGAL_POLICY_VERSION); };
+    flush();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') flush(); });
+    return () => subscription.remove();
+  }, [token]);
 
   // 会话中途失效或账号停用时统一回到登录页，避免每屏各自报"请求失败"而无法恢复。
   useEffect(() => {
@@ -268,7 +290,9 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     setToken(null);
     clear();
     resetNavigation();
-    const keysToRemove = ['chronoflow-chat-last-request-at', AMAP_CONSENT_KEY];
+    // 撤回 / 退出时同时收回地图同意，下次进入重新说明。
+    void mapConsent.withdraw();
+    const keysToRemove = ['chronoflow-chat-last-request-at', MAP_CONSENT_KEY];
     if (deleteUserPreferences && account?.id != null) keysToRemove.push(hiddenOrganizationsKey(account.id));
     if (clearConsent) keysToRemove.push(LEGAL_CONSENT_KEY, CHILD_PRIVACY_CONSENT_KEY, AGE_GROUP_KEY);
     const result = await clearPersistedSession(removeSessionToken, async () => {
@@ -281,6 +305,24 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     // If persistent token removal failed, never restore that token in this app process.
     onSessionCleared(!result.tokenCleared);
     return result;
+  }
+  /**
+   * 凭证变更（更换手机号 / 设置或修改个人密码）成功后，服务端已撤销该用户全部令牌（含本机）。
+   * 因此在成功回调内主动清理本地会话并回到登录页，而不是等后续请求 401 再兜底退出。
+   */
+  async function handleCredentialChange(event: CredentialChangeEvent) {
+    if (!shouldEndSession({ event, succeeded: true })) return;
+    const notice = credentialChangeNotice(event);
+    try {
+      const result = await clearLocalSession();
+      Alert.alert(notice.title, [
+        notice.message,
+        !result.tokenCleared || !result.preferencesCleared ? '部分本地数据未能清除，请检查设备存储。' : '',
+      ].filter(Boolean).join('\n'));
+    } catch {
+      // clearLocalSession 已经同步清空内存令牌与界面状态；本地存储清理异常时仍要明确退出。
+      Alert.alert(notice.title, `${notice.message}\n本地数据清理未完成，请检查设备存储。`);
+    }
   }
   // 退出登录必须本地优先：先清本地会话，再尽力撤销服务端会话。
   // 否则离线时用户无法退出（交出手机、公共设备等场景的隐私风险）。
@@ -324,11 +366,21 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       await AsyncStorage.setItem(LEGAL_CONSENT_KEY, JSON.stringify({ version: LEGAL_POLICY_VERSION, ageGroup: '12plus', acceptedAt: new Date().toISOString() }));
       setPolicyAccepted(true);
       const savedToken = skipSessionRestore ? null : await getSessionToken();
-      if (savedToken && ageConfirmed) { setToken(savedToken); try { await load(savedToken); } catch (error) { if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { await removeSessionToken(); setToken(null); } else setLoadError(true); } }
+      if (savedToken && ageConfirmed) {
+        setToken(savedToken);
+        // 已登录用户重新同意新政策：本地立即生效，同时把同意版本提交给服务端。
+        // 失败只记录待重试（启动 / 回到前台时重试），不阻塞进入应用。
+        void acceptPrivacyConsentOnServer(savedToken, LEGAL_POLICY_VERSION);
+        try { await load(savedToken); } catch (error) { if (error instanceof ApiError && error.isUnauthorized) { await removeSessionToken(); setToken(null); } else setLoadError(true); }
+      }
     } finally {
       permissionsRequesting.current = false;
       setPermissionsBusy(false);
     }
+  }
+  async function toggleOrganizationTodo(todo: OrganizationTodo, completed: boolean) {
+    try { await organizationCalendar.completeTodo(todo, completed); }
+    catch (error) { Alert.alert('组织待办更新失败', error instanceof Error ? error.message : '请稍后重试'); }
   }
   // 同时用于新建与编辑：editingTodo 为空时创建，否则更新该条待办。
   const calendarEvents = useMemo(() => [...events, ...organizationCalendar.events], [events, organizationCalendar.events]);
@@ -377,10 +429,20 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
 
 
-  async function useMap(intent: 'search' | 'picker') {
-    const accepted = mapConsent || await AsyncStorage.getItem(AMAP_CONSENT_KEY) === '1';
-    if (accepted) { setMapConsent(true); if (intent === 'picker') setMapVisible(true); else setPlaceSearchOpen(true); return; }
-    setMapIntent(intent); setConsentPrompt('map');
+  /**
+   * 所有地图 / 地点搜索入口的唯一入口。
+   * 首次进入、拒绝后再次进入、撤回同意后再次进入都先展示同一份说明。
+   */
+  async function requestMap(entry: MapEntry) {
+    const decision = await mapConsent.request(entry);
+    if (decision.action === 'open') {
+      if (entry === 'calendar-picker') setMapVisible(true);
+      else if (entry === 'calendar-search') setPlaceSearchOpen(true);
+      else setTodoMapOpen(true);
+      return;
+    }
+    setMapEntry(entry);
+    setConsentPrompt('map');
   }
 
   function requestAccountDeletion() {
@@ -428,7 +490,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   if (booting) return <SafeAreaView style={styles.center}><ActivityIndicator color={accent} /></SafeAreaView>;
   if (token && loadError && !account) return <SafeAreaView style={styles.center}>
     <Text>暂时无法加载账号数据，请检查网络后重试。</Text>
-    <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { setBooting(true); void load(token).then(() => setLoadError(false)).catch(async error => { if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { await removeSessionToken(); setToken(null); setLoadError(false); } }).finally(() => setBooting(false)); }}><Text style={styles.primaryText}>重试</Text></Pressable>
+    <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { setBooting(true); void load(token).then(() => setLoadError(false)).catch(async error => { if (error instanceof ApiError && error.isUnauthorized) { await removeSessionToken(); setToken(null); setLoadError(false); } }).finally(() => setBooting(false)); }}><Text style={styles.primaryText}>重试</Text></Pressable>
   </SafeAreaView>;
   if (!token) return <LoginScreen policyAccepted={policyAccepted} consentDeclined={consentDeclined}
     phone={phone} code={code} codeSending={codeSending} codeCooldown={codeCooldown} codeMessage={codeMessage}
@@ -456,10 +518,11 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     <View style={{ flex: 1 }}>
     {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><Text style={styles.formLabel}>日程名称 <Text style={{ color: '#d43838' }}>*</Text></Text><TextInput value={title} onChangeText={setTitle} placeholder="日程名称" style={styles.formInput} autoFocus />
       <Text style={styles.formLabel}>日期和时间 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startDate')}><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{startDateLabel}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startTime')}><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{startTimeLabel}</Text></Pressable></View>
-      <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加一点说明" multiline style={[styles.formInput, styles.multiline]} />
-      <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void useMap('search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void useMap('picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
-      {editor && mapConsent && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
-      {placeSearchOpen && !!placeText.trim() && mapConsent && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>没有找到地点，请换个关键词</Text>}</ScrollView>}
+      <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加一点说明" multiline maxLength={EVENT_NOTES_MAX_LENGTH} style={[styles.formInput, styles.multiline]} />
+      {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
+      <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
+      {editor && mapConsent.accepted && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
+      {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>没有找到地点，请换个关键词</Text>}</ScrollView>}
       <Text style={styles.formLabel}>详细地址</Text><TextInput value={manualAddress} onChangeText={setManualAddress} placeholder="门牌号、楼栋等" style={styles.formInput} />
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>重复</Text><Text style={styles.helper}>{repeat ? `每 ${repeatEvery || '1'} ${({ day: '天', week: '周', month: '月', year: '年' } as const)[repeatUnit]}重复` : '不重复'}</Text></View><Pressable onPress={() => setRepeat(!repeat)} style={[styles.switch, repeat && styles.switchOn]}><View style={[styles.switchKnob, repeat && styles.switchKnobOn]} /></Pressable></View>
       {repeat && <View style={styles.recurBox}><Text style={styles.helper}>每隔 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.recurRow}><TextInput value={repeatEvery} onChangeText={setRepeatEvery} keyboardType="number-pad" style={[styles.formInput, { width: 70, textAlign: 'center' }]} />{(['day', 'week', 'month', 'year'] as const).map((unit, i) => <Pressable key={unit} onPress={() => setRepeatUnit(unit)} style={[styles.unitChip, repeatUnit === unit && styles.unitChipActive]}><Text style={[styles.unitText, repeatUnit === unit && styles.unitTextActive]}>{['天', '周', '月', '年'][i]}</Text></Pressable>)}</View>
@@ -497,7 +560,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
       toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
-      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
+      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
       sending={chatSending} error={chatError} contextUsagePercent={contextUsagePercent}
       onDraftChange={setChatDraft} onSend={sendChat} /> : <>
       {profileSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}
@@ -555,7 +618,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           </Pressable>
         </View>
       </>}
-      {profileSubpage === '账号密码' && !!sessionToken && <PersonalPasswordPage token={sessionToken} />}
+      {profileSubpage === '账号密码' && !!sessionToken && <PersonalPasswordPage token={sessionToken} onChanged={() => void handleCredentialChange('password-change')} />}
       {profileSubpage === '加入租户' && !!sessionToken && <JoinTenantPage
         token={sessionToken}
         account={account}
@@ -705,7 +768,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
                 <Text style={[styles.todoExtraText, todoDueAt && styles.todoExtraTextActive]}>{todoDueAt ? formatTodoDue(todoDueAt) : '时间'}</Text>
                 {todoDueAt && <Pressable onPress={() => setTodoDueAt(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="清除时间"><MaterialDesignIcons name="close" size={14} color="#6b6b6b" /></Pressable>}
               </Pressable>
-              <Pressable onPress={() => { todoInputRef.current?.blur(); setTodoMapOpen(true); }} accessibilityRole="button" accessibilityLabel="选择待办地点" style={styles.todoExtraChip}>
+              <Pressable onPress={() => { todoInputRef.current?.blur(); void requestMap('todo-picker'); }} accessibilityRole="button" accessibilityLabel="选择待办地点" style={styles.todoExtraChip}>
                 <MaterialDesignIcons name="map-marker-outline" size={16} color={todoPlace ? ink : '#6b6b6b'} />
                 <Text style={[styles.todoExtraText, todoPlace && styles.todoExtraTextActive]} numberOfLines={1}>{todoPlace ? todoPlace.name : '地点'}</Text>
                 {todoPlace && <Pressable onPress={() => setTodoPlace(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="清除地点"><MaterialDesignIcons name="close" size={14} color="#6b6b6b" /></Pressable>}
@@ -733,7 +796,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     </KeyboardAvoidingView>
 
     <Modal visible={chatHistoryVisible} transparent animationType="none" statusBarTranslucent={false} onRequestClose={closeChatHistory}><View style={styles.chatDrawerBackdrop}><Animated.View style={[styles.chatDrawerPanel, { width: chatHistoryDrawerWidth, transform: [{ translateX: chatHistoryTranslateX }] }]}><SafeAreaView style={{ flex: 1, paddingTop: Platform.OS === 'android' ? 30 : 0 }}><View style={styles.chatHistoryHeader}><View><Text style={styles.chatHistoryTitle}>历史会话</Text><Text style={styles.chatHistorySubtitle}>你的纪灵对话</Text></View><Pressable onPress={closeChatHistory} hitSlop={10} style={styles.chatDrawerClose}><MaterialDesignIcons name="close" size={23} color="#242424" /></Pressable></View><Pressable onPress={() => void startNewChat()} disabled={chatSending} style={styles.chatDrawerNewButton}><ToolbarGlyph name="new" /><Text style={styles.chatDrawerNewText}>开启新会话</Text></Pressable><Text style={styles.chatHistorySectionLabel}>最近</Text>{chatHistoryLoading ? <ActivityIndicator color={accent} /> : <ScrollView showsVerticalScrollIndicator={false}>{chatConversations.length === 0 ? <Text style={styles.chatHistoryEmpty}>还没有历史会话</Text> : chatConversations.map(item => <View key={item.id} style={[styles.chatHistoryItem, item.id === activeConversationId && styles.chatHistoryItemActive]}><Pressable onPress={() => void selectChatConversation(item.id)} style={styles.chatHistoryItemMain}><Text numberOfLines={1} style={styles.chatHistoryItemTitle}>{item.title}</Text><Text style={styles.chatHistoryItemMeta}>{item.message_count} 条消息 · {new Date(item.updated_at).toLocaleDateString('zh-CN')}</Text></Pressable><Pressable onPress={() => deleteChatConversation(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`删除会话：${item.title}`} style={styles.chatHistoryDelete}><Text style={styles.chatHistoryDeleteText}>删除</Text></Pressable></View>)}</ScrollView>}</SafeAreaView></Animated.View><Pressable style={styles.chatDrawerScrim} onPress={closeChatHistory} /></View></Modal>
-<SoftwareUpdate visible={updateVisible} info={updateInfo} status={updateInfo && downloadStatus.hash === updateInfo.sha256 ? downloadStatus : emptyUpdateStatus} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
+<SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
     <DateTimePickerSheet target={pickerTarget} value={pickerValue} minimumDate={pickerTarget === 'recurrenceEnd' ? recurrenceEndMinimum : undefined} onChange={setPickerValue} onCancel={() => setPickerTarget(null)} onConfirm={() => { applyPickerValue(pickerValue); setPickerTarget(null); }} />
     <RealNameDialogs state={profileController} screenWidth={screenWidth} statusBarOffset={statusBarOffset} />
     <DateTimePickerSheet
@@ -748,7 +811,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     <Modal visible={legalPage !== null} animationType="none" statusBarTranslucent={Platform.OS === 'android'} onRequestClose={closeLegalPage}>
       <SafeAreaView style={[styles.legalWebSafe, { paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : 0 }]}>
         <View style={styles.legalWebHeader}><Pressable onPress={closeLegalPage} hitSlop={10} style={styles.legalWebBack}><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.legalWebTitle}>{legalPage ? LEGAL_PAGE_TITLES[legalPage] : ''}</Text><View style={styles.legalWebBack} /></View>
-        {legalPage && <PageTransition routeKey={`legal-${legalPage}`} direction="forward" screenWidth={screenWidth} style={{ flex: 1 }}><WebView key={legalPage} source={{ uri: LEGAL_PAGE_URLS[legalPage] }} originWhitelist={['https://*']} style={styles.legalWebView} /></PageTransition>}
+        {legalPage && <PageTransition routeKey={`legal-${legalPage}`} direction="forward" screenWidth={screenWidth} style={{ flex: 1 }}><LegalWebView key={legalPage} url={LEGAL_PAGE_URLS[legalPage]} /></PageTransition>}
       </SafeAreaView>
     </Modal>
     <Modal visible={consentPrompt !== null} transparent animationType="fade" onRequestClose={() => setConsentPrompt(null)}>
@@ -757,7 +820,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         <Text style={styles.promptTitle}>{consentPrompt === 'map' ? '使用高德地图' : '实名认证单独授权'}</Text>
         <Text style={styles.promptBody}>{consentPrompt === 'map' ? '地图和地点搜索由北京高德图强科技有限公司提供。搜索词及你选择的地点坐标会发送给高德，用于地图和地点搜索。打开地图时可授权获取当前位置并用于地图定位；拒绝定位仍可搜索或手动选点。' : '为核验身份，你的姓名、身份证号码和认证设备信息会提交给时纪流运营主体及阿里云智能核身；认证过程中可能处理人脸图像或视频。实名认证为可选功能，不影响日历和待办。'}</Text>
         <Text onPress={openPrivacyFromPrompt} style={styles.promptLink}>查看隐私政策</Text>
-        <View style={styles.promptActions}><Pressable style={styles.promptSecondary} onPress={() => setConsentPrompt(null)}><Text style={styles.promptSecondaryText}>{consentPrompt === 'map' ? '暂不使用' : '暂不认证'}</Text></Pressable><Pressable style={styles.promptPrimary} onPress={() => { const prompt = consentPrompt; setConsentPrompt(null); if (prompt === 'map') { void AsyncStorage.setItem(AMAP_CONSENT_KEY, '1'); setMapConsent(true); if (mapIntent === 'picker') setMapVisible(true); else setPlaceSearchOpen(true); } else if (prompt === 'realname') setRealNameModal(true); }}><Text style={styles.promptPrimaryText}>{consentPrompt === 'map' ? '同意并继续' : '同意并认证'}</Text></Pressable></View>
+        <View style={styles.promptActions}><Pressable style={styles.promptSecondary} onPress={() => setConsentPrompt(null)}><Text style={styles.promptSecondaryText}>{consentPrompt === 'map' ? '暂不使用' : '暂不认证'}</Text></Pressable><Pressable style={styles.promptPrimary} onPress={() => { const prompt = consentPrompt; setConsentPrompt(null); if (prompt === 'map') { void mapConsent.accept().then(() => { if (mapEntry === 'calendar-picker') setMapVisible(true); else if (mapEntry === 'calendar-search') setPlaceSearchOpen(true); else setTodoMapOpen(true); }); } else if (prompt === 'realname') setRealNameModal(true); }}><Text style={styles.promptPrimaryText}>{consentPrompt === 'map' ? '同意并继续' : '同意并认证'}</Text></Pressable></View>
       </View></View>
     </Modal>
     <Modal visible={deletePromptVisible} transparent animationType="fade" onRequestClose={() => { if (!deleteBusy) setDeletePromptVisible(false); }}>

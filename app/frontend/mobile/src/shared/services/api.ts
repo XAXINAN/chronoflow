@@ -1,3 +1,6 @@
+import { DEFAULT_PAGE_LIMIT, parsePageMeta } from '../domain/pagination';
+import type { PageMeta } from '../domain/pagination';
+
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://chronocloud.top/api';
 
 /** Default request timeout. React Native's fetch has no timeout of its own. */
@@ -26,6 +29,10 @@ function notifyUnauthorized(token: string) {
   unauthorizedHandler?.(token);
 }
 
+export function handleAuthenticationFailure(status: number, detail: unknown, token?: string) {
+  if (token && (status === 401 || (status === 403 && detail === 'Account disabled'))) notifyUnauthorized(token);
+}
+
 export type FieldError = { field: string; message: string };
 
 export class ApiError extends Error {
@@ -40,7 +47,7 @@ export class ApiError extends Error {
   /** 网络不可达 / 超时 / 被取消 —— 与业务错误区分，便于 UI 提示"检查网络"。 */
   get isNetworkError() { return this.status === 0; }
   get isTimeout() { return this.status === 0 && this.message === TIMEOUT_MESSAGE; }
-  get isUnauthorized() { return this.status === 401 || this.status === 403; }
+  get isUnauthorized() { return this.status === 401 || (this.status === 403 && this.message === 'Account disabled'); }
 }
 
 /** 把 FastAPI 的 422 结构（detail: [{loc, msg}]）转成字段级错误，不再丢弃。 */
@@ -60,7 +67,8 @@ function parseFieldErrors(detail: unknown): FieldError[] {
 function messageFor(status: number, detail: unknown, fieldErrors: FieldError[]): string {
   if (typeof detail === 'string' && detail.trim()) return detail;
   if (fieldErrors.length) return fieldErrors[0].message;
-  if (status === 401 || status === 403) return '登录已失效，请重新登录';
+  if (status === 401) return '登录已失效，请重新登录';
+  if (status === 403) return '没有执行此操作的权限';
   if (status === 404) return '内容不存在或已被删除';
   if (status === 409) return '数据已变化，请刷新后重试';
   if (status === 429) return '操作过于频繁，请稍后再试';
@@ -73,7 +81,8 @@ export type ApiOptions = RequestInit & {
   timeoutMs?: number;
 };
 
-export async function api<T>(path: string, token?: string, init: ApiOptions = {}): Promise<T> {
+/** 发送请求并同时返回响应对象（分页需要读取响应头）。 */
+async function send<T>(path: string, token: string | undefined, init: ApiOptions): Promise<{ data: T; response: Response }> {
   const { timeoutMs = REQUEST_TIMEOUT_MS, signal: outerSignal, ...rest } = init;
   const controller = new AbortController();
   let timedOut = false;
@@ -88,14 +97,13 @@ export async function api<T>(path: string, token?: string, init: ApiOptions = {}
   let response: Response;
   let data: unknown;
   try {
+    const headers = new Headers(rest.headers);
+    if (!(rest.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    if (token) headers.set('Authorization', `Bearer ${token}`);
     response = await fetch(`${API_URL}${path}`, {
       ...rest,
       signal: controller.signal,
-      headers: {
-        ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...rest.headers,
-      },
+      headers,
     });
     try {
       data = await response.json();
@@ -114,10 +122,36 @@ export async function api<T>(path: string, token?: string, init: ApiOptions = {}
   }
 
   if (!response.ok) {
-    const detail = (data as { detail?: unknown }).detail;
+    const detail = (data as { detail?: unknown } | null)?.detail;
     const fieldErrors = parseFieldErrors(detail);
-    if (token && (response.status === 401 || (response.status === 403 && detail === 'Account disabled'))) notifyUnauthorized(token);
+    handleAuthenticationFailure(response.status, detail, token);
     throw new ApiError(response.status, messageFor(response.status, detail, fieldErrors), fieldErrors);
   }
-  return data as T;
+  return { data: data as T, response };
+}
+
+export async function api<T>(path: string, token?: string, init: ApiOptions = {}): Promise<T> {
+  const { data } = await send<T>(path, token, init);
+  return data;
+}
+
+export type ApiPage<T> = { data: T; page: PageMeta };
+
+/**
+ * 列表分页请求。
+ *
+ * 服务端保持 JSON 数组响应，分页信息在响应头（X-Total-Count / X-Limit / X-Offset / X-Has-More）。
+ * 调用方必须处理 `page.hasMore`，见 `shared/domain/pagination.ts`。
+ */
+export async function apiPage<T>(
+  path: string,
+  token: string | undefined,
+  init: ApiOptions = {},
+  fallback: { offset?: number; limit?: number } = {},
+): Promise<ApiPage<T>> {
+  const { data, response } = await send<T>(path, token, init);
+  const count = Array.isArray(data) ? data.length : 0;
+  const offset = fallback.offset ?? 0;
+  const limit = fallback.limit ?? DEFAULT_PAGE_LIMIT;
+  return { data, page: parsePageMeta(response.headers, { count, offset, limit }) };
 }

@@ -1,6 +1,7 @@
 package com.chronocloud.chronoflow.department.controller;
 
 import com.chronocloud.chronoflow.department.service.DepartmentClaimService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.Map;
@@ -16,8 +17,8 @@ public class DepartmentClaimController {
     public java.util.List<com.chronocloud.chronoflow.department.mapper.DepartmentClaimMapper.Identity> identities(@AuthenticationPrincipal Long user) { return service.identities(user); }
 
     @PostMapping("/me/department-accounts/claim")
-    public Map<String, Boolean> claim(@AuthenticationPrincipal Long user, @Valid @RequestBody ClaimRequest body) {
-        service.claim(user, body.organization_id(), body.department_id(), body.personnel_number(), body.password());
+    public Map<String, Boolean> claim(@AuthenticationPrincipal Long user, @Valid @RequestBody ClaimRequest body, HttpServletRequest request) {
+        service.claim(user, body.organization_id(), body.department_id(), body.personnel_number(), body.password(), request.getRemoteAddr());
         return Map.of("claimed", true);
     }
 

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.chronocloud.chronoflow.admin.model.AdminRequests.*;
 import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
@@ -34,13 +35,13 @@ public class AdminController {
     @GetMapping("/admin/me")
     public Map<String,Object> me(@AuthenticationPrincipal AdminPrincipal admin) { return service.me(admin); }
     @GetMapping("/admin/admins")
-    public List<Map<String,Object>> admins(@AuthenticationPrincipal AdminPrincipal admin) { return service.admins(admin); }
+    public Map<String,Object> admins(@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="50") int size,@AuthenticationPrincipal AdminPrincipal admin) { return service.admins(page,size,admin); }
     @PostMapping("/admin/admins")
     public void legacyCreateAdmin(@AuthenticationPrincipal AdminPrincipal admin) { service.legacyCreateAdmin(admin); }
     @PatchMapping("/admin/admins/{adminId}/status")
     public Map<String,Object> updateAdminStatus(@PathVariable long adminId,@Valid @RequestBody AdminStatusRequest body,@AuthenticationPrincipal AdminPrincipal admin) { return service.updateAdminStatus(adminId,body,admin); }
     @GetMapping("/admin/users")
-    public List<Map<String,Object>> users(@AuthenticationPrincipal AdminPrincipal admin) { return service.users(admin); }
+    public Map<String,Object> users(@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="50") int size,@AuthenticationPrincipal AdminPrincipal admin) { return service.users(page,size,admin); }
     @PatchMapping("/admin/users/{userId}/status")
     public Map<String,Object> updateUserStatus(@PathVariable long userId,@Valid @RequestBody UserStatusRequest body,@AuthenticationPrincipal AdminPrincipal admin) { return service.updateUserStatus(userId,body,admin); }
 }

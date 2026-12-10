@@ -31,7 +31,13 @@ export function createTokenStore(legacy: TokenStorage, secure: TokenStorage | nu
     set(token: string): Promise<void> { return serialize(async () => {
       if (!secure) return legacy.set(token);
       await secure.set(token);
-      await legacy.remove();
+      try {
+        await legacy.remove();
+      } catch (error) {
+        // Best-effort rollback avoids restoring a token after a failed sign-in.
+        try { await secure.remove(); } catch { /* Preserve the original failure. */ }
+        throw error;
+      }
     }); },
     remove(): Promise<void> { return serialize(async () => {
       if (!secure) return legacy.remove();

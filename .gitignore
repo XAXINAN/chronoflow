@@ -1,0 +1,65 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+build/
+*.tsbuildinfo
+app/frontend/mobile/android/
+app/frontend/mobile/.expo/
+.expo/
+
+# 环境变量：只保留示例文件
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.production.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# 数据库与其他二进制
+*.db
+*.db-*
+*.sqlite*
+*.log
+coverage/
+backups/
+
+# 证书与密钥
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Java 构建输出
+app/backend/java/target/
+
+# 文档必须纳入版本控制（此前 `docs/` 与其后的 `!/docs/` 互相矛盾，
+# 导致评审报告、API 契约与验收标准无法进入仓库）。
+!docs/
+!docs/**
+
+# 临时调试脚本（根目录与 app 下的 _xxx.sh 是调试残留）
+app/frontend/mobile/_*.sh
+/_*.sh
+
+# 禁止任何北京服务器相关文件进入版本库
+*beijing*
+**/beijing.*
+
+# 本地调试截图可能包含账号信息
+/.av*.png
+/.state.png

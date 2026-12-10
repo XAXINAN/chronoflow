@@ -8,12 +8,17 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface TenantAccessMapper {
+    String ADMIN_PERSON = "COALESCE((SELECT person_id FROM tenant_admin_persons WHERE tenant_id=#{tenant} AND admin_id=#{admin}),"
+        + "(SELECT p.id FROM tenant_persons p WHERE p.tenant_id=#{tenant} AND p.personnel_number='admin-'||#{admin} LIMIT 1))";
+
     @Select("SELECT disabled,(is_legacy OR department_model) AS is_legacy FROM tenants WHERE id=#{tenant}")
     List<TenantState> tenantState(@Param("tenant") long tenant);
-    @Select("SELECT id FROM tenant_persons WHERE tenant_id=#{tenant} AND personnel_number=#{number}")
-    Long adminPerson(@Param("tenant") long tenant, @Param("number") String number);
-    @Select("SELECT id FROM tenant_persons WHERE tenant_id=#{tenant} AND personnel_number=#{number} AND user_id IS NOT NULL")
-    Long boundAdminPerson(@Param("tenant") long tenant, @Param("number") String number);
+    @Select("SELECT id FROM tenants WHERE id=#{tenant} FOR UPDATE")
+    Long lockTenant(@Param("tenant") long tenant);
+    @Select("SELECT " + ADMIN_PERSON)
+    Long adminPerson(@Param("tenant") long tenant, @Param("admin") long admin);
+    @Select("SELECT id FROM tenant_persons WHERE tenant_id=#{tenant} AND user_id IS NOT NULL AND id=" + ADMIN_PERSON)
+    Long boundAdminPerson(@Param("tenant") long tenant, @Param("admin") long admin);
     @Select("SELECT count(*) FROM tenant_person_roles WHERE tenant_id=#{tenant} AND person_id=#{person} AND role='tenant_admin'")
     int tenantAdminCount(@Param("tenant") long tenant, @Param("person") long person);
     @Select("SELECT count(*) FROM organization_memberships WHERE tenant_id=#{tenant} AND person_id=#{person} AND role='manager'")

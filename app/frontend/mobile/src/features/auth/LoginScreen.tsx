@@ -2,7 +2,7 @@ import React from 'react';
 import { Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
-import { WebView } from 'react-native-webview';
+import { LegalWebView } from '../../shared/components/LegalWebView';
 import { KeyboardAwareScrollView } from '../../shared/components/KeyboardAwareScrollView';
 import { styles } from '../../shared/styles/appStyles';
 
@@ -61,7 +61,7 @@ export function LoginScreen({ policyAccepted, consentDeclined, phone, code, code
       <Modal visible={legalPage !== null} animationType="slide" statusBarTranslucent={Platform.OS === 'android'} onRequestClose={closeLegalPage}>
         <SafeAreaView style={[styles.legalWebSafe, { paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : 0 }]}>
           <View style={styles.legalWebHeader}><Pressable onPress={closeLegalPage} hitSlop={10} style={styles.legalWebBack}><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.legalWebTitle}>{legalPage ? legalPageTitles[legalPage] : ''}</Text><View style={styles.legalWebBack} /></View>
-          {legalPage && <WebView key={legalPage} source={{ uri: legalPageUrls[legalPage] }} originWhitelist={['https://*']} style={styles.legalWebView} />}
+          {legalPage && <LegalWebView key={legalPage} url={legalPageUrls[legalPage]} />}
         </SafeAreaView>
       </Modal>
     </SafeAreaView>);

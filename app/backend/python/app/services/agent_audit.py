@@ -3,7 +3,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from ..agent.runner import ToolCallEvent
+from ..agent.contracts import ToolCallEvent
 from ..models import AgentToolCallAudit
 from ..database import SessionLocal
 from ..repositories import agent_audit as repository
@@ -30,9 +30,77 @@ def list_tool_call_audits(user_id: int, conversation_id: int) -> list[dict]:
 _SECRET_FIELDS = frozenset({
     "authorization", "password", "passwd", "secret", "clientsecret", "apikey",
     "token", "accesstoken", "refreshtoken", "accesskeysecret", "privatekey",
-    "cookie", "setcookie",
+    "cookie", "setcookie", "xapikey", "xauthtoken", "xaccesstoken", "proxyauthorization",
 })
 _SECRET_VALUE = re.compile(r"(?:\bBearer\s+[A-Za-z0-9._~+/=-]+|\bsk-[A-Za-z0-9_-]+|\bAKID[A-Za-z0-9]+)", re.IGNORECASE)
+_BASIC_AUTH = re.compile(r"(\b(?:proxy-)?authorization\s*[:=]\s*)basic\s+[A-Za-z0-9+/=_-]+", re.IGNORECASE)
+_SECRET_ASSIGNMENT = re.compile(
+    r'''(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|client[_-]?secret|access[_-]?key[_-]?secret|secret)["']?\s*[:=]\s*)(?:"[^"]*"?|'[^']*'?|[^\s&,;]+)''',
+    re.IGNORECASE,
+)
+# Cookie headers are plain text far more often than structured JSON. Redact the
+# whole header value only when it starts a header line and really looks like one
+# or more cookie pairs, so ordinary prose such as "Cookie: chocolate chip" is
+# left untouched.
+_COOKIE_HEADER = re.compile(r"(?im)^([ \t]*(?:set-)?cookie[ \t]*:[ \t]*)([^\r\n]*)")
+_COOKIE_PAIR = re.compile(r"^[^\s=;]+=[^;\r\n]*(?:;\s*[^=;\r\n]+(?:=[^;\r\n]*)?)*\s*$")
+
+
+def _redact_cookie_header(match: re.Match[str]) -> str:
+    value = match.group(2).strip()
+    if not value or "=" not in value or _COOKIE_PAIR.match(value) is None:
+        return match.group(0)
+    return match.group(1) + "[redacted]"
+
+
+def serialized_size(value: object, limit: int | None = None) -> int:
+    """Estimate the JSON UTF-8 byte size of ``value`` without serializing it.
+
+    Oversized nested values are detected by walking the object graph and
+    stopping as soon as ``limit`` is exceeded, so a huge string is never copied
+    into one serialized buffer just to measure it.
+    """
+    total = 0
+    stack: list[object] = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            total += len(item.encode("utf-8")) + 2
+        elif item is None:
+            total += 4
+        elif isinstance(item, bool):
+            total += 4 if item is False else 5
+        elif isinstance(item, (int, float)):
+            total += len(str(item))
+        elif isinstance(item, dict):
+            total += 2
+            for key, child in item.items():
+                total += len(str(key).encode("utf-8")) + 4
+                stack.append(child)
+        elif isinstance(item, (list, tuple, set)):
+            total += 2 + max(0, len(item) - 1)
+            stack.extend(item)
+        elif isinstance(item, (bytes, bytearray)):
+            total += len(item) * 2 + 2
+        else:
+            total += len(str(item).encode("utf-8")) + 2
+        if limit is not None and total > limit:
+            return total
+    return total
+
+
+def bounded_value(value: object, max_bytes: int) -> object:
+    """Replace a tool payload that exceeds the byte budget with a safe marker.
+
+    The size check uses an incremental encoder so an oversized payload is not
+    first materialized as one huge string.
+    """
+    if value is None:
+        return None
+    size = serialized_size(value, max_bytes)
+    if size <= max_bytes:
+        return value
+    return {"truncated": True, "originalBytesAtLeast": size}
 
 
 def redact_sensitive(value: object) -> object:
@@ -52,7 +120,9 @@ def redact_sensitive(value: object) -> object:
                 embedded = None
             if isinstance(embedded, (dict, list)):
                 return json.dumps(clean(embedded), ensure_ascii=False)
-            return _SECRET_VALUE.sub("[redacted]", item)
+            item = _BASIC_AUTH.sub(r"\1[redacted]", item)
+            item = _COOKIE_HEADER.sub(_redact_cookie_header, item)
+            return _SECRET_ASSIGNMENT.sub(r"\1[redacted]", _SECRET_VALUE.sub("[redacted]", item))
         return item
 
     return clean(json.loads(json.dumps(value, ensure_ascii=False, default=str)))

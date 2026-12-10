@@ -24,10 +24,13 @@ public class EventRepository {
         this.json = json;
     }
 
-    public List<Map<String, Object>> list(long userId, OffsetDateTime start, OffsetDateTime end) {
-        var query = new QueryWrapper<EventEntity>().eq("user_id", userId)
-                .ge(start != null, "start_at", start).lt(end != null, "start_at", end).orderByAsc("start_at");
-        return mapper.selectList(query).stream().map(this::output).toList();
+    public List<Map<String, Object>> list(long userId, OffsetDateTime start, OffsetDateTime end,
+                                          int limit, int offset) {
+        return mapper.page(userId, start, end, limit, offset).stream().map(this::output).toList();
+    }
+
+    public long count(long userId, OffsetDateTime start, OffsetDateTime end) {
+        return mapper.count(userId, start, end);
     }
 
     public long create(long userId, EventRequest body, String place, String recurrence) {
@@ -39,11 +42,13 @@ public class EventRepository {
         return mapper.create(event);
     }
 
-    public int update(long userId, long id, EventRequest body, String place, String recurrence) {
+    public int update(long userId, long id, EventRequest body, String place, String recurrence,
+                      String skippedDates) {
         return mapper.update(null, new UpdateWrapper<EventEntity>().eq("id", id).eq("user_id", userId)
                 .set("title", body.title().trim()).set("start_at", body.start_at()).set("notes", body.notes())
                 .set("place_name", place).set("address", body.address()).set("latitude", body.latitude())
                 .set("longitude", body.longitude()).set("recurrence", recurrence)
+                .set("skipped_dates", skippedDates)
                 .set("reminder_minutes", body.reminder_minutes()).setSql("updated_at=now()"));
     }
 
@@ -52,7 +57,12 @@ public class EventRepository {
     }
 
     public String lockSkippedDates(long userId, long id) {
-        return require(userId, id, true).skippedDates;
+        return lock(userId, id).skippedDates;
+    }
+
+    /** Locks the event row so rule changes and skip updates cannot interleave. */
+    public EventEntity lock(long userId, long id) {
+        return require(userId, id, true);
     }
 
     public void updateSkippedDates(long userId, long id, String dates) {

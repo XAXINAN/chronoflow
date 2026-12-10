@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AdminApiError, api, setTokenProvider, setUnauthorizedHandler } from '../shared/services/api';
+import { AdminApiError, api, setSessionInvalidHandler, setTokenProvider } from '../shared/services/api';
+import { sessionInvalidMessage } from '../shared/domain/session';
 import type { AdminMe, LoginResult } from '../shared/models/api';
 
 const TOKEN_KEY = 'chronoflow-admin-token';
@@ -20,32 +21,37 @@ export function useAdminSession() {
   const [error, setError] = useState('');
 
   useEffect(() => { setTokenProvider(() => sessionStorage.getItem(TOKEN_KEY) || ''); }, []);
-  // 中途会话失效（401）：清理会话并回到登录页，避免各面板停留在"按钮全部失败"的死状态。
+  // 会话失效（401，或账号/租户停用导致的 403）：统一清理会话并回到登录页。
+  // 普通权限不足的 403 不清会话，由各页面展示错误，避免误退出。
   useEffect(() => {
-    setUnauthorizedHandler(rejectedToken => {
+    setSessionInvalidHandler(({ token: rejectedToken, reason }) => {
       if (sessionStorage.getItem(TOKEN_KEY) !== rejectedToken) return;
-      sessionStorage.removeItem(TOKEN_KEY);
-      sessionStorage.removeItem(KIND_KEY);
-      setToken('');
-      setMe(null);
-      setPassword('');
-      setLoading(false);
-      setError('登录已失效，请重新登录');
+      clearSession();
+      setError(sessionInvalidMessage(reason));
     });
-    return () => setUnauthorizedHandler(null);
+    return () => setSessionInvalidHandler(null);
   }, []);
   useEffect(() => {
     if (!token) { setMe(null); return; }
     let active = true;
     setLoading(true);
     const profile = kind === 'department'
-      ? Promise.all([api.get<{id:number;phone:string}>('/auth/me', token), api.get<unknown[]>('/department-admin/departments', token)]).then(([user, scopes]) => {
-          if (!scopes.length) throw new AdminApiError(403, '该账号没有部门管理权限');
+      // 同时确认部门列表可访问（403/401 会在请求层按会话契约处理）；返回空列表也允许进入，
+      // 因为组织注销后部门管理员会失去全部部门范围，但仍需阅读站内通知。
+      ? Promise.all([api.get<{id:number;phone:string}>('/auth/me', token), api.get<unknown[]>('/department-admin/departments', token)]).then(([user]) => {
           return { id: user.id, username: user.phone, role: 'department_admin', workspace: 'department' as const, tenant: null };
         })
       : api.get<AdminMe>('/admin/me', token);
     profile.then(result => { if (active && sessionStorage.getItem(TOKEN_KEY) === token) setMe(result); })
-      .catch(err => { if (active && sessionStorage.getItem(TOKEN_KEY) === token) { setError(err instanceof Error ? err.message : '加载账号信息失败'); if (err instanceof AdminApiError && (err.status === 401 || err.status === 403)) clearSession(); } })
+      .catch(err => {
+        if (!active || sessionStorage.getItem(TOKEN_KEY) !== token) return;
+        if (err instanceof AdminApiError && err.isSessionInvalid) {
+          clearSession();
+          setError(sessionInvalidMessage(err.sessionReason ?? 'unauthenticated'));
+          return;
+        }
+        setError(err instanceof Error ? err.message : '加载账号信息失败');
+      })
       .finally(() => { if (active && sessionStorage.getItem(TOKEN_KEY) === token) setLoading(false); });
     return () => { active = false; };
   }, [token, kind, profileAttempt]);

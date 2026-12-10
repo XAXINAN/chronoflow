@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { resolveConfigPluginFunction } = require('@expo/config-plugins/build/utils/plugin-resolver');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const config = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
+const localPlugins = config.expo.plugins.map(entry => Array.isArray(entry) ? entry[0] : entry)
+  .filter(entry => typeof entry === 'string' && entry.startsWith('./plugins/'));
+assert.equal(localPlugins.length, 3);
+for (const reference of localPlugins) {
+  assert.equal(typeof resolveConfigPluginFunction(root, reference), 'function');
+}
+
+const signing = resolveConfigPluginFunction(root, './plugins/withChronoflowReleaseSigning.cjs');
+const previous = process.env.CHRONOFLOW_STORE_BUILD;
+try {
+  for (const storeBuild of ['0', '1']) {
+    process.env.CHRONOFLOW_STORE_BUILD = storeBuild;
+    const config = signing({ name: 'test', slug: 'test' });
+    const result = await config.mods.android.manifest({
+      modRequest: {}, modResults: { manifest: { application: [{ $: {} }], 'uses-permission': [
+        { $: { 'android:name': 'android.permission.CAMERA' } },
+        { $: { 'android:name': 'android.permission.READ_EXTERNAL_STORAGE' } },
+      ] } },
+    });
+    const app = result.modResults.manifest.application[0].$;
+    assert.equal(app['android:allowBackup'], 'false');
+    assert.equal(app['android:usesCleartextTraffic'], 'false');
+    const permissions = result.modResults.manifest['uses-permission'].map(item => item.$['android:name']);
+    assert.equal(permissions.includes('android.permission.CAMERA'), true);
+    assert.equal(permissions.includes('android.permission.READ_EXTERNAL_STORAGE'), storeBuild === '0');
+  }
+} finally {
+  if (previous === undefined) delete process.env.CHRONOFLOW_STORE_BUILD;
+  else process.env.CHRONOFLOW_STORE_BUILD = previous;
+}
+
+// 更新模块必须注册成功，且在模板不匹配时预构建失败，而不是静默生成缺少更新能力的包。
+const updater = resolveConfigPluginFunction(root, './plugins/withChronoflowUpdater.cjs');
+const mainApplication = updater({ name: 'test', slug: 'test' }).mods.android.mainApplication;
+const marker = /add\(com\.chronocloud\.chronoflow\.update\.UpdatePackage\(\)\)/g;
+const template = 'class MainApplication : Application() {\n  override fun onCreate() {\n    super.onCreate()\n    PackageList(this).packages.apply {\n    }\n  }\n}\n';
+const registered = await mainApplication({ modRequest: {}, modResults: { contents: template } });
+assert.equal(registered.modResults.contents.match(marker)?.length, 1);
+const repeated = await mainApplication({ modRequest: {}, modResults: { contents: registered.modResults.contents } });
+assert.equal(repeated.modResults.contents.match(marker)?.length, 1, '重复执行不应重复注册');
+await assert.rejects(
+  mainApplication({ modRequest: {}, modResults: { contents: 'class MainApplication {}' } }),
+  /withChronoflowUpdater/,
+  '模板不匹配时应让预构建失败',
+);

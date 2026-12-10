@@ -1,6 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
 import com.chronocloud.chronoflow.auth.security.TokenHash;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 
 import com.chronocloud.chronoflow.auth.mapper.AuthMapper;
 
@@ -28,25 +29,36 @@ public class AuthService {
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
     private final EmailDeliveryService emailDelivery;
+    private final UserTokenVersions tokenVersions;
     @Value("${APP_ENV:development}") private String appEnv;
     @Value("${DEV_OTP:123456}") private String devOtp;
 
     public AuthService(AuthMapper mapper, JwtEncoder encoder,
-            VerificationChallengeService challenges, SmsDeliveryService sms, EmailDeliveryService emailDelivery) {
+            VerificationChallengeService challenges, SmsDeliveryService sms, EmailDeliveryService emailDelivery,
+            UserTokenVersions tokenVersions) {
         this.mapper = mapper;
         this.encoder = encoder;
         this.challenges = challenges;
         this.sms = sms;
         this.emailDelivery = emailDelivery;
+        this.tokenVersions = tokenVersions;
     }
 
     public Map<String, Object> requestCode(OtpRequest body, String remoteAddress) {
         String developmentCode = sms.developmentCode();
         String code = developmentCode == null
-                ? String.format("%06d", new java.security.SecureRandom().nextInt(1_000_000)) : developmentCode;
-        challenges.issue("sms", body.phone(), remoteAddress == null ? "unknown" : remoteAddress, code);
+                ? VerificationCodes.sixDigits() : developmentCode;
+        var reservation = challenges.reserve("sms", body.phone(),
+                remoteAddress == null ? "unknown" : remoteAddress, code);
         if (developmentCode == null) {
-            sms.send(body.phone(), code);
+            try {
+                sms.send(body.phone(), code);
+            } catch (RuntimeException failure) {
+                // Release the cooldown for a genuine delivery failure; the failed
+                // attempt still counts toward the per-IP abuse budget.
+                challenges.failSend(reservation);
+                throw failure;
+            }
             return Map.of("message", "验证码已发送");
         }
         return Map.of("message", "Development code ready", "development_code", developmentCode);
@@ -67,10 +79,16 @@ public class AuthService {
         }
         String subject = userId + ":" + phone;
         String developmentCode = sms.developmentCode();
-        String code = developmentCode == null ? String.format("%06d", new java.security.SecureRandom().nextInt(1_000_000)) : developmentCode;
-        challenges.issue(kind, subject, remoteAddress == null ? "unknown" : remoteAddress, code);
+        String code = developmentCode == null ? VerificationCodes.sixDigits() : developmentCode;
+        var reservation = challenges.reserve(kind, subject,
+                remoteAddress == null ? "unknown" : remoteAddress, code);
         if (developmentCode == null) {
-            sms.send(phone, code);
+            try {
+                sms.send(phone, code);
+            } catch (RuntimeException failure) {
+                challenges.failSend(reservation);
+                throw failure;
+            }
             return Map.of("message", "验证码已发送");
         }
         return Map.of("message", "开发验证码已生成", "development_code", developmentCode);
@@ -87,6 +105,9 @@ public class AuthService {
                 new VerificationChallengeService.Entry("phone-change-current", userId + ":" + currentPhone, body.current_code()),
                 new VerificationChallengeService.Entry("phone-change-new", userId + ":" + phone, body.new_code())));
         mapper.changePhone(userId,phone);
+        // The login identifier changed: every previously issued token (including
+        // the calling device) is invalidated and the client must sign in again.
+        tokenVersions.invalidateAll(userId);
         return Map.of("phone", phone, "changed", true);
     }
 
@@ -96,9 +117,13 @@ public class AuthService {
         if(bound!=null&&bound>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"该邮箱已绑定账号");
         boolean configured=emailDelivery.configured();
         if(!configured&&!"development".equalsIgnoreCase(appEnv)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"邮箱服务尚未配置");
-        String code=configured?String.format("%06d",new java.security.SecureRandom().nextInt(1_000_000)):devOtp;
-        challenges.issue("email",userId+":"+email,remoteAddress==null?"unknown":remoteAddress,code);
-        if(configured) { emailDelivery.send(email,code); return Map.of("message","验证码已发送"); }
+        String code=configured?VerificationCodes.sixDigits():devOtp;
+        var reservation=challenges.reserve("email",userId+":"+email,remoteAddress==null?"unknown":remoteAddress,code);
+        if(configured) {
+            try { emailDelivery.send(email,code); }
+            catch (RuntimeException failure) { challenges.failSend(reservation); throw failure; }
+            return Map.of("message","验证码已发送");
+        }
         return Map.of("message","开发验证码已生成","development_code",code);
     }
 
@@ -126,11 +151,29 @@ public class AuthService {
         mapper.updateConsent(user.id(), body.legal_policy_version(), sqlTime(now));
         Instant expiry = now.plus(30, ChronoUnit.DAYS);
         JwtClaimsSet claims = JwtClaimsSet.builder().subject(Long.toString(user.id())).id(UUID.randomUUID().toString())
-                .claim("type", "user").issuedAt(now).expiresAt(expiry).build();
+                .claim("type", "user").claim("ver", tokenVersions.currentVersion(user.id()))
+                .issuedAt(now).expiresAt(expiry).build();
         String token = encoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(), claims)).getTokenValue();
         return Map.of("access_token", token, "token_type", "bearer",
                 "user", Map.of("id", user.id(), "phone", user.phone()));
+    }
+
+    /**
+     * Records a re-acceptance of the legal policy for an already authenticated
+     * user. Older acceptances never overwrite a newer stored acceptance
+     * (compare-and-set on legal_policy_accepted_at), so a retried request is
+     * idempotent and a stale client cannot downgrade the server record.
+     */
+    @Transactional
+    public Map<String, Object> recordConsent(long userId, ConsentRequest body) {
+        if (!body.age_confirmed()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "请确认年龄声明并同意当前用户协议和隐私政策");
+        }
+        String policy = body.legal_policy_version().trim();
+        if (policy.isEmpty()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "法律政策版本不能为空");
+        int updated = mapper.updateConsentIfNewer(userId, policy, body.accepted_at());
+        return Map.of("ok", true, "updated", updated > 0);
     }
 
     public Map<String, Boolean> logout(String raw, org.springframework.security.oauth2.jwt.Jwt jwt) {

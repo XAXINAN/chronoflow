@@ -26,21 +26,27 @@ export type ConfirmResult = { reason?: string } | null;
  * - 焦点陷阱 + Esc 关闭 + 打开后聚焦、关闭后归还焦点
  * - 支持 aria-modal / aria-labelledby / aria-describedby
  */
+type ConfirmRequest = { id: number; options: ConfirmOptions };
+
 export function useConfirmDialog() {
-  const [options, setOptions] = useState<ConfirmOptions | null>(null);
+  const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const resolver = useRef<((result: ConfirmResult) => void) | null>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const nextId = useRef(0);
 
   const confirm = useCallback((next: ConfirmOptions) => new Promise<ConfirmResult>(resolve => {
     // 已有未决弹窗时先结算掉，避免 Promise 悬挂。
     resolver.current?.(null);
     resolver.current = resolve;
     previouslyFocused.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setOptions(next);
+    // 每次确认都是独立请求：id 作为 key 强制 ConfirmModal 重新挂载，
+    // 上一项操作的原因/二次确认输入不会带到新弹窗里。
+    nextId.current += 1;
+    setRequest({ id: nextId.current, options: next });
   }), []);
 
   const settle = useCallback((result: ConfirmResult) => {
-    setOptions(null);
+    setRequest(null);
     const resolve = resolver.current;
     resolver.current = null;
     resolve?.(result);
@@ -48,11 +54,22 @@ export function useConfirmDialog() {
     previouslyFocused.current = null;
   }, []);
 
-  const node = options ? (
+  // 组件卸载时结算未决 Promise，避免调用方 await 永远悬挂。
+  useEffect(() => () => {
+    const resolve = resolver.current;
+    resolver.current = null;
+    resolve?.(null);
+  }, []);
+
+  const cancel = useCallback(() => settle(null), [settle]);
+  const accept = useCallback((result: ConfirmResult) => settle(result), [settle]);
+
+  const node = request ? (
     <ConfirmModal
-      options={options}
-      onCancel={() => settle(null)}
-      onConfirm={result => settle(result)}
+      key={request.id}
+      options={request.options}
+      onCancel={cancel}
+      onConfirm={accept}
     />
   ) : null;
 
@@ -78,10 +95,12 @@ function ConfirmModal({ options, onCancel, onConfirm }: {
     onConfirm(options.requireReason ? { reason: reason.trim() } : {});
   };
 
+  // 打开后只聚焦一次；不依赖 onCancel，避免输入时父组件重渲染反复抢焦点。
+  useEffect(() => { firstInputRef.current?.focus(); }, []);
+
   // Esc 关闭 + 焦点陷阱。
   useEffect(() => {
     const node = dialogRef.current;
-    firstInputRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); onCancel(); return; }
       if (event.key !== 'Tab' || !node) return;

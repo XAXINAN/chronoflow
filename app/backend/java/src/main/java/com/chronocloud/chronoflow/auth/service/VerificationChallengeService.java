@@ -33,7 +33,13 @@ public class VerificationChallengeService {
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    public void issue(String kind, String subject, String ip, String code) {
+    /**
+     * Reserves a challenge and a send attempt. The reservation is committed
+     * before the provider is called so concurrent requests cannot bypass the
+     * cooldown; on a genuine provider failure the caller must invoke
+     * {@link #failSend(Reservation)} to release the cooldown.
+     */
+    public Reservation reserve(String kind, String subject, String ip, String code) {
         String subjectKey = digest(kind + ":" + subject);
         String ipKey = digest(ip);
         ResponseStatusException result = transactions.execute(status -> {
@@ -52,6 +58,25 @@ public class VerificationChallengeService {
             return null;
         });
         if (result != null) throw result;
+        return new Reservation(subjectKey, kind);
+    }
+
+    /** Reserve-only variant kept for callers that do not know the send outcome. */
+    public void issue(String kind, String subject, String ip, String code) {
+        reserve(kind, subject, ip, code);
+    }
+
+    /**
+     * Records a failed provider delivery: the challenge is discarded and the
+     * send row is moved under a failure key so the subject may retry at once.
+     * The row still counts toward the per-IP abuse budget until it ages out.
+     */
+    public void failSend(Reservation reservation) {
+        transactions.executeWithoutResult(status -> {
+            advisoryLock("subject:" + reservation.subjectKey());
+            mapper.deleteChallenge(reservation.subjectKey());
+            mapper.markSendFailed(reservation.subjectKey(), digest("failed:" + reservation.subjectKey()));
+        });
     }
 
     public void verify(String kind, String subject, String code) {
@@ -128,5 +153,6 @@ public class VerificationChallengeService {
         } catch (Exception exception) { throw new IllegalStateException("Could not lock verification key", exception); }
     }
 
+    public record Reservation(String subjectKey, String kind) {}
     public record Entry(String kind, String subject, String code) {}
 }

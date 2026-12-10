@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.platform.service;
 
+import com.chronocloud.chronoflow.auth.service.AdminTokenVersions;
 import com.chronocloud.chronoflow.common.security.PasswordHash;
 
 import com.chronocloud.chronoflow.platform.repository.PlatformTenantRepository;
@@ -23,14 +24,16 @@ import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
 public class PlatformTenantService {
     private final PlatformTenantRepository repository;
     private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+    private final AdminTokenVersions adminTokenVersions;
     private static final char[] CODE_CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".toCharArray();
-    public PlatformTenantService(PlatformTenantRepository repository,com.fasterxml.jackson.databind.ObjectMapper mapper) { this.repository=repository; this.mapper=mapper; }
+    public PlatformTenantService(PlatformTenantRepository repository,com.fasterxml.jackson.databind.ObjectMapper mapper,AdminTokenVersions adminTokenVersions) { this.repository=repository; this.mapper=mapper; this.adminTokenVersions=adminTokenVersions; }
 
     
-    public List<Map<String,Object>> tenants(String q,String status,
+    public Map<String,Object> tenants(String q,String status,int page,int size,
             AdminPrincipal admin) {
         platform(admin); if(!List.of("all","active","disabled").contains(status)) throw bad("状态筛选无效");
-        return repository.tenants(q,status);
+        if(page<1||size<1||size>200) throw bad("分页参数无效");
+        return repository.tenants(q,status,page,size);
     }
 
     
@@ -62,6 +65,8 @@ public class PlatformTenantService {
         if(repository.cancelled(tenantId)) throw new ResponseStatusException(HttpStatus.CONFLICT,"组织已注销，不能修改状态");
         boolean before=(Boolean)row.get("disabled");
         repository.changeTenantStatus(tenantId,body.disabled());
+        // 停用租户必须同时撤销该租户全部管理员令牌，重新启用后旧令牌不得复活（第 55 项）。
+        if(body.disabled()) adminTokenVersions.invalidateAllForTenant(tenantId);
         audit(admin,"tenant.status_change","tenant",tenantId,tenantId,body.reason(),Map.of("before",before,"after",body.disabled()));
         return repository.tenant(tenantId);
     }
@@ -121,6 +126,8 @@ public class PlatformTenantService {
         if(adminId==admin.id()&&body.disabled()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不能停用当前登录的账号");
         if("super_admin".equals(r[1])&&body.disabled()) { Integer count=repository.otherActiveAdmins(adminId); if(count==null||count==0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"必须保留至少一个可用的平台管理员"); }
         repository.changeAdminStatus(adminId,body.disabled());
+        // 停用管理员账号必须在同一事务内撤销其既有令牌（第 55 项）。
+        if(body.disabled()) adminTokenVersions.invalidateAll(adminId);
         audit(admin,"admin.status_change","admin",adminId,(Long)r[2],body.reason(),Map.of("role",r[1],"disabled",body.disabled()));
         return adminOut(adminId,(String)r[0],(String)r[1],(Long)r[2],body.disabled());
     }

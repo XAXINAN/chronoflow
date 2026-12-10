@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
+import com.chronocloud.chronoflow.auth.service.AdminTokenVersions;
 import com.chronocloud.chronoflow.department.mapper.OrganizationCancellationMapper;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -9,7 +10,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OrganizationCancellationService {
     private final OrganizationCancellationMapper mapper;
-    public OrganizationCancellationService(OrganizationCancellationMapper mapper){this.mapper=mapper;}
+    private final AdminTokenVersions adminTokenVersions;
+    public OrganizationCancellationService(OrganizationCancellationMapper mapper,AdminTokenVersions adminTokenVersions){this.mapper=mapper;this.adminTokenVersions=adminTokenVersions;}
     @Transactional
     public void cancel(AdminPrincipal admin,String code,String reason,boolean confirmed){
         if(admin==null || !"super_admin".equals(admin.role()))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅平台管理员可注销组织");
@@ -23,6 +25,8 @@ public class OrganizationCancellationService {
         var managers=mapper.managerUsers(organization.id());
         mapper.hideContent(organization.id());mapper.removeAudiences(organization.id());
         mapper.revokeAccounts(organization.id());mapper.cancel(organization.id());
+        // 注销即停用租户：同一事务内撤销该组织全部管理员令牌，避免重新启用后旧会话复活。
+        adminTokenVersions.invalidateAllForTenant(organization.id());
         managers.forEach(user -> mapper.notify(user,organization.id(),root,"组织“"+organization.name()+"”已由平台管理员注销，你的部门身份已失效。"));
         mapper.audit(admin.id(),organization.id(),root,reason.strip());
     }

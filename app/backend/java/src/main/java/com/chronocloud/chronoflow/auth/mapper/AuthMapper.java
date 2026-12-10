@@ -33,7 +33,15 @@ public interface AuthMapper {
     UserRow findByPhone(@Param("phone") String phone);
     @Update("UPDATE users SET age_confirmed_at=#{now}, legal_policy_version=#{policy}, legal_policy_accepted_at=#{now} WHERE id=#{userId}")
     void updateConsent(@Param("userId") long userId, @Param("policy") String policy, @Param("now") OffsetDateTime now);
-    @Delete("DELETE FROM revoked_user_tokens WHERE expires_at < now()")
+    /** Updates consent only when the accepted instant is not older than the stored one. */
+    @Update("UPDATE users SET legal_policy_version=#{policy}, legal_policy_accepted_at=#{accepted}, age_confirmed_at=#{accepted} "
+            + "WHERE id=#{userId} AND (legal_policy_accepted_at IS NULL OR legal_policy_accepted_at <= #{accepted})")
+    int updateConsentIfNewer(@Param("userId") long userId, @Param("policy") String policy,
+                             @Param("accepted") OffsetDateTime accepted);
+    // Account token-version markers (uv:/av: rows) must never be purged: they
+    // are the monotonic source of the current version and outlive every token
+    // they can invalidate.
+    @Delete("DELETE FROM revoked_user_tokens WHERE expires_at < now() AND token_hash NOT LIKE 'uv:%' AND token_hash NOT LIKE 'av:%'")
     void deleteExpiredTokens();
     @Insert("INSERT INTO revoked_user_tokens(token_hash,expires_at) VALUES (#{hash},#{expiry}) ON CONFLICT (token_hash) DO NOTHING")
     void revokeToken(@Param("hash") String hash, @Param("expiry") OffsetDateTime expiry);

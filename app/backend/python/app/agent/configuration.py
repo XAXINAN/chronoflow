@@ -46,9 +46,12 @@ def load_backend_skills() -> tuple[SelectedSkill, ...]:
     configured_dir = settings.agent_skills_dir.strip()
     root = Path(configured_dir).expanduser() if configured_dir else Path(__file__).with_name("skills")
     if not root.is_dir():
+        if configured_dir:
+            raise ValueError("AGENT_SKILLS_DIR must point to an existing directory")
         return ()
 
     skills: list[SelectedSkill] = []
+    names: set[str] = set()
     for path in sorted(root.rglob("SKILL.md")):
         content = path.read_text(encoding="utf-8").strip()
         match = SKILL_FRONTMATTER.match(content)
@@ -62,7 +65,11 @@ def load_backend_skills() -> tuple[SelectedSkill, ...]:
             raise ValueError(f"Backend Skill name is invalid: {path}")
         if not isinstance(description, str) or not description.strip() or len(description.strip()) > 1024:
             raise ValueError(f"Backend Skill description is invalid: {path}")
-        skills.append(SelectedSkill(name.strip(), description.strip(), content))
+        name = name.strip()
+        if name in names:
+            raise ValueError(f"Duplicate backend Skill name: {name}")
+        names.add(name)
+        skills.append(SelectedSkill(name, description.strip(), content))
     return tuple(skills)
 
 
@@ -76,7 +83,9 @@ def load_backend_mcp_servers() -> dict[str, dict[str, str]]:
 
     servers: dict[str, dict[str, str]] = {}
     for index, item in enumerate(configured):
-        if not isinstance(item, Mapping) or item.get("enabled", True) is False:
+        if not isinstance(item, Mapping) or not isinstance(item.get("enabled", True), bool):
+            raise ValueError(f"Invalid backend-managed MCP connection at index {index}")
+        if item.get("enabled", True) is False:
             continue
         name, url = item.get("name"), item.get("url")
         transport = item.get("transport", "streamable_http")
@@ -88,6 +97,15 @@ def load_backend_mcp_servers() -> dict[str, dict[str, str]]:
             or transport not in {"sse", "streamable_http"}
         ):
             raise ValueError(f"Invalid backend-managed MCP connection at index {index}")
+        if (
+            parsed.scheme == "http"
+            and settings.app_env.lower() == "production"
+            and not _insecure_http_allowed(parsed)
+        ):
+            raise ValueError(
+                f"Backend-managed MCP connection at index {index} must use HTTPS in production; "
+                "add a controlled internal host to AGENT_MCP_ALLOW_INSECURE_HOSTS to opt in explicitly"
+            )
         safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", name.strip()).strip("_") or str(index)
         key = f"mcp_{index}_{safe_name}"
         servers[key] = {
@@ -95,3 +113,16 @@ def load_backend_mcp_servers() -> dict[str, dict[str, str]]:
             "url": url.strip(),
         }
     return servers
+
+
+def _insecure_http_allowed(parsed) -> bool:
+    """Production opt-in for trusted internal HTTP MCP hosts."""
+    allowed = {
+        item.strip().lower()
+        for item in settings.agent_mcp_allow_insecure_hosts.split(",")
+        if item.strip()
+    }
+    if not allowed:
+        return False
+    host = (parsed.hostname or "").lower()
+    return bool(host) and (host in allowed or parsed.netloc.lower() in allowed)

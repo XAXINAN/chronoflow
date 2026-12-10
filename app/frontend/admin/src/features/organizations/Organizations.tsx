@@ -64,7 +64,7 @@ export function Organizations({ token }: { token: string }) {
 }
 
 function OrganizationMembers({ org, orgs, onChanged }: { org: Organization; orgs: Organization[]; onChanged: () => Promise<void> }) {
-  const { members, total, page, setPage, loading, busy, error, setError, adding, setAdding, query, setQuery, results, searched, setSearched, searchTotal, search, add, changeMembership, parent, children } = useOrganizationMembers({ org, orgs, onChanged });
+  const { members, total, page, setPage, loading, busy, error, setError, adding, setAdding, query, setQuery, results, searched, setSearched, searchTotal, search, add, changeMembership, parent, children, confirmNode } = useOrganizationMembers({ org, orgs, onChanged });
 
   return <section className="panel organization-detail">
     <div className="panel-head"><div><p className="eyebrow">{parent ? `${parent.name} / 组织` : '顶层组织'}</p><h2>{org.name} {org.disabled && <span className="tag">已停用</span>}</h2></div><button className="button primary" disabled={org.disabled} onClick={() => { setAdding(true); setError(''); }}> <UserPlus size={16} /> 添加直属人员</button></div>
@@ -83,5 +83,6 @@ function OrganizationMembers({ org, orgs, onChanged }: { org: Organization; orgs
       {searched && <div className="member-results">{searchTotal > 50 && <p className="subtle">显示前 50 条结果，请输入更完整的信息缩小范围。</p>}{results.length === 0 ? <Empty text="没有匹配的人员" /> : results.map(person => { const joined = person.memberships.some(item => item.organization_id === org.id); return <div className="member-result" key={person.id}><div><b>{person.name}</b><small>{person.personnel_number}</small></div><button className="button ghost" disabled={busy || joined} onClick={() => void add(person)}>{joined ? '已加入' : '添加'}</button></div>; })}</div>}
       <div className="modal-actions"><button className="button ghost" onClick={() => setAdding(false)}>完成</button></div>
     </div></div>}
+    {confirmNode}
   </section>;
 }

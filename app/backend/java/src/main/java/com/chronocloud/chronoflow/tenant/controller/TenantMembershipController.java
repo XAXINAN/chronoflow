@@ -22,8 +22,9 @@ public class TenantMembershipController {
     public TenantMembershipController(TenantMembershipService service) { this.service=service; }
     @GetMapping("/tenant/memberships")
     public Map<String,Object> list(@RequestParam(required=false) Long organization_id, @RequestParam(required=false) Long person_id,
-            @RequestParam(defaultValue="all") String role, @AuthenticationPrincipal AdminPrincipal admin) {
-        return service.list(organization_id,person_id,role,admin);
+            @RequestParam(defaultValue="all") String role, @RequestParam(defaultValue="1") int page,
+            @RequestParam(defaultValue="50") int size, @AuthenticationPrincipal AdminPrincipal admin) {
+        return service.list(organization_id,person_id,role,page,size,admin);
     }
     @PostMapping("/tenant/memberships")
     public Map<String,Object> add(@Valid @RequestBody MembershipRequest body,@AuthenticationPrincipal AdminPrincipal admin) { return service.add(body,admin); }
@@ -32,7 +33,8 @@ public class TenantMembershipController {
     @DeleteMapping("/tenant/memberships/{membershipId}")
     public Map<String,Boolean> remove(@PathVariable long membershipId,@AuthenticationPrincipal AdminPrincipal admin) { return service.remove(membershipId,admin); }
     @GetMapping("/tenant/join-requests")
-    public Map<String,Object> requests(@RequestParam(defaultValue="pending") String status,@AuthenticationPrincipal AdminPrincipal admin) { return service.requests(status,admin); }
+    public Map<String,Object> requests(@RequestParam(defaultValue="pending") String status,@RequestParam(defaultValue="1") int page,
+            @RequestParam(defaultValue="50") int size,@AuthenticationPrincipal AdminPrincipal admin) { return service.requests(status,page,size,admin); }
     @PostMapping("/tenant/join-requests/{requestId}/approve")
     public Map<String,Object> approve(@PathVariable long requestId,@Valid @RequestBody(required=false) ReviewRequest body,@AuthenticationPrincipal AdminPrincipal admin) { return service.approve(requestId,body,admin); }
     @PostMapping("/tenant/join-requests/{requestId}/reject")

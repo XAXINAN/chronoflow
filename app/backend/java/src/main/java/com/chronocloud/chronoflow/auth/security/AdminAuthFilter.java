@@ -44,11 +44,14 @@ public class AdminAuthFilter extends OncePerRequestFilter {
         String raw = header.substring(7);
         Jwt jwt;
         long id;
+        long tokenVersion;
         try {
             jwt = decoder.decode(raw);
             if (!"admin".equals(jwt.getClaimAsString("type")) || jwt.getSubject() == null || jwt.getExpiresAt() == null)
                 throw new IllegalArgumentException("wrong token type");
             id = Long.parseLong(jwt.getSubject());
+            // Legacy administrator tokens without a version claim are version 0.
+            tokenVersion = jwt.getClaim("ver") instanceof Number version ? version.longValue() : 0L;
         } catch (JwtException | IllegalArgumentException exception) {
             log.warn("Admin token validation failed: {}", exception.getClass().getSimpleName());
             UserAuthFilter.invalidToken(response);
@@ -72,6 +75,12 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             }
             if (disabled) {
                 UserAuthFilter.writeError(response, 403, "管理员账号已停用");
+                return;
+            }
+            if (tokenVersion < mapper.adminTokenVersion(id)) {
+                // Account-level invalidation: reject sessions issued before the
+                // last disable/credential change even after re-enabling.
+                UserAuthFilter.invalidToken(response);
                 return;
             }
             if (account.tenantId() != null) {

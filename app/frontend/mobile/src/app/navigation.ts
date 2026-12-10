@@ -12,7 +12,7 @@
  * 4. 页面之间不重复堆叠；切到其他标签会进入该标签主页，返回时回到切换前的页面。
  */
 export type ProfileSubpage = '会员' | '账号密码' | '设置' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '加入租户' | '关于' | '个人信息清单' | '第三方共享清单';
-export type OrganizationSubpage = 'scope' | 'accounts' | 'claim';
+export type OrganizationSubpage = 'scope' | 'accounts' | 'claim' | 'todos';
 export type CalendarSubpage = '日程编辑';
 export type AppTab = '日历' | '待办' | '组织' | '纪灵' | '我的' | '统计';
 export type AppRoute = { tab: AppTab; profileSubpage: ProfileSubpage | null; organizationSubpage: OrganizationSubpage | null; calendarSubpage: CalendarSubpage | null };
@@ -26,7 +26,7 @@ export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
   昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   加入租户: '加入租户', 关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
-export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '部门账号管理', claim: '添加部门账号' };
+export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '部门账号管理', claim: '添加部门账号', todos: '组织待办' };
 export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程' };
 
 // 允许从哪些页面进入该子页面（只约束“向下进入”的方向，返回一律由返回栈逐级处理）。
@@ -37,7 +37,7 @@ const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> 
   个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 加入租户: ['设置'],
 };
 const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['个人资料', '设置', '会员'];
-const ORGANIZATION_ROOT_PAGES: OrganizationSubpage[] = ['scope', 'accounts'];
+const ORGANIZATION_ROOT_PAGES: OrganizationSubpage[] = ['scope', 'accounts', 'todos'];
 const ORGANIZATION_SUBPAGE_PARENT: Partial<Record<OrganizationSubpage, OrganizationSubpage[]>> = { claim: ['accounts'] };
 
 export const initialRoute: AppRoute = { tab: DEFAULT_TAB, profileSubpage: null, organizationSubpage: null, calendarSubpage: null };

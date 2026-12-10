@@ -16,7 +16,9 @@
 - 验收：三个容器 healthy；`/api/health`、`/api/ready` 200；`/`、`/console/` 与静态资源 200；`/api/todos`、`/api/ai/*`、旧 `18443` 入口未认证均 401；Java 运行角色为 `chronoflow_app`，建表/读 AI 表/改审计均被拒绝。
 - 回滚：`AI_IMAGE=chronoflow-ai:2.0.0 BUSINESS_IMAGE=chronoflow-business:0.5.1` 重建，并恢复 `/root/cfdeploy/nginx-<ts>.conf`；详见服务器发布记录。
 
-本次部署的镜像是 `11d80ff`，而 Nginx 与 Compose 的后续修正（`2ee54c1`、`b666e7c`）只属于运行配置，不改变镜像内容。未做真机与真实第三方（短信/邮件/对象存储/实人认证/模型）端到端验证，也未发布新 APK。
+本次部署的镜像是 `11d80ff`，而 Nginx 与 Compose 的后续修正（`2ee54c1`、`b666e7c`）只属于运行配置，不改变镜像内容。
+
+随后（2026-12-10 20:50）发布 Android 1.0.7（versionCode 27）：APK 由当前源码构建，正式证书签名，`sha256=740ec207c93f6a8f5fed5e4c98ce98afa7dad8e893e6883a3466436a99c3fee3`、`size=103884959`，已上传至服务器 `downloads/ChronoFlow-Android-v1.0.7.apk`；`app_version.json` 同步更新并重建为 `chronoflow-ai:2.1.1` / `chronoflow-business:2.1.1`（git `3d1b074103d2`）。`/api/app/version?platform=android` 返回 1.0.7，APK 下载 200 且长度与元数据一致。未在真机安装验证升级路径与功能。
 
 ## 2026-12-10 20:10 修复结果
 

@@ -1,6 +1,7 @@
 package com.chronocloud.chronoflow.auth.mapper;
 
 import com.chronocloud.chronoflow.auth.repository.ProfileRepository.NicknameProfile;
+import com.chronocloud.chronoflow.auth.repository.ProfileRepository.PendingAvatar;
 import com.chronocloud.chronoflow.auth.repository.ProfileRepository.Profile;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -23,10 +24,11 @@ public interface ProfileMapper {
     List<String> lockAvatar(@Param("userId") long userId);
     @Select("SELECT count(*) FROM department_accounts WHERE user_id=#{userId}")
     int departmentAccountCount(@Param("userId") long userId);
-    @Select("SELECT object_key FROM avatar_upload_intents WHERE user_id=#{userId}")
-    List<String> pendingAvatarKeys(@Param("userId") long userId);
-    @Insert("INSERT INTO avatar_object_cleanups(object_key,attempts,next_attempt_at,created_at) VALUES (#{key},0,#{now},#{now}) ON CONFLICT (object_key) DO NOTHING")
-    void queueAvatarDelete(@Param("key") String key, @Param("now") OffsetDateTime now);
+    @Select("SELECT object_key,expires_at FROM avatar_upload_intents WHERE user_id=#{userId}")
+    List<PendingAvatar> pendingAvatarKeys(@Param("userId") long userId);
+    @Insert("INSERT INTO avatar_object_cleanups(object_key,attempts,next_attempt_at,created_at) VALUES (#{key},0,#{when},now()) "
+            + "ON CONFLICT (object_key) DO UPDATE SET next_attempt_at=GREATEST(avatar_object_cleanups.next_attempt_at, EXCLUDED.next_attempt_at)")
+    void queueAvatarDeleteAt(@Param("key") String key, @Param("when") OffsetDateTime when);
     @Delete("DELETE FROM agent_tool_call_audits WHERE user_id=#{userId}")
     void deleteAudits(@Param("userId") long userId);
     @Delete("DELETE FROM chat_messages m USING chat_conversations c WHERE m.conversation_id=c.id AND c.user_id=#{userId}")

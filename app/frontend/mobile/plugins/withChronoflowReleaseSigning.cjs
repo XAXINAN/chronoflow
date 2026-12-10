@@ -14,16 +14,9 @@ module.exports = function withChronoflowReleaseSigning(config) {
   config = withAndroidManifest(config, mod => {
     const manifest = mod.modResults.manifest;
     const app = manifest.application?.[0];
-    if (process.env.CHRONOFLOW_STORE_BUILD !== '1') {
-      if (app) {
-        delete app.$['android:allowBackup'];
-        delete app.$['android:usesCleartextTraffic'];
-      }
-      return mod;
-    }
-
     if (app) app.$['android:allowBackup'] = 'false';
     if (app) app.$['android:usesCleartextTraffic'] = 'false';
+    if (process.env.CHRONOFLOW_STORE_BUILD !== '1') return mod;
 
     const unnecessaryPermissions = new Set([
       'android.permission.READ_EXTERNAL_STORAGE',

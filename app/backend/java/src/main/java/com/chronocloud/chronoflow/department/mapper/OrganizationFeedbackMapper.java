@@ -17,7 +17,9 @@ public interface OrganizationFeedbackMapper {
           WHERE a.tenant_id=#{tenant} AND a.user_id=#{user} AND a.status='active' AND a.role IN ('admin','primary')
           UNION SELECT d.id FROM organizations d JOIN managed m ON d.parent_id=m.id WHERE d.tenant_id=#{tenant} AND NOT d.disabled
         )
-        SELECT f.id,f.tenant_id,f.department_id,d.name AS department_name,p.personnel_number,f.message,f.status,f.resolution,f.created_at,f.resolved_at
+        SELECT f.id,f.tenant_id,f.department_id,d.name AS department_name,
+        CASE WHEN f.author_user_id IS NULL THEN '已注销成员' ELSE p.personnel_number END AS personnel_number,
+        f.message,f.status,f.resolution,f.created_at,f.resolved_at
         FROM organization_feedback f JOIN department_accounts a ON a.id=f.account_id JOIN tenant_persons p ON p.id=a.person_id JOIN organizations d ON d.id=f.department_id
         WHERE f.tenant_id=#{tenant} AND EXISTS(SELECT 1 FROM managed m WHERE m.id=f.department_id)
         <if test="before != null">AND f.id &lt; #{before}</if> ORDER BY f.id DESC LIMIT #{limit}

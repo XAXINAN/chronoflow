@@ -6,7 +6,7 @@ import { Empty, ErrorBar } from '../../shared/components/shell';
 
 import { usePersons } from './usePersons';
 export function Persons({ token }: { token: string }) {
-  const { persons, page, setPage, total, orgs, query, setQuery, orgFilter, setOrgFilter, binding, setBinding, loading, error, setError, creating, setCreating, detail, setDetail, busy, reload, create, addToOrg, changeRole, removeMembership, openPerson, confirmNode } = usePersons({ token });
+  const { persons, page, setPage, total, orgs, query, setQuery, orgFilter, setOrgFilter, binding, setBinding, loading, error, setError, creating, setCreating, detail, closeDetail, busy, reload, create, addToOrg, changeRole, removeMembership, openPerson, confirmNode } = usePersons({ token });
 
   return <>
     <ErrorBar message={error} onClose={() => setError('')} />
@@ -52,15 +52,16 @@ export function Persons({ token }: { token: string }) {
         <div className="modal-actions"><button className="button ghost" onClick={() => setCreating(null)}>取消</button><button className="button primary" disabled={busy} onClick={() => void create()}>保存</button></div>
       </div>
     </div>}
-    {detail && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setDetail(null)}>
+    {detail && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && closeDetail()}>
       <div className="edit-modal">
-        <div className="modal-head"><div><p className="eyebrow">{detail.personnel_number}</p><h2>{detail.name}</h2></div><button className="icon-button" onClick={() => setDetail(null)}>×</button></div>
+        <div className="modal-head"><div><p className="eyebrow">{detail.personnel_number}</p><h2>{detail.name}</h2></div><button className="icon-button" onClick={() => closeDetail()}>×</button></div>
         <div className="detail-grid">
           <div><span>账号</span>{detail.account ? `${detail.account.phone_masked}${detail.account.disabled ? '（已限制）' : ''}` : '未绑定'}</div>
           <div><span>角色</span>{detail.is_tenant_admin ? '租户管理员' : '普通成员'}</div>
         </div>
         <h3 className="sub-title">组织归属</h3>
-        {detail.memberships.length === 0 ? <p className="subtle">尚未分配组织。</p> : <div className="table-wrap"><table><thead><tr><th>组织</th><th>角色</th><th className="align-right">操作</th></tr></thead><tbody>
+        <p className="modal-hint">仅显示你有管理权限的组织。若该人员还属于其他组织，涉及该人员的修改可能被服务端拒绝。</p>
+        {detail.memberships.length === 0 ? <p className="subtle">没有你有管理权限的组织归属。</p> : <div className="table-wrap"><table><thead><tr><th>组织</th><th>角色</th><th className="align-right">操作</th></tr></thead><tbody>
           {detail.memberships.map(m => <tr key={m.id}>
             <td>{m.organization_name}</td>
             <td>

@@ -11,8 +11,6 @@ export const line = '#e7e7e5';
 
 /** 品牌主色：按钮、选中态、强调。由「green」更名而来（值不变，语义明确）。 */
 export const accent = '#222222';
-/** 兼容旧引用，避免一次性大改。新代码请使用 accent。 */
-export const green = accent;
 
 /** 成功语义色：与品牌主色区分，用于"已保存/已认证"等正向反馈。 */
 export const success = '#2f8f5b';

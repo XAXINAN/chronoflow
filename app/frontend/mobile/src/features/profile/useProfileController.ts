@@ -6,9 +6,18 @@ import type { AccountProfile } from '../../shared/models/api';
 import { api } from '../../shared/services/api';
 import { secureRealNameUrl } from './realNameUrl';
 import { uploadAvatar, removeAvatar, pickAvatarImage, captureAvatarImage } from './avatar';
+import { mergeAvatarUrl } from './avatarPolicy';
 import type { ProfileSubpage } from '../../app/useAppNavigation';
+import type { CredentialChangeEvent } from '../../shared/domain/credentials';
 
-export function useProfileController(token: string | null, account: AccountProfile | null, setAccount: Dispatch<SetStateAction<AccountProfile | null>>, profileSubpage: ProfileSubpage | null) {
+export function useProfileController(
+  token: string | null,
+  account: AccountProfile | null,
+  setAccount: Dispatch<SetStateAction<AccountProfile | null>>,
+  profileSubpage: ProfileSubpage | null,
+  /** 凭证变更成功后主动结束本地会话（服务端会撤销全部令牌，含当前设备）。 */
+  onCredentialsChanged: (event: CredentialChangeEvent) => Promise<void>,
+) {
   const Alert = useAppDialog();
   const [emailDraft, setEmailDraft] = useState(''); const [emailCode, setEmailCode] = useState(''); const [emailHint, setEmailHint] = useState(''); const [emailBusy, setEmailBusy] = useState(false); const [emailCodeCooldown, setEmailCodeCooldown] = useState(0);
   const [emailEditing, setEmailEditing] = useState(false);
@@ -30,6 +39,14 @@ export function useProfileController(token: string | null, account: AccountProfi
   useEffect(() => { if (emailCodeCooldown <= 0) return; const timer = setTimeout(() => setEmailCodeCooldown(value => value - 1), 1000); return () => clearTimeout(timer); }, [emailCodeCooldown]);
   useEffect(() => { if (currentPhoneCooldown <= 0) return; const timer = setTimeout(() => setCurrentPhoneCooldown(value => value - 1), 1000); return () => clearTimeout(timer); }, [currentPhoneCooldown]);
   useEffect(() => { if (newPhoneCooldown <= 0) return; const timer = setTimeout(() => setNewPhoneCooldown(value => value - 1), 1000); return () => clearTimeout(timer); }, [newPhoneCooldown]);
+  // 账号切换时清空实名认证敏感状态，避免姓名 / 证件号 / 设备信息残留到另一个账号。
+  const accountId = account?.id;
+  useEffect(() => {
+    setRealName(''); setIdNumber(''); setMetaInfo(null);
+    setRealNameModal(false); setRealNameWebVisible(false);
+    setCertifyUrl(''); setRealNameReturnUrl('');
+    setCertifyHint('完成认证后会自动查询结果。');
+  }, [accountId]);
 
   async function requestEmailBindingCode(): Promise<boolean> {
     if (!token || emailCodeCooldown > 0 || emailBusy) return false;
@@ -56,12 +73,14 @@ export function useProfileController(token: string | null, account: AccountProfi
   // 头像：选图 → 直传 OSS → 服务端校验并返回新地址。
   async function changeAvatar(source: 'library' | 'camera') {
     if (!token || !account || avatarBusy) return;
+    // 只合并 avatar_url：期间资料可能因实名认证 / 其他设备刷新而变化，不能用旧快照整体覆盖。
+    const accountId = account.id;
     try {
       const picked = source === 'camera' ? await captureAvatarImage() : await pickAvatarImage();
       if (!picked) return;
       setAvatarBusy(true);
       const uploaded = await uploadAvatar(token, picked);
-      setAccount({ ...account, avatar_url: uploaded });
+      setAccount(current => mergeAvatarUrl(current, accountId, uploaded));
     } catch (error) {
       Alert.alert('头像更换失败', error instanceof Error ? error.message : '请稍后重试');
     } finally {
@@ -70,10 +89,11 @@ export function useProfileController(token: string | null, account: AccountProfi
   }
   function requestRemoveAvatar() {
     if (!token || !account?.avatar_url) return;
+    const accountId = account.id;
     Alert.alert('移除头像', '确定要移除当前头像吗？', [
       { text: '取消', style: 'cancel' },
       { text: '移除', style: 'destructive', onPress: () => { void (async () => {
-        try { await removeAvatar(token); setAccount({ ...account, avatar_url: null }); }
+        try { await removeAvatar(token); setAccount(current => mergeAvatarUrl(current, accountId, null)); }
         catch (error) { Alert.alert('移除失败', error instanceof Error ? error.message : '请稍后重试'); }
       })(); } },
     ]);
@@ -107,10 +127,36 @@ export function useProfileController(token: string | null, account: AccountProfi
     setPhoneBusy(true); setPhoneHint('');
     try {
       await api('/auth/phone-change/verify', token, { method: 'POST', body: JSON.stringify({ phone: phoneDraft.trim(), current_code: currentPhoneCode.trim(), new_code: newPhoneCode.trim() }) });
-      setAccount(await api<AccountProfile>('/auth/me', token));
-      setPhoneHint('手机号已更新'); setPhoneStep(1); setPhoneDraft(''); setCurrentPhoneCode(''); setNewPhoneCode('');
+      // 服务端在手机号更新后撤销该用户全部令牌（包括本机），因此不再用旧令牌请求 /auth/me，
+      // 而是清空输入后主动结束本地会话并回到登录页。
+      setPhoneStep(1); setPhoneDraft(''); setCurrentPhoneCode(''); setNewPhoneCode(''); setPhoneHint('');
+      await onCredentialsChanged('phone-change');
     } catch (err) { setPhoneHint(err instanceof Error ? err.message : '手机号更新失败'); }
     finally { setPhoneBusy(false); }
+  }
+
+  function clearRealNameSensitive() {
+    setRealName('');
+    setIdNumber('');
+    setMetaInfo(null);
+  }
+
+  /**
+   * 取消实名表单 / 系统返回：关闭表单并立即清除姓名、证件号和设备信息。
+   * 失败提示由 Alert 承担，用户重试时重新输入即可，因此清除不会丢失错误提示。
+   */
+  function cancelRealName() {
+    clearRealNameSensitive();
+    setRealNameModal(false);
+  }
+
+  /** 关闭人脸认证页：清除一次性认证地址，并刷新认证结果。 */
+  function closeRealNameWeb() {
+    setRealNameWebVisible(false);
+    setCertifyUrl('');
+    setRealNameReturnUrl('');
+    clearRealNameSensitive();
+    void refreshRealNameStatus(false);
   }
 
   async function startRealNameVerification() {
@@ -143,5 +189,5 @@ export function useProfileController(token: string | null, account: AccountProfi
     finally { setRealNameBusy(false); }
   }
 
-  return { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, setEmailBusy, emailCodeCooldown, setEmailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, emailCodeSent, setEmailCodeSent, avatarBusy, setAvatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, setNicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, setPhoneBusy, currentPhoneCooldown, setCurrentPhoneCooldown, newPhoneCooldown, setNewPhoneCooldown, realNameModal, setRealNameModal, realName, setRealName, idNumber, setIdNumber, metaInfo, setMetaInfo, realNameBusy, setRealNameBusy, realNameWebVisible, setRealNameWebVisible, certifyUrl, setCertifyUrl, realNameReturnUrl, setRealNameReturnUrl, certifyHint, setCertifyHint, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, startRealNameVerification, refreshRealNameStatus };
+  return { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, setEmailBusy, emailCodeCooldown, setEmailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, emailCodeSent, setEmailCodeSent, avatarBusy, setAvatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, setNicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, setPhoneBusy, currentPhoneCooldown, setCurrentPhoneCooldown, newPhoneCooldown, setNewPhoneCooldown, realNameModal, setRealNameModal, cancelRealName, closeRealNameWeb, realName, setRealName, idNumber, setIdNumber, metaInfo, setMetaInfo, realNameBusy, setRealNameBusy, realNameWebVisible, setRealNameWebVisible, certifyUrl, setCertifyUrl, realNameReturnUrl, setRealNameReturnUrl, certifyHint, setCertifyHint, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, startRealNameVerification, refreshRealNameStatus };
 }

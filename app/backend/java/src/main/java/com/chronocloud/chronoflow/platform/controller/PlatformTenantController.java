@@ -21,7 +21,8 @@ public class PlatformTenantController {
     private final PlatformTenantService service;
     public PlatformTenantController(PlatformTenantService service) { this.service=service; }
     @GetMapping("/platform/tenants")
-    public List<Map<String,Object>> tenants(@RequestParam(required=false) String q,@RequestParam(defaultValue="all") String status,@AuthenticationPrincipal AdminPrincipal admin) { return service.tenants(q,status,admin); }
+    public Map<String,Object> tenants(@RequestParam(required=false) String q,@RequestParam(defaultValue="all") String status,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="50") int size,@AuthenticationPrincipal AdminPrincipal admin) { return service.tenants(q,status,page,size,admin); }
     @PostMapping("/platform/tenants")
     public Map<String,Object> createTenant(@Valid @RequestBody TenantRequest body,@AuthenticationPrincipal AdminPrincipal admin) { return service.createTenant(body,admin); }
     @GetMapping("/platform/tenants/{tenantId}")

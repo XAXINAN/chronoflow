@@ -3,8 +3,8 @@ package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.service.SmsDeliveryService;
 import com.chronocloud.chronoflow.auth.service.VerificationChallengeService;
 import com.chronocloud.chronoflow.department.mapper.DepartmentManagementMapper;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 import com.chronocloud.chronoflow.department.mapper.DepartmentRoleMapper;
-import java.security.SecureRandom;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,8 +18,9 @@ public class DepartmentRoleService {
     private final DepartmentManagementService access;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
-    public DepartmentRoleService(DepartmentRoleMapper roles, DepartmentManagementMapper departments, DepartmentManagementService access, VerificationChallengeService challenges, SmsDeliveryService sms) {
-        this.roles=roles; this.departments=departments; this.access=access; this.challenges=challenges; this.sms=sms;
+    private final SmsOutboxService outbox;
+    public DepartmentRoleService(DepartmentRoleMapper roles, DepartmentManagementMapper departments, DepartmentManagementService access, VerificationChallengeService challenges, SmsDeliveryService sms, SmsOutboxService outbox) {
+        this.roles=roles; this.departments=departments; this.access=access; this.challenges=challenges; this.sms=sms; this.outbox=outbox;
     }
     @Transactional
     public void setAdministrator(long user,long tenant,long department,long account,boolean administrator) {
@@ -40,9 +41,9 @@ public class DepartmentRoleService {
         String phone=roles.lockPhone(user);
         String code=sms.developmentCode();
         boolean development=code!=null;
-        if (!development) code=String.format("%06d",new SecureRandom().nextInt(1_000_000));
+        if (!development) code=VerificationCodes.sixDigits();
         challenges.issue("department-transfer", subject(user,tenant,department,successor,phone), ip == null ? "unknown" : ip,code);
-        if (!development) { sms.send(phone,code); return Map.of("message","验证码已发送"); }
+        if (!development) { outbox.schedule(tenant,"department-transfer",subject(user,tenant,department,successor,phone),phone,code); return Map.of("message","验证码已发送"); }
         return Map.of("message","开发验证码已生成","development_code",code);
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)

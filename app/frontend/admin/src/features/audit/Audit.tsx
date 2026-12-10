@@ -9,12 +9,12 @@ import { useAudit } from './useAudit';
 export function Audit({ token }: { token: string }) {
   const [organizationCode,setOrganizationCode] = useState('');
   const [selectedOrganization,setSelectedOrganization] = useState('');
-  const { rows, page, setPage, total, action, setAction, loading, error, setError } = useAudit({ token });
+  const { rows, page, setPage, total, action, setAction, loading, error, setError, reload } = useAudit({ token });
 
   return <>
     <section className="panel"><div className="panel-head"><h2>组织部门审计</h2></div><form className="form-row" onSubmit={e=>{e.preventDefault();setSelectedOrganization(organizationCode.trim().toUpperCase());}}><input required value={organizationCode} onChange={e=>setOrganizationCode(e.target.value)} placeholder="组织 ID（含已注销组织）"/><button className="button ghost">查询</button></form></section>
-    {selectedOrganization && <DepartmentAudit token={token} path={`/platform/organization-recovery/${encodeURIComponent(selectedOrganization)}/audit`} />}
-    <ErrorBar message={error} onClose={() => setError('')} />
+    {selectedOrganization && <DepartmentAudit key={selectedOrganization} token={token} path={`/platform/organization-recovery/${encodeURIComponent(selectedOrganization)}/audit`} />}
+    <ErrorBar message={error} onClose={() => setError('')} onRetry={() => void reload()} />
     <section className="panel">
       <div className="panel-head">
         <div><h2>审计记录</h2></div>

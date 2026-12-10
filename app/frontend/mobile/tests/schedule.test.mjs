@@ -44,7 +44,11 @@ const now = new Date(2026, 0, 1);
 const late = { ...event, id: 2, start_at: new Date(2026, 0, 20, 12).toISOString(), recurrence: null, reminder_minutes: 0 };
 const early = { ...late, id: 3, start_at: new Date(2026, 0, 2, 12).toISOString() };
 assert.deepEqual(reminderCandidates([late, early], now).map(item => item.event.id), [3, 2]);
+// 滚动窗口（未来 30 天）之外的发生不再预排，由前台/通知响应时的 top-up 补充；
+// 窗口内仍按触发时间排序，不会被更近的日程饿死（上限行为见 reminder-window.test.mjs）。
 const distant = { ...late, id: 4, start_at: new Date(2026, 5, 1, 12).toISOString() };
-assert.deepEqual(reminderCandidates([distant], now).map(item => item.event.id), [4]);
+assert.deepEqual(reminderCandidates([distant], now).map(item => item.event.id), []);
+const inWindow = { ...late, id: 5, start_at: new Date(2026, 0, 15, 12).toISOString() };
+assert.deepEqual(reminderCandidates([inWindow], now).map(item => item.event.id), [5]);
 
 console.log('schedule and reminder tests passed');

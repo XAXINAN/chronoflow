@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.admin.service;
 
+import com.chronocloud.chronoflow.auth.service.UserTokenVersions;
 import com.chronocloud.chronoflow.common.security.PasswordHash;
 import com.chronocloud.chronoflow.platform.service.PlatformTenantService;
 
@@ -32,12 +33,14 @@ public class AdminService {
     private final JwtEncoder encoder;
     private final String jwtSecret;
     private final PlatformTenantService platformTenantService;
+    private final UserTokenVersions tokenVersions;
 
-    public AdminService(AdminRepository repository, JwtEncoder encoder, @Value("${chronoflow.jwt-secret}") String jwtSecret, PlatformTenantService platformTenantService) {
+    public AdminService(AdminRepository repository, JwtEncoder encoder, @Value("${chronoflow.jwt-secret}") String jwtSecret, PlatformTenantService platformTenantService, UserTokenVersions tokenVersions) {
         this.repository = repository;
         this.encoder = encoder;
         this.jwtSecret = jwtSecret;
         this.platformTenantService = platformTenantService;
+        this.tokenVersions = tokenVersions;
     }
 
     
@@ -93,9 +96,11 @@ public class AdminService {
     }
 
     
-    public List<Map<String, Object>> admins(AdminPrincipal admin) {
+    /** 旧管理员列表接口增加分页，避免无界返回；无仓库内消费者依赖数组形态。 */
+    public Map<String, Object> admins(int page, int size, AdminPrincipal admin) {
         requirePlatform(admin);
-        return repository.admins();
+        requirePaging(page, size);
+        return repository.admins(page, size);
     }
 
     
@@ -114,9 +119,10 @@ public class AdminService {
     }
 
     
-    public List<Map<String, Object>> users(AdminPrincipal admin) {
+    public Map<String, Object> users(int page, int size, AdminPrincipal admin) {
         requirePlatform(admin);
-        return repository.users();
+        requirePaging(page, size);
+        return repository.users(page, size);
     }
 
     
@@ -128,6 +134,8 @@ public class AdminService {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "用户不存在");
         boolean before = rows.getFirst();
         repository.changeUserStatus(userId,body.disabled());
+        // 与平台账号接口一致：停用用户必须在同一事务内撤销既有令牌（第 55 项）。
+        if (body.disabled()) tokenVersions.invalidateAll(userId);
         audit(admin.id(), admin.role(), null, "user.status_change", "user", userId, body.reason(),
                 Map.of("before", before, "after", body.disabled()));
         return Map.of("id", userId, "disabled", body.disabled());
@@ -161,6 +169,10 @@ public class AdminService {
             mac.init(new javax.crypto.spec.SecretKeySpec(jwtSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception exception) { throw new IllegalStateException(exception); }
+    }
+
+    private void requirePaging(int page, int size) {
+        if (page < 1 || size < 1 || size > 200) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "分页参数无效");
     }
 
     private void requirePlatform(AdminPrincipal admin) {

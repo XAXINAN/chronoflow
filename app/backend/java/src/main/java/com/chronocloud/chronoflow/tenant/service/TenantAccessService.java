@@ -21,6 +21,17 @@ public class TenantAccessService {
         return admin.tenantId();
     }
 
+    /**
+     * 租户写路径统一入口：先锁定租户行，再重新读取并校验状态与权限。
+     * 并发停用租户时，等待锁的事务在获得锁后必然看到新的 disabled 状态并拒绝写入。
+     */
+    public long lockTenant(AdminPrincipal admin) {
+        if(admin==null||!"tenant_admin".equals(admin.role())) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"仅租户管理员可进入租户工作台");
+        if(admin.tenantId()==null) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"租户管理员未绑定有效租户");
+        if(repository.lockTenant(admin.tenantId())==null) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"租户管理员未绑定有效租户");
+        return requireTenant(admin);
+    }
+
     public boolean managesAll(long tenantId, AdminPrincipal admin) {
         requireTenant(admin);
         if (!java.util.Objects.equals(admin.tenantId(), tenantId)) return false;

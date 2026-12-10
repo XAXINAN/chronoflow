@@ -1,9 +1,17 @@
 name: chronoflow-mobile-api
 
+# 版本、镜像摘要与回滚流程见 docs/deployment.md「镜像版本、摘要与回滚」。
+# AI_IMAGE / BUSINESS_IMAGE 应使用 scripts/build-release-images.sh 生成的不可变标签
+# （git SHA）或 @sha256 摘要，不要长期依赖下方的固定版本号默认值。
+
+x-postgres-image: &postgres_image postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+
 services:
   postgres:
-    image: postgres:17-alpine
+    image: *postgres_image
     environment:
+      # 该初始化用户是数据库超级用户兼结构所有者，只用于建库、db-init 和授权。
+      # 业务服务必须使用 chronoflow_app 运行角色（review item 54）。
       POSTGRES_DB: chronoflow_mobile
       POSTGRES_USER: chronoflow_mobile
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
@@ -20,7 +28,10 @@ services:
     build:
       context: ../../app/backend/python
       dockerfile: Dockerfile
-    image: chronoflow-ai:2.0.0
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: ${AI_IMAGE:-chronoflow-ai:2.0.0}
     env_file:
       - ../.env.hangzhou-ai
     environment:
@@ -35,13 +46,16 @@ services:
       - --port
       - "8443"
       - --ssl-certfile
-      - /etc/letsencrypt/live/chronocloud.top/fullchain.pem
+      - /etc/chronoflow/certs/fullchain.pem
       - --ssl-keyfile
-      - /etc/letsencrypt/live/chronocloud.top/privkey.pem
+      - /etc/chronoflow/certs/privkey.pem
     ports:
       - "127.0.0.1:18444:8443"
     volumes:
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      # 只挂载本域名的证书副本，不暴露 /etc/letsencrypt 下其他站点的私钥。
+      # 宿主机目录由 certbot 续期 deploy hook 生成（root:10001、640）：
+      # 容器以 UID/GID 10001 运行，只能读取本目录（review items 5、25）。
+      - ${AI_TLS_CERT_DIR:-/opt/chronoflow/certs/chronocloud.top}:/etc/chronoflow/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,15 +75,19 @@ services:
     build:
       context: ../../app/backend/java
       dockerfile: Dockerfile
-    image: chronoflow-business:0.5.1
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: ${BUSINESS_IMAGE:-chronoflow-business:0.5.1}
     env_file:
       - ../.env.hangzhou-mobile-api
     environment:
       APP_ENV: production
       SERVER_PORT: "8081"
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/chronoflow_mobile
-      SPRING_DATASOURCE_USERNAME: chronoflow_mobile
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      # 运行角色只有业务表 DML 权限，没有 DDL、TRUNCATE 或角色管理权限。
+      SPRING_DATASOURCE_USERNAME: ${APP_DB_USER:-chronoflow_app}
+      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set}
       AVATAR_CLEANUP_ENABLED: "true"
     ports:
       - "127.0.0.1:18081:8081"
@@ -85,7 +103,7 @@ services:
     restart: unless-stopped
 
   ai-db-setup:
-    image: postgres:17-alpine
+    image: *postgres_image
     profiles: ["db-admin"]
     environment:
       PGHOST: postgres
@@ -101,8 +119,26 @@ services:
       postgres:
         condition: service_healthy
 
+  app-db-setup:
+    # 创建/更新 Java 运行角色与授权；对已有数据库可重复执行（review item 54）。
+    image: *postgres_image
+    profiles: ["db-admin"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: chronoflow_mobile
+      PGUSER: chronoflow_mobile
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set}
+    volumes:
+      - ../../database/scripts/provision-app-role.sql:/provision-app-role.sql:ro
+    entrypoint: ["psql"]
+    command: ["-X", "-f", "/provision-app-role.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   db-init:
-    image: postgres:17-alpine
+    image: *postgres_image
     profiles: ["db-admin"]
     environment:
       PGHOST: postgres

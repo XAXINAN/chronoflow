@@ -3,6 +3,7 @@ package com.chronocloud.chronoflow.auth.model;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.OffsetDateTime;
 
 public final class AuthRequests {
     private AuthRequests() {}
@@ -19,4 +20,7 @@ public final class AuthRequests {
     public record EmailCodeRequest(@NotNull @Size(min=5,max=322) String email) {}
     public record EmailCodeVerifyRequest(@NotNull @Size(min=5,max=322) String email,
                                   @NotNull @Size(min=4,max=10) String code) {}
+    public record ConsentRequest(@NotNull @Size(min=1,max=32) String legal_policy_version,
+                                 @NotNull Boolean age_confirmed,
+                                 @NotNull OffsetDateTime accepted_at) {}
 }

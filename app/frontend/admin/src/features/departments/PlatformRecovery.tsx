@@ -147,6 +147,7 @@ export function PlatformRecovery({ token }: { token: string }) {
         <p><button type="button" className="button ghost danger-action" disabled={busy} onClick={() => void cancelOrganization()}>注销组织</button></p>
       </>}
     </section>
-    {data && <DepartmentAudit token={token} path={`/platform/organization-recovery/${encodeURIComponent(data.root.code)}/audit`} />}
+    {/* 按组织隔离审计实例：切换查询对象时卸载旧实例，避免上一组织的在途请求写入新列表。 */}
+    {data && <DepartmentAudit key={data.root.code} token={token} path={`/platform/organization-recovery/${encodeURIComponent(data.root.code)}/audit`} />}
   </>;
 }

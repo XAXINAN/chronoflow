@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
+import { TRANSITION_DURATION, snapshotForTransition, transitionGeometry } from '../domain/transition';
+import type { TransitionSnapshot } from '../domain/transition';
 
 /**
  * 统一的页面推拉转场 —— 全 App 只有这一套动画。
@@ -8,9 +10,10 @@ import type { StyleProp, ViewStyle } from 'react-native';
  *   forward（进入更深一层）：
  *     新页面从右侧滑入到 0；旧页面同时左移到 -PEEK（露出纵深）
  *   back（返回上一层）：
- *     当前页面向右滑出到 +SCREEN；上一页面从 -PEEK 归位到 0
+ *     旧页面向右滑出到 +SCREEN；上一页面从 -PEEK 归位到 0
  *
- * 关键点是**两层同时运动**，这是微信/原生导航的观感来源。
+ * 位置数学全部由 `shared/domain/transition.ts` 提供（纯函数、有单元测试覆盖），
+ * 这里只负责动画生命周期与两层布局。
  *
  * ⚠️ 重要实现约束（曾导致日历页整屏空白）：
  * 静止状态下当前页面**必须留在正常文档流里**（flex: 1），不能套一个
@@ -22,9 +25,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
  *   - 动画中：切换为双层绝对定位，动画结束后立刻回到单层。
  */
 
-export const TRANSITION_DURATION = 280;
-/** 旧页面左移的距离（约屏宽 1/3），用来制造前后层级感。 */
-const PEEK_RATIO = 1 / 3;
+export { TRANSITION_DURATION };
 
 type Direction = 'forward' | 'back';
 
@@ -39,13 +40,11 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-type Snapshot = { key: string; node: React.ReactNode };
+type Frame = TransitionSnapshot & { node: React.ReactNode };
 
 export function PageTransition({ routeKey, direction, screenWidth, children, style }: Props) {
-  const peek = screenWidth * PEEK_RATIO;
-
   // 上一次渲染的页面内容，作为转场时的"底板"。
-  const [previous, setPrevious] = useState<Snapshot | null>(null);
+  const [previous, setPrevious] = useState<Frame | null>(null);
   const [active, setActive] = useState(false);
 
   // 0 = 静止；1 = 转场开始位置。
@@ -53,9 +52,9 @@ export function PageTransition({ routeKey, direction, screenWidth, children, sty
   const mounted = useRef(false);
   const lastKey = useRef(routeKey);
   const animation = useRef<Animated.CompositeAnimation | null>(null);
-  // 用 ref 保存最新 children，避免每次渲染都更新 previous 触发额外转场。
-  const latestChildren = useRef(children);
-  latestChildren.current = children;
+  // 上一次「已提交」渲染的 key 与 children。两者必须同源：若在渲染期间用最新
+  // children 更新它，转场时就会把新页面当成旧页面截图。
+  const committed = useRef<Frame>({ key: routeKey, node: children });
 
   useEffect(() => {
     if (!mounted.current) {
@@ -67,7 +66,7 @@ export function PageTransition({ routeKey, direction, screenWidth, children, sty
     if (lastKey.current === routeKey) return;
 
     // 记录即将被替换的页面，作为本次转场的底板。
-    setPrevious({ key: lastKey.current, node: latestChildren.current });
+    setPrevious(snapshotForTransition(committed.current, routeKey));
     lastKey.current = routeKey;
     setActive(true);
 
@@ -90,28 +89,34 @@ export function PageTransition({ routeKey, direction, screenWidth, children, sty
     return () => { anim.stop(); };
   }, [routeKey, progress]);
 
+  // 提交之后才记录本次渲染的帧。必须声明在转场 effect 之后：
+  // 路由变化那一次渲染，转场 effect 读到的仍是上一次提交的旧页面。
+  useEffect(() => {
+    committed.current = { key: routeKey, node: children };
+  });
+
   // 中途被卸载时停止动画，避免回调在已卸载组件上 setState。
   useEffect(() => () => { animation.current?.stop(); }, []);
 
   const isBack = direction === 'back';
+  const resting = transitionGeometry(direction, 0, screenWidth);
+  const start = transitionGeometry(direction, 1, screenWidth);
 
-  // 当前页：进入时从 +screen 滑到 0；返回时从 0 滑到 +screen。
+  // 静止帧与开始帧之间是线性的，因此两帧插值等价于完整的几何函数。
   const currentTranslateX = useMemo(() => progress.interpolate({
     inputRange: [0, 1],
-    outputRange: isBack ? [0, screenWidth] : [screenWidth, 0],
-  }), [progress, isBack, screenWidth]);
+    outputRange: [resting.currentTranslateX, start.currentTranslateX],
+  }), [progress, resting.currentTranslateX, start.currentTranslateX]);
 
-  // 底板页：进入时从 0 左移到 -peek；返回时从 -peek 归位到 0。
   const previousTranslateX = useMemo(() => progress.interpolate({
     inputRange: [0, 1],
-    outputRange: isBack ? [-peek, 0] : [0, -peek],
-  }), [progress, isBack, peek]);
+    outputRange: [resting.previousTranslateX, start.previousTranslateX],
+  }), [progress, resting.previousTranslateX, start.previousTranslateX]);
 
-  // 底板轻微压暗，进一步强化层级。
   const previousDim = useMemo(() => progress.interpolate({
     inputRange: [0, 1],
-    outputRange: isBack ? [0.06, 0] : [0, 0.06],
-  }), [progress, isBack]);
+    outputRange: [resting.previousDim, start.previousDim],
+  }), [progress, resting.previousDim, start.previousDim]);
 
   // 静止：单层正常流（关键，见文件头注释）。
   if (!active) {

@@ -16,7 +16,20 @@ module.exports = function withChronoflowUpdater(config) {
     return mod;
   });
   config = withMainApplication(config, mod => {
-    if (!mod.modResults.contents.includes('add(com.chronocloud.chronoflow.update.UpdatePackage())')) mod.modResults.contents = mod.modResults.contents.replace('PackageList(this).packages.apply {', 'PackageList(this).packages.apply {\n          add(com.chronocloud.chronoflow.update.UpdatePackage())');
+    const marker = 'add(com.chronocloud.chronoflow.update.UpdatePackage())';
+    if (mod.modResults.contents.includes(marker)) return mod;
+    const anchor = 'PackageList(this).packages.apply {';
+    if (!mod.modResults.contents.includes(anchor)) {
+      // 静默跳过会生成缺少更新模块的安装包；模板变化时必须让预构建失败。
+      throw new Error(
+        'withChronoflowUpdater: MainApplication 中找不到 "' + anchor + '"，无法注册更新模块。' +
+        'Expo 模板可能已变化，请更新插件插入点后再预构建。'
+      );
+    }
+    mod.modResults.contents = mod.modResults.contents.replace(anchor, anchor + '\n          ' + marker);
+    if (!mod.modResults.contents.includes(marker)) {
+      throw new Error('withChronoflowUpdater: 注册更新模块失败，MainApplication 内容未被修改。');
+    }
     return mod;
   });
   return withDangerousMod(config, ['android', async mod => {

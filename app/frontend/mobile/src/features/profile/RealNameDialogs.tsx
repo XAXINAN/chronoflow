@@ -5,7 +5,7 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import { KeyboardAwareScrollView } from '../../shared/components/KeyboardAwareScrollView';
 import { PageTransition } from '../../shared/components/PageTransition';
 import { styles } from '../../shared/styles/appStyles';
-import { isRealNameReturnUrl, secureRealNameUrl } from './realNameUrl';
+import { allowedRealNameNavigation, isRealNameReturnUrl } from './realNameUrl';
 import type { useProfileController } from './useProfileController';
 
 const metaInfoHtml = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><script src="https://o.alicdn.com/yd-cloudauth/cloudauth-cdn/jsvm_all.js" onload="try { window.ReactNativeWebView.postMessage(JSON.stringify(window.getMetaInfo())); } catch (e) { window.ReactNativeWebView.postMessage(JSON.stringify({error:'无法读取设备认证信息'})); }" onerror="window.ReactNativeWebView.postMessage(JSON.stringify({error:'实名认证组件加载失败'}))"></script></body></html>`;
@@ -13,7 +13,8 @@ const metaInfoHtml = `<!doctype html><html><head><meta name="viewport" content="
 type RealNameState = Pick<ReturnType<typeof useProfileController>,
   'realNameModal' | 'setRealNameModal' | 'realName' | 'setRealName' | 'idNumber' | 'setIdNumber' |
   'metaInfo' | 'setMetaInfo' | 'realNameBusy' | 'realNameWebVisible' | 'setRealNameWebVisible' |
-  'certifyUrl' | 'realNameReturnUrl' | 'certifyHint' | 'startRealNameVerification' | 'refreshRealNameStatus'>;
+  'certifyUrl' | 'realNameReturnUrl' | 'certifyHint' | 'startRealNameVerification' | 'refreshRealNameStatus' |
+  'cancelRealName' | 'closeRealNameWeb'>;
 
 type Props = { state: RealNameState; screenWidth: number; statusBarOffset: number };
 
@@ -21,17 +22,19 @@ export function RealNameDialogs({ state, screenWidth, statusBarOffset }: Props) 
   const Alert = useAppDialog();
   const { realNameModal, setRealNameModal, realName, setRealName, idNumber, setIdNumber,
     metaInfo, setMetaInfo, realNameBusy, realNameWebVisible, setRealNameWebVisible,
-    certifyUrl, realNameReturnUrl, certifyHint, startRealNameVerification, refreshRealNameStatus } = state;
+    certifyUrl, realNameReturnUrl, certifyHint, startRealNameVerification, refreshRealNameStatus,
+    cancelRealName, closeRealNameWeb } = state;
   const cannotSubmit = realNameBusy || !realName.trim() || idNumber.length !== 18 || !metaInfo;
-  const closeVerification = () => { setRealNameWebVisible(false); void refreshRealNameStatus(false); };
+  // 关闭人脸认证页：清除一次性认证地址，不再把敏感状态留在页面内。
+  const closeVerification = () => { closeRealNameWeb(); };
 
   return <>
-    <Modal visible={realNameModal} animationType="none" onRequestClose={() => setRealNameModal(false)}>
+    <Modal visible={realNameModal} animationType="none" onRequestClose={cancelRealName}>
       <SafeAreaView style={styles.modalSafe}>
         <PageTransition routeKey="realname-form" direction="forward" screenWidth={screenWidth} style={{ flex: 1 }}>
           <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}>
             <View style={styles.formHeader}>
-              <Pressable onPress={() => setRealNameModal(false)}><Text style={styles.closeText}>取消</Text></Pressable>
+              <Pressable onPress={cancelRealName}><Text style={styles.closeText}>取消</Text></Pressable>
               <Text style={styles.formTitle}>实名认证</Text><View style={{ width: 28 }} />
             </View>
             <KeyboardAwareScrollView contentContainerStyle={styles.formContent}>
@@ -40,7 +43,7 @@ export function RealNameDialogs({ state, screenWidth, statusBarOffset }: Props) 
               <TextInput value={realName} onChangeText={setRealName} placeholder="请输入身份证上的姓名" style={styles.formInput} autoComplete="name" />
               <Text style={styles.formLabel}>身份证号码</Text>
               <TextInput value={idNumber} onChangeText={setIdNumber} placeholder="请输入 18 位身份证号码" style={styles.formInput} autoCapitalize="characters" maxLength={18} />
-              {realNameModal && <WebView source={{ html: metaInfoHtml, baseUrl: 'https://aliyundoc.com' }} javaScriptEnabled originWhitelist={['https://*', 'http://*']} style={{ width: 1, height: 1, opacity: 0 }} onMessage={event => {
+              {realNameModal && <WebView source={{ html: metaInfoHtml, baseUrl: 'https://aliyundoc.com' }} javaScriptEnabled originWhitelist={['https://*']} style={{ width: 1, height: 1, opacity: 0 }} onMessage={event => {
                 try {
                   const value = JSON.parse(event.nativeEvent.data);
                   if (value.error) { setMetaInfo(null); Alert.alert('设备校验不可用', value.error); return; }
@@ -63,9 +66,10 @@ export function RealNameDialogs({ state, screenWidth, statusBarOffset }: Props) 
             <Text style={styles.formTitle}>人脸认证</Text>
             <Pressable disabled={realNameBusy} onPress={() => void refreshRealNameStatus()}><Text style={styles.saveText}>{realNameBusy ? '查询中…' : '查询结果'}</Text></Pressable>
           </View>
-          <WebView source={{ uri: certifyUrl }} javaScriptEnabled domStorageEnabled sharedCookiesEnabled mediaPlaybackRequiresUserAction={false} allowsInlineMediaPlayback originWhitelist={['*']} onShouldStartLoadWithRequest={request => {
+          <WebView source={{ uri: certifyUrl }} javaScriptEnabled domStorageEnabled sharedCookiesEnabled mediaPlaybackRequiresUserAction={false} allowsInlineMediaPlayback originWhitelist={['https://*', 'about:blank']} onShouldStartLoadWithRequest={request => {
             if (realNameReturnUrl && isRealNameReturnUrl(request.url, realNameReturnUrl)) { void refreshRealNameStatus(false); return false; }
-            return request.url === 'about:blank' || secureRealNameUrl(request.url) !== null;
+            // 只允许认证服务商域名、认证起始地址同源页面与配置的回跳域名（第 22 项）。
+            return allowedRealNameNavigation(request.url, { certifyUrl, returnUrl: realNameReturnUrl });
           }} style={styles.realNameWebView} />
           <Text style={styles.certifyHint}>{certifyHint}</Text>
         </PageTransition>

@@ -49,8 +49,10 @@ export default function MapPicker({ visible, onClose, onPick }: Props) {
   useEffect(() => {
     if (ready && coordinates) web.current?.injectJavaScript(`window.locate(${JSON.stringify(coordinates.longitude)},${JSON.stringify(coordinates.latitude)}); true;`);
   }, [coordinates, ready]);
+  // 地图 Key 由构建环境注入；缺失时只影响地图功能，诊断信息仅出现在开发构建。
+  const amapKey = (process.env.EXPO_PUBLIC_AMAP_KEY || '').trim();
   const html = useMemo(() => {
-    const key = process.env.EXPO_PUBLIC_AMAP_KEY || '';
+    const key = amapKey;
     // 安全密钥（securityJsCode）绝不能打进客户端：EXPO_PUBLIC_* 会被内联进 bundle，
     // 解包即可获取。改为指向服务端代理（serviceHost），由代理注入密钥。
     const serviceHost = process.env.EXPO_PUBLIC_AMAP_SERVICE_HOST || '';
@@ -99,14 +101,17 @@ export default function MapPicker({ visible, onClose, onPick }: Props) {
         input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!composing){event.preventDefault();searchPlace()}});
         function choose(){if(place)window.ReactNativeWebView?.postMessage(JSON.stringify(place))}
       </script></body></html>`;
-  }, []);
+  }, [amapKey]);
   return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><View style={styles.top}><Text style={styles.heading}>选择地图位置</Text><Pressable onPress={onClose}><Text style={styles.close}>关闭</Text></Pressable></View>
-      <WebView ref={web} source={{ html }} onMessage={event => { try { const data = JSON.parse(event.nativeEvent.data); if (data.type === 'ready') setReady(true); else if (data.type === 'location-error') setLocationMessage('定位失败，可搜索或拖动地图选点'); else if (typeof data.name === 'string' && Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) { onPick(data); onClose(); } } catch { /* ignore malformed map payload */ } }} />
+      {!!amapKey && <WebView ref={web} source={{ html }} onMessage={event => { try { const data = JSON.parse(event.nativeEvent.data); if (data.type === 'ready') setReady(true); else if (data.type === 'location-error') setLocationMessage('定位失败，可搜索或拖动地图选点'); else if (typeof data.name === 'string' && Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) { onPick(data); onClose(); } } catch { /* ignore malformed map payload */ } }} />}
       {!!locationMessage && <View style={styles.note}><Text style={styles.noteText}>{locationMessage}</Text>{locationDenied && <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }}><Text style={[styles.noteText, { marginTop: 6, textDecorationLine: 'underline' }]}>打开系统设置</Text></Pressable>}</View>}
-      {!process.env.EXPO_PUBLIC_AMAP_KEY && <View style={styles.note}><Text style={styles.noteText}>请在 mobile/.env 配置高德地图 Web 服务 Key 后使用地图选点。</Text></View>}
+      {!amapKey && <View style={styles.note}>
+        <Text style={styles.noteText}>地图服务暂时不可用，请稍后重试。你仍可以直接输入地点名称后保存。</Text>
+        {process.env.NODE_ENV !== 'production' && <Text style={styles.diagnosticText}>开发诊断：未配置 EXPO_PUBLIC_AMAP_KEY（mobile/.env）。</Text>}
+      </View>}
     </View>
   </Modal>;
 }
 
-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: '#f7f7f7' }, top: { height: 56, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, heading: { fontSize: 17, fontWeight: '700', color: '#111111' }, close: { color: '#111111', fontWeight: '600' }, note: { padding: 12, backgroundColor: '#f2f2f2' }, noteText: { color: '#444444', textAlign: 'center' } });
+const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: '#f7f7f7' }, top: { height: 56, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, heading: { fontSize: 17, fontWeight: '700', color: '#111111' }, close: { color: '#111111', fontWeight: '600' }, note: { padding: 12, backgroundColor: '#f2f2f2' }, noteText: { color: '#444444', textAlign: 'center' }, diagnosticText: { color: '#8a8a8a', textAlign: 'center', fontSize: 11, marginTop: 6 } });

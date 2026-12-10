@@ -31,6 +31,8 @@ public class AuthController {
     public Map<String,Object> verifyEmailCode(@Valid @RequestBody EmailCodeVerifyRequest body) { return service.verifyEmailCode(userId(),body); }
     @PostMapping("/auth/verify")
     public Map<String,Object> verify(@Valid @RequestBody OtpVerifyRequest body) { return service.verify(body); }
+    @PostMapping("/auth/consent")
+    public Map<String,Object> consent(@Valid @RequestBody ConsentRequest body) { return service.recordConsent(userId(), body); }
     @PostMapping("/auth/logout")
     public Map<String,Boolean> logout(HttpServletRequest request) {
         Authentication auth=SecurityContextHolder.getContext().getAuthentication();

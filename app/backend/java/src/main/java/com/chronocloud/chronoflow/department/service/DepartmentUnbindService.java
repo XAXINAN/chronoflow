@@ -3,8 +3,8 @@ package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.service.SmsDeliveryService;
 import com.chronocloud.chronoflow.auth.service.VerificationChallengeService;
 import com.chronocloud.chronoflow.department.mapper.DepartmentManagementMapper;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 import com.chronocloud.chronoflow.department.mapper.DepartmentUnbindMapper;
-import java.security.SecureRandom;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,8 +17,9 @@ public class DepartmentUnbindService {
     private final DepartmentManagementMapper audits;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
-    public DepartmentUnbindService(DepartmentUnbindMapper mapper, DepartmentManagementMapper audits, VerificationChallengeService challenges, SmsDeliveryService sms) {
-        this.mapper=mapper; this.audits=audits; this.challenges=challenges; this.sms=sms;
+    private final SmsOutboxService outbox;
+    public DepartmentUnbindService(DepartmentUnbindMapper mapper, DepartmentManagementMapper audits, VerificationChallengeService challenges, SmsDeliveryService sms, SmsOutboxService outbox) {
+        this.mapper=mapper; this.audits=audits; this.challenges=challenges; this.sms=sms; this.outbox=outbox;
     }
     @Transactional
     public Map<String,String> requestCode(long user, long account, String ip) {
@@ -27,9 +28,9 @@ public class DepartmentUnbindService {
         String phone = mapper.lockPhone(user);
         String code = sms.developmentCode();
         boolean development = code != null;
-        if (!development) code = String.format("%06d", new SecureRandom().nextInt(1_000_000));
+        if (!development) code = VerificationCodes.sixDigits();
         challenges.issue("department-unbind", subject(user, account, phone), ip == null ? "unknown" : ip, code);
-        if (!development) { sms.send(phone, code); return Map.of("message", "验证码已发送"); }
+        if (!development) { outbox.schedule(owned.tenantId(), "department-unbind", subject(user, account, phone), phone, code); return Map.of("message", "验证码已发送"); }
         return Map.of("message", "开发验证码已生成", "development_code", code);
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)

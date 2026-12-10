@@ -74,6 +74,26 @@ export function getOccurrences(events: EventItem[], day: Date) {
   });
 }
 
+/**
+ * 把时刻按指定时区偏移（分钟，东八区为 +480）格式化为带偏移的 ISO 字符串，
+ * 例如 `2026-01-01T00:30:00+08:00`。
+ *
+ * 为什么不用 `toISOString()`：它会转成 UTC，跨时区边界时服务端按 UTC 取本地日期，
+ * 会与用户在设备上看到的日期不一致（例如本地 00:30 被当成前一天）。
+ */
+export function formatOffsetDateTime(date: Date, offsetMinutes: number): string {
+  const offset = Number.isFinite(offsetMinutes) ? Math.trunc(offsetMinutes) : 0;
+  const shifted = new Date(date.getTime() + offset * 60_000);
+  const sign = offset < 0 ? '-' : '+';
+  const absolute = Math.abs(offset);
+  const suffix = `${sign}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`
+    + `T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}${suffix}`;
+}
+
+/** 用设备当前时区偏移格式化（提交给服务端的时间都走这里）。 */
+export const toLocalOffsetString = (date: Date = new Date()) => formatOffsetDateTime(date, -date.getTimezoneOffset());
+
 export const addDays = (date: Date, days: number) => {
   const result = new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes());
   result.setDate(result.getDate() + days);

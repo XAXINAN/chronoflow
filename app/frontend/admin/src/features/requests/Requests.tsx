@@ -1,19 +1,19 @@
 import { formatTime } from '../../shared/domain/presentation';
-import { Empty, ErrorBar } from '../../shared/components/shell';
+import { Empty, ErrorBar, Pagination } from '../../shared/components/shell';
 
 // ---------------- 绑定审核 ----------------
 
 import { useRequests } from './useRequests';
 export function Requests({ token, onCount }: { token: string; onCount: (count: number) => void }) {
-  const { rows, status, setStatus, loading, error, setError, busy, review, confirmNode } = useRequests({ token, onCount });
+  const { rows, status, changeStatus, page, setPage, pageSize, total, loading, error, setError, busy, review, confirmNode } = useRequests({ token, onCount });
 
   return <>
     <ErrorBar message={error} onClose={() => setError('')} />
-    <div className="notice">审核前请自行核实申请人身份。租户 ID 与学号只用于定位名单记录，不能作为身份验证依据。</div>
+    <div className="notice">审核前请自行核实申请人身份。租户 ID 与学号只用于定位名单记录，不能作为身份验证依据。仅显示你有权审核的申请。</div>
     <section className="panel">
       <div className="panel-head">
         <div><h2>绑定申请</h2></div>
-        <select className="inline-select" value={status} onChange={e => setStatus(e.target.value)}>
+        <select className="inline-select" value={status} onChange={e => changeStatus(e.target.value)}>
           <option value="pending">待审核</option>
           <option value="approved">已通过</option>
           <option value="rejected">已拒绝</option>
@@ -39,6 +39,7 @@ export function Requests({ token, onCount }: { token: string; onCount: (count: n
           </tr>)}
         </tbody>
       </table>{rows.length === 0 && <Empty text="暂无申请" />}</div>}
+      <Pagination page={page} total={total} pageSize={pageSize} onChange={setPage} unit="条申请" />
     </section>
       {confirmNode}
     </>;

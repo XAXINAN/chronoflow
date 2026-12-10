@@ -102,3 +102,16 @@ export type JoinRequestRow = {
   organizations_in_scope: { id: number; name: string }[];
   applicant: { user_id: number | null; phone_masked: string; nickname: string; created_at: string | null };
 };
+
+/**
+ * 组织站内通知（`GET /me/organization-notifications`）。
+ * Java record 直接序列化，字段为 camelCase；`readAt` 为空表示未读。
+ */
+export type OrganizationNotification = {
+  id: number;
+  organizationName: string;
+  departmentName: string;
+  message: string;
+  createdAt: string;
+  readAt: string | null;
+};

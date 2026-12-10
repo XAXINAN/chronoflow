@@ -37,3 +37,27 @@ export function getScheduleUrgencyStats(events: EventItem[], now = Date.now()) {
 
   return { total: upcoming.length, groups };
 }
+
+/** 紧急程度分档的时间边界（小时）：跨过这些边界时，"距开始还有多久"会换档。 */
+const URGENCY_BOUNDARIES_HOURS = [0, 24, 72, 168, 720] as const;
+
+/**
+ * 下一次必须重算统计的时间戳。
+ *
+ * 分档只取决于"距下次发生的剩余小时数"，因此每个日程的换档时刻是
+ * `发生时刻 - 边界小时数`。返回不早于 now 的最早换档时刻（等于 now 时由界面延迟 1 秒重算）；
+ * 没有即将换档的日程时返回 null（空闲，不需要定时器）。
+ */
+export function nextUrgencyRefreshAt(events: EventItem[], now = Date.now()): number | null {
+  let earliest = Infinity;
+  for (const event of events) {
+    const occurrence = nextOccurrence(event, new Date(now));
+    if (!occurrence) continue;
+    const start = occurrence.getTime();
+    for (const hours of URGENCY_BOUNDARIES_HOURS) {
+      const boundary = start - hours * 3_600_000;
+      if (boundary >= now && boundary < earliest) earliest = boundary;
+    }
+  }
+  return Number.isFinite(earliest) ? earliest : null;
+}

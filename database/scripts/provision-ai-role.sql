@@ -54,6 +54,8 @@ END $$;
 
 -- Grants are additive. Reject pre-existing direct or PUBLIC privileges that
 -- would let this role access business data or mutate other tables/sequences.
+-- Allowlisted AI sequences are verified as well: only USAGE and SELECT are
+-- acceptable there, because UPDATE would silently rewrite generated IDs.
 DO $$
 DECLARE
     obj record;
@@ -70,11 +72,17 @@ BEGIN
             RAISE EXCEPTION 'chronoflow_ai owns public object %', obj.relname;
         END IF;
         IF obj.relkind = 'S' THEN
-            IF obj.oid NOT IN (
+            IF obj.oid IN (
                 SELECT pg_get_serial_sequence(name, 'id')::regclass::oid
                 FROM unnest(ARRAY['chat_conversations','chat_messages','agent_tool_call_audits']) AS name
                 WHERE pg_get_serial_sequence(name, 'id') IS NOT NULL
-            ) AND (has_sequence_privilege('chronoflow_ai', obj.oid, 'USAGE')
+            ) THEN
+                -- 允许列表中的序列只应具备 USAGE、SELECT；任何 UPDATE 权限（直接授予或经 PUBLIC
+                -- 继承）都能修改序列值，必须同样拒绝，否则会覆盖其他会话使用的 ID。
+                IF has_sequence_privilege('chronoflow_ai', obj.oid, 'UPDATE') THEN
+                    RAISE EXCEPTION 'chronoflow_ai has unnecessary UPDATE privilege on allowlisted sequence %', obj.relname;
+                END IF;
+            ELSIF (has_sequence_privilege('chronoflow_ai', obj.oid, 'USAGE')
                    OR has_sequence_privilege('chronoflow_ai', obj.oid, 'SELECT')
                    OR has_sequence_privilege('chronoflow_ai', obj.oid, 'UPDATE')) THEN
                 RAISE EXCEPTION 'chronoflow_ai has unexpected privilege on sequence %', obj.relname;

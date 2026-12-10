@@ -77,9 +77,10 @@ export function ChatScreen({ enabled, messages: chatMessages, draft: chatDraft, 
       Alert.alert('链接已阻止', '该链接格式不受支持，为保护账号安全已阻止打开。');
       return false;
     }
-    Alert.alert('打开外部链接？', `${url}\n\n该链接由纪灵生成，可能来自对话内容。请确认来源可信后再打开。`, [
+    const target = url.trim();
+    Alert.alert('打开外部链接？', `${target}\n\n该链接由纪灵生成，可能来自对话内容。请确认来源可信后再打开。`, [
       { text: '取消', style: 'cancel' },
-      { text: '打开链接', onPress: () => { Linking.openURL(url).catch(() => Alert.alert('无法打开', '请检查链接是否正确。')); } },
+      { text: '打开链接', onPress: () => { Linking.openURL(target).catch(() => Alert.alert('无法打开', '请检查链接是否正确。')); } },
     ]);
     return false;
   }, [Alert]);

@@ -23,8 +23,8 @@ public class ProfileRepository {
     }
     public List<String> lockAvatar(long userId) { return mapper.lockAvatar(userId); }
     public int departmentAccountCount(long userId) { return mapper.departmentAccountCount(userId); }
-    public List<String> pendingAvatarKeys(long userId) { return mapper.pendingAvatarKeys(userId); }
-    public void queueAvatarDelete(String key, OffsetDateTime now) { mapper.queueAvatarDelete(key, now); }
+    public List<PendingAvatar> pendingAvatarKeys(long userId) { return mapper.pendingAvatarKeys(userId); }
+    public void queueAvatarDeleteAt(String key, OffsetDateTime when) { mapper.queueAvatarDeleteAt(key, when); }
     public void deleteAccountData(long userId) {
         mapper.deleteAudits(userId); mapper.deleteMessages(userId); mapper.deleteConversations(userId);
         mapper.deleteIntents(userId); mapper.deleteTodos(userId); mapper.deleteEvents(userId);
@@ -35,4 +35,5 @@ public class ProfileRepository {
     public record Profile(long id, String phone, String nickname, String avatarKey, OffsetDateTime nicknameUpdatedAt,
                           String email, Boolean verified, String certifyId, String encryptedName, String encryptedId) {}
     public record NicknameProfile(String phone, String nickname, OffsetDateTime nicknameUpdatedAt) {}
+    public record PendingAvatar(String key, OffsetDateTime expires) {}
 }

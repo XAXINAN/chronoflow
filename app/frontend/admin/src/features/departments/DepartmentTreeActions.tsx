@@ -42,7 +42,7 @@ export function DepartmentTreeActions({ token, current, departments, onChanged }
       title: `删除部门「${current.name}」？`,
       body: <>
         <p>删除后该部门身份立即失效，部门内容的可见范围会被移除。此操作不可恢复。</p>
-        <p>请先处理下级部门和成员归属，否则服务端会拒绝本次删除。</p>
+        <p>若仍有下级部门，服务端会拒绝本次删除；该部门下已申领的账号会被撤销，成员需重新申领。</p>
       </>,
       confirmText: '确认删除',
       danger: true,

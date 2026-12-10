@@ -46,12 +46,15 @@ public class UserAuthFilter extends OncePerRequestFilter {
         String token = header.substring(7);
         Jwt jwt;
         long userId;
+        long tokenVersion;
         try {
             jwt = decoder.decode(token);
             if (jwt.getSubject() == null || jwt.getExpiresAt() == null) throw new IllegalArgumentException("subject and expiry are required");
             String type = jwt.getClaimAsString("type");
             if (type != null && !"user".equals(type)) throw new IllegalArgumentException("wrong token type");
             userId = Long.parseLong(jwt.getSubject());
+            // Legacy tokens without a version claim are treated as version 0.
+            tokenVersion = jwt.getClaim("ver") instanceof Number version ? version.longValue() : 0L;
         } catch (JwtException | IllegalArgumentException exception) {
             invalidToken(response);
             return;
@@ -63,7 +66,15 @@ public class UserAuthFilter extends OncePerRequestFilter {
                 return;
             }
             if (disabled) {
+                // Report the disabled state first so clients can distinguish a
+                // suspended account from a revoked session.
                 writeError(response, 403, "Account disabled");
+                return;
+            }
+            // Account-level invalidation: tokens older than the current account
+            // version are rejected even after an account is re-enabled.
+            if (tokenVersion < mapper.userTokenVersion(userId)) {
+                invalidToken(response);
                 return;
             }
         } catch (DataAccessException exception) {
@@ -86,6 +97,9 @@ public class UserAuthFilter extends OncePerRequestFilter {
     static void writeError(HttpServletResponse response, int status, String detail) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
-        response.getWriter().write("{\"detail\":\"" + detail + "\"}");
+        String code = com.chronocloud.chronoflow.web.ApiErrorHandler.authCode(status, detail);
+        response.getWriter().write(code == null
+                ? "{\"detail\":\"" + detail + "\"}"
+                : "{\"detail\":\"" + detail + "\",\"code\":\"" + code + "\"}");
     }
 }

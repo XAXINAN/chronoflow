@@ -10,7 +10,21 @@ import android.net.Uri;
 import java.io.*;
 import java.net.*;
 import java.security.MessageDigest;
+import java.util.Locale;
 
+/**
+ * APK 下载前台服务。
+ *
+ * 生命周期约定（第 21 项修复）：
+ *  - 只用一个 `stopSelf()`（无 startId），不再用首次下载拿到的旧 startId 停止服务，
+ *    因此后续 start 请求不会让服务变得"停不掉"。
+ *  - 每次下载有代次 generation；旧线程收尾时若已不是当前代次，不改状态、不停止服务。
+ *  - 重复启动：同参数直接忽略；不同参数或"暂停后立即继续"排队到当前线程退出后再启动，
+ *    绝不允许两个线程同时写同一个 .part 文件。
+ *  - 结束路径统一：
+ *      完成 → 保留"下载完成，点击安装"通知（脱离前台）后 stopSelf()；
+ *      暂停 / 失败 / 参数错误 → 移除前台通知后 stopSelf()。
+ */
 public class UpdateService extends Service {
   static final String START = "com.chronocloud.chronoflow.update.START";
   static volatile boolean running = false;
@@ -20,68 +34,214 @@ public class UpdateService extends Service {
   private android.content.SharedPreferences prefs;
   private NotificationManager notifications;
 
-  static void requestPause(Context context) { paused = true; if (!running) context.getSharedPreferences("chronoflow_update", 0).edit().putString("state", "paused").apply(); }
+  /** 同一个 .part 只允许一个下载线程；所有启动 / 结束决策都在该锁内完成。 */
+  private static final Object LOCK = new Object();
+  /** 当前（或最近一次）下载请求，用于判断重复启动。 */
+  private static volatile DownloadRequest active = null;
+  /** 等待当前线程退出后执行的请求（暂停后继续 / 不同参数的重复启动）。 */
+  private static volatile DownloadRequest pending = null;
+  /** 下载代次：旧代次线程收尾时不得停止服务或覆盖状态。 */
+  private static volatile int generation = 0;
+
+  static final class DownloadRequest {
+    final String url;
+    final String hash;
+    final long size;
+    DownloadRequest(String url, String hash, long size) { this.url = url; this.hash = hash; this.size = size; }
+    boolean sameAs(DownloadRequest other) {
+      return other != null && url.equals(other.url) && hash.equals(other.hash) && size == other.size;
+    }
+  }
+
+  static void requestPause(Context context) {
+    paused = true;
+    if (!running) context.getSharedPreferences("chronoflow_update", 0).edit().putString("state", "paused").apply();
+  }
+
   @Override public void onCreate() {
-    super.onCreate(); prefs = getSharedPreferences("chronoflow_update", 0); notifications = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+    super.onCreate();
+    prefs = getSharedPreferences("chronoflow_update", 0);
+    notifications = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
     if (Build.VERSION.SDK_INT >= 26) notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "软件下载", NotificationManager.IMPORTANCE_LOW));
   }
-  private android.app.Notification notification(String title, int progress) {
-    Intent open;
-    if (progress < 0) {
-      File apk = new File(getFilesDir(), "updates/update.apk");
-      Uri content = FileProvider.getUriForFile(this, getPackageName() + ".updater.fileprovider", apk);
-      open = new Intent(Intent.ACTION_VIEW).setDataAndType(content, "application/vnd.android.package-archive")
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-    } else {
-      open = getPackageManager().getLaunchIntentForPackage(getPackageName());
-    }
-    PendingIntent tap = PendingIntent.getActivity(this, progress < 0 ? 1 : 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL).setSmallIcon(progress < 0 ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download).setContentTitle("时纪流软件更新").setContentText(title).setContentIntent(tap).setOnlyAlertOnce(true).setOngoing(progress >= 0);
-    if (progress >= 0) b.setProgress(100, progress, false);
-    return b.build();
+
+  private Intent installIntent() {
+    File apk = new File(getFilesDir(), "updates/update.apk");
+    Uri content = FileProvider.getUriForFile(this, getPackageName() + ".updater.fileprovider", apk);
+    return new Intent(Intent.ACTION_VIEW).setDataAndType(content, "application/vnd.android.package-archive")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
   }
+
+  /**
+   * @param progress >= 0 时显示进度；-1 表示不确定进度。
+   * @param installOnTap 点击通知直接进入 APK 安装。
+   * @param ongoing 是否作为不可清除的进行中通知。
+   */
+  private android.app.Notification notification(String title, int progress, boolean installOnTap, boolean ongoing) {
+    Intent open = installOnTap ? installIntent() : getPackageManager().getLaunchIntentForPackage(getPackageName());
+    // 某些定制系统可能没有 launch intent；退回到安装页，避免 PendingIntent 收到 null。
+    if (open == null) open = installIntent();
+    PendingIntent tap = PendingIntent.getActivity(this, installOnTap ? 1 : 0, open,
+        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL)
+        .setSmallIcon(installOnTap ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
+        .setContentTitle("时纪流软件更新")
+        .setContentText(title)
+        .setContentIntent(tap)
+        .setOnlyAlertOnce(true)
+        .setOngoing(ongoing);
+    if (progress >= 0) builder.setProgress(100, progress, false);
+    return builder.build();
+  }
+
+  private void releaseForeground(boolean detach) {
+    if (Build.VERSION.SDK_INT >= 24) stopForeground(detach ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
+    else stopForeground(detach);
+  }
+
   @Override public int onStartCommand(Intent intent, int flags, int startId) {
-    startForeground(NOTIFICATION, notification("正在准备下载", 0));
-    if (intent == null || !START.equals(intent.getAction()) || running) return START_NOT_STICKY;
-    final String url = intent.getStringExtra("url"), hash = intent.getStringExtra("hash");
+    final boolean startRequest = intent != null && START.equals(intent.getAction());
+    // 前台服务必须在收到启动后立即 startForeground；重复启动也走这里，避免 ANR / 启动失败。
+    startForeground(NOTIFICATION, notification(startRequest ? "正在准备下载" : "更新下载", -1, false, true));
+
+    if (!startRequest) {
+      // 非下载请求（例如系统重投）：不留在前台。
+      releaseForeground(false);
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+
+    final String url = intent.getStringExtra("url");
+    final String hash = intent.getStringExtra("hash");
     final long size = intent.getLongExtra("size", 0);
-    running = true; paused = false;
-    new Thread(() -> download(url, hash, size, startId), "chronoflow-update").start();
+    if (url == null || hash == null || !hash.matches("[0-9a-f]{64}") || size <= 0) {
+      releaseForeground(false);
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+
+    final DownloadRequest request = new DownloadRequest(url, hash, size);
+    synchronized (LOCK) {
+      if (running) {
+        // 已有下载线程：
+        //  - 同参数且未请求暂停：重复启动，直接忽略（不产生第二个线程）。
+        //  - 正在暂停：记录为待启动请求，线程退出后立刻续传（保留已下载的部分）。
+        //  - 不同参数：也排到线程退出后执行，避免两个线程写同一个文件。
+        if (!request.sameAs(active) || paused) pending = request;
+      } else {
+        startDownload(request);
+      }
+    }
     return START_NOT_STICKY;
   }
-  private void download(String url, String hash, long size, int startId) {
-    File dir = new File(getFilesDir(), "updates"); dir.mkdirs(); File part = new File(dir, "update.part"), apk = new File(dir, "update.apk");
+
+  /** 调用方必须持有 LOCK（或确保没有并发启动）。 */
+  private void startDownload(DownloadRequest request) {
+    active = request;
+    pending = null;
+    running = true;
+    paused = false;
+    final int mine = ++generation;
+    new Thread(() -> download(request, mine), "chronoflow-update").start();
+  }
+
+  private void download(DownloadRequest request, int mine) {
+    final String url = request.url;
+    final String hash = request.hash;
+    final long size = request.size;
+    File dir = new File(getFilesDir(), "updates"); dir.mkdirs();
+    File part = new File(dir, "update.part"), apk = new File(dir, "update.apk");
     HttpURLConnection connection = null;
     try {
-      if (!hash.equals(prefs.getString("hash", "")) || !url.equals(prefs.getString("url", "")) || size != prefs.getLong("size", 0)) { part.delete(); apk.delete(); }
+      if (!hash.equals(prefs.getString("hash", "")) || !url.equals(prefs.getString("url", "")) || size != prefs.getLong("size", 0)) {
+        part.delete(); apk.delete();
+      }
       prefs.edit().putString("url", url).putString("hash", hash).putLong("size", size).putString("state", "downloading").putString("error", "").commit();
-      long offset = part.length(); if (offset > size) { part.delete(); offset = 0; }
-      connection = (HttpURLConnection) new URL(url).openConnection(); connection.setConnectTimeout(15000); connection.setReadTimeout(30000); connection.setInstanceFollowRedirects(false); connection.setRequestProperty("Accept-Encoding", "identity");
+      long offset = part.length();
+      if (offset > size) { part.delete(); offset = 0; }
+      connection = (HttpURLConnection) new URL(url).openConnection();
+      connection.setConnectTimeout(15000); connection.setReadTimeout(30000);
+      connection.setInstanceFollowRedirects(false); connection.setRequestProperty("Accept-Encoding", "identity");
       if (offset > 0) connection.setRequestProperty("Range", "bytes=" + offset + "-");
       int code = connection.getResponseCode();
-      if (offset == size && offset > 0) { connection.disconnect(); connection = null; }
-      else {
+      if (offset == size && offset > 0) {
+        connection.disconnect(); connection = null;
+      } else {
         if (offset > 0 && code == 200) { offset = 0; part.delete(); }
         else if (offset > 0 && (code != 206 || !String.valueOf(connection.getHeaderField("Content-Range")).startsWith("bytes " + offset + "-"))) throw new IOException("服务器不支持继续下载");
         else if (offset == 0 && code != 200) throw new IOException("下载服务返回错误 " + code);
         try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(part, offset > 0)) {
           byte[] buffer = new byte[65536]; int n; long done = offset, last = 0;
-          while (!paused && (n = in.read(buffer)) != -1) { done += n; if (done > size) throw new IOException("安装包大小异常"); out.write(buffer, 0, n); if (System.currentTimeMillis() - last > 1000) { notifications.notify(NOTIFICATION, notification("正在下载 " + (done * 100 / size) + "%", (int)(done * 100 / size))); last = System.currentTimeMillis(); } }
+          while (!paused && (n = in.read(buffer)) != -1) {
+            done += n;
+            if (done > size) throw new IOException("安装包大小异常");
+            out.write(buffer, 0, n);
+            if (System.currentTimeMillis() - last > 1000 && mine == generation) {
+              int percent = (int) (done * 100 / size);
+              notifications.notify(NOTIFICATION, notification("正在下载 " + percent + "%", percent, false, true));
+              last = System.currentTimeMillis();
+            }
+          }
         }
       }
       if (paused) { prefs.edit().putString("state", "paused").apply(); return; }
       if (part.length() != size) throw new IOException("下载未完成，请继续下载");
       MessageDigest md = MessageDigest.getInstance("SHA-256");
-      try (InputStream in = new FileInputStream(part)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) != -1) md.update(b, 0, n); }
-      StringBuilder actual = new StringBuilder(); for (byte b : md.digest()) actual.append(String.format("%02x", b & 255));
+      try (InputStream in = new FileInputStream(part)) {
+        byte[] b = new byte[65536]; int n;
+        while ((n = in.read(b)) != -1) md.update(b, 0, n);
+      }
+      StringBuilder actual = new StringBuilder();
+      for (byte b : md.digest()) actual.append(String.format(Locale.ROOT, "%02x", b & 255));
       if (!hash.equals(actual.toString())) { part.delete(); throw new IOException("安装包校验失败，请重新下载"); }
       if (apk.exists() && !apk.delete()) throw new IOException("无法替换安装包");
       if (!part.renameTo(apk)) throw new IOException("无法保存安装包");
       prefs.edit().putString("state", "complete").apply();
-      stopForeground(true); notifications.notify(NOTIFICATION, notification("下载完成，点击安装", -1));
-    } catch (Exception e) { prefs.edit().putString("state", paused ? "paused" : "failed").putString("error", e.getMessage() == null ? "下载失败" : e.getMessage()).apply(); }
-    finally { if (connection != null) connection.disconnect(); running = false; if (!"complete".equals(prefs.getString("state", ""))) stopForeground(true); stopSelf(startId); }
+    } catch (Exception e) {
+      prefs.edit().putString("state", paused ? "paused" : "failed")
+          .putString("error", e.getMessage() == null ? "下载失败" : e.getMessage()).apply();
+    } finally {
+      if (connection != null) connection.disconnect();
+      synchronized (LOCK) {
+        // 只有当前代次的线程才能结束服务；被取代的旧线程直接退出。
+        if (mine == generation) {
+          running = false;
+          DownloadRequest next = pending;
+          pending = null;
+          if (next != null) {
+            // 暂停后继续 / 排队的新请求：保持前台服务，直接开始下一次下载。
+            startDownload(next);
+          } else {
+            if ("complete".equals(prefs.getString("state", ""))) {
+              // 保留可点击安装的完成通知，但不再占用前台。
+              releaseForeground(true);
+              notifications.notify(NOTIFICATION, notification("下载完成，点击安装", -1, true, false));
+            } else {
+              releaseForeground(false);
+            }
+            stopSelf();
+          }
+        }
+      }
+    }
   }
-  @Override public void onTimeout(int startId, int type) { paused = true; prefs.edit().putString("state", "paused").apply(); stopSelf(startId); }
+
+  /**
+   * API 35 的 Service.onTimeout 回调：前台服务超时（例如长时间无进展）时暂停，
+   * 让线程走统一的收尾路径。不加 @Override，以便在较低 compileSdk 下同样编译通过。
+   */
+  public void onTimeout(int startId, int type) {
+    paused = true;
+    prefs.edit().putString("state", "paused").apply();
+    if (!running) { releaseForeground(false); stopSelf(); }
+  }
+
+  @Override public void onDestroy() {
+    // 服务被销毁时保证下载线程尽快退出；不再依赖旧的 startId。
+    paused = true;
+    running = false;
+    super.onDestroy();
+  }
+
   @Override public IBinder onBind(Intent intent) { return null; }
 }

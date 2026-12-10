@@ -1,9 +1,9 @@
 package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
 import com.chronocloud.chronoflow.auth.service.*;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 import com.chronocloud.chronoflow.department.mapper.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.security.SecureRandom;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,15 +12,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DepartmentRecoveryService {
     private final DepartmentManagementMapper departments; private final DepartmentTreeMapper tree; private final DepartmentRoleMapper roles; private final DepartmentManagementService access;
-    private final PlatformRecoveryMapper platform; private final VerificationChallengeService challenges; private final SmsDeliveryService sms; private final ObjectMapper json;
-    public DepartmentRecoveryService(DepartmentManagementMapper departments,DepartmentTreeMapper tree,DepartmentRoleMapper roles,DepartmentManagementService access,PlatformRecoveryMapper platform,VerificationChallengeService challenges,SmsDeliveryService sms,ObjectMapper json){this.departments=departments;this.tree=tree;this.roles=roles;this.access=access;this.platform=platform;this.challenges=challenges;this.sms=sms;this.json=json;}
+    private final PlatformRecoveryMapper platform; private final VerificationChallengeService challenges; private final SmsDeliveryService sms; private final SmsOutboxService outbox; private final ObjectMapper json;
+    public DepartmentRecoveryService(DepartmentManagementMapper departments,DepartmentTreeMapper tree,DepartmentRoleMapper roles,DepartmentManagementService access,PlatformRecoveryMapper platform,VerificationChallengeService challenges,SmsDeliveryService sms,SmsOutboxService outbox,ObjectMapper json){this.departments=departments;this.tree=tree;this.roles=roles;this.access=access;this.platform=platform;this.challenges=challenges;this.sms=sms;this.outbox=outbox;this.json=json;}
     @Transactional
     public Map<String,String> request(long user,long tenant,long department,long successor,String reason,String ip){
         validateReason(reason);validateUpper(user,tenant,department,successor);
         String phone=roles.lockPhone(user), code=sms.developmentCode(); boolean development=code!=null;
-        if(!development)code=String.format("%06d",new SecureRandom().nextInt(1_000_000));
+        if(!development)code=VerificationCodes.sixDigits();
         challenges.issue("primary-recovery",subject(user,tenant,department,successor,reason,phone),ip==null?"unknown":ip,code);
-        if(!development){sms.send(phone,code);return Map.of("message","验证码已发送");}return Map.of("message","开发验证码已生成","development_code",code);
+        if(!development){outbox.schedule(tenant,"primary-recovery",subject(user,tenant,department,successor,reason,phone),phone,code);return Map.of("message","验证码已发送");}return Map.of("message","开发验证码已生成","development_code",code);
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)
     public void recover(long user,long tenant,long department,long successor,String reason,String code,boolean confirmed){

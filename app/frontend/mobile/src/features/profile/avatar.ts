@@ -1,5 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { api } from '../../shared/services/api';
+import { AVATAR_MAX_BYTES, classifyAvatarSize, formatMegabytes, normalizeAvatarMime } from './avatarPolicy';
+import type { AvatarMime } from './avatarPolicy';
 
 export type AvatarUploadTicket = {
   upload_id: string;
@@ -9,22 +11,32 @@ export type AvatarUploadTicket = {
   max_bytes: number;
 };
 
-export type PickedAvatar = { uri: string; mimeType: string; size: number; fileName?: string };
+/** blob 只在"平台没有给出 fileSize"时出现，并复用给上传，避免同一文件读取两次。 */
+export type PickedAvatar = { uri: string; mimeType: AvatarMime; size: number; fileName?: string; blob?: Blob };
+
+const TOO_LARGE = `图片不能超过 ${formatMegabytes(AVATAR_MAX_BYTES)}，请重新选择。`;
 
 /**
  * 把 ImagePicker 结果转成上传所需的形式。
- * 服务端会严格校验上传字节数，而 asset.fileSize 在部分平台/裁切后为空，
- * 因此按 URI 读取真实字节数。
+ *
+ * 优先使用平台给出的 `asset.fileSize`（裁剪后仍然可用），此时完全不读取文件内容；
+ * 只有大小缺失时才读取一次 Blob，并把该 Blob 留给上传阶段复用。
  */
 async function toPickedAvatar(asset: ImagePicker.ImagePickerAsset): Promise<PickedAvatar> {
-  const mimeType = asset.mimeType ?? 'image/jpeg';
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) throw new Error('仅支持 JPEG、PNG 或 WebP 图片。');
+  const mimeType = normalizeAvatarMime(asset.mimeType, asset.fileName);
+  if (!mimeType) throw new Error('仅支持 JPEG、PNG 或 WebP 图片。');
+
+  const metadata = classifyAvatarSize(asset.fileSize);
+  if (metadata.status === 'too-large') throw new Error(TOO_LARGE);
+  if (metadata.status === 'ok') {
+    return { uri: asset.uri, mimeType, size: metadata.bytes, fileName: asset.fileName ?? undefined };
+  }
 
   const blob = await (await fetch(asset.uri)).blob();
-  const size = blob.size;
-  if (!size || size <= 0) throw new Error('无法读取图片大小，请换一张图片重试。');
-
-  return { uri: asset.uri, mimeType, size, fileName: asset.fileName ?? undefined };
+  const actual = classifyAvatarSize(blob.size);
+  if (actual.status === 'too-large') throw new Error(TOO_LARGE);
+  if (actual.status !== 'ok') throw new Error('无法读取图片大小，请换一张图片重试。');
+  return { uri: asset.uri, mimeType, size: actual.bytes, fileName: asset.fileName ?? undefined, blob };
 }
 
 /** 从手机相册选择一张图片，在系统裁剪界面按 1:1 裁切。 */
@@ -37,6 +49,7 @@ export async function pickAvatarImage(): Promise<PickedAvatar | null> {
     allowsEditing: true,
     aspect: [1, 1],
     quality: 0.9,
+    exif: false,
   });
   if (result.canceled || !result.assets?.length) return null;
   return toPickedAvatar(result.assets[0]);
@@ -52,6 +65,7 @@ export async function captureAvatarImage(): Promise<PickedAvatar | null> {
     allowsEditing: true,
     aspect: [1, 1],
     quality: 0.9,
+    exif: false,
   });
   if (result.canceled || !result.assets?.length) return null;
   return toPickedAvatar(result.assets[0]);
@@ -61,13 +75,19 @@ export async function captureAvatarImage(): Promise<PickedAvatar | null> {
  * 三步上传：申请授权签名 → 直接 PUT 到 OSS → 通知服务端校验并绑定。
  * 服务端会转码为 512×512 JPEG 并返回新的读取地址。
  */
-export async function uploadAvatar(token: string, image: { uri: string; mimeType: string; size: number }): Promise<string | null> {
+export async function uploadAvatar(token: string, image: PickedAvatar): Promise<string | null> {
   const ticket = await api<AvatarUploadTicket>('/auth/profile/avatar/upload-url', token, {
     method: 'POST',
     body: JSON.stringify({ content_type: image.mimeType, size_bytes: image.size }),
   });
+  const ticketLimit = Number.isFinite(ticket.max_bytes) && ticket.max_bytes > 0 ? ticket.max_bytes : AVATAR_MAX_BYTES;
+  if (image.size > ticketLimit) throw new Error(`图片不能超过 ${formatMegabytes(ticketLimit)}，请重新选择。`);
 
-  const blob = await (await fetch(image.uri)).blob();
+  // 有现成的 Blob 就复用；否则在真正上传时才读取一次。
+  const blob = image.blob ?? await (await fetch(image.uri)).blob();
+  const actual = classifyAvatarSize(blob.size, ticketLimit);
+  if (actual.status !== 'ok') throw new Error(actual.status === 'too-large' ? `图片不能超过 ${formatMegabytes(ticketLimit)}，请重新选择。` : '无法读取图片大小，请换一张图片重试。');
+
   const put = await fetch(ticket.upload_url, { method: ticket.method, headers: ticket.headers, body: blob });
   if (!put.ok) throw new Error('头像上传失败，请稍后重试。');
 

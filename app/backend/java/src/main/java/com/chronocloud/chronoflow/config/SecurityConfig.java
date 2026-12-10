@@ -4,9 +4,12 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.time.Duration;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -26,11 +29,19 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 public class SecurityConfig {
     @Bean
     SecretKey jwtSecretKey(@Value("${chronoflow.jwt-secret}") String secret,
-                           @Value("${spring.profiles.active:}") String activeProfile,
+                           Environment environment,
                            @Value("${APP_ENV:development}") String appEnv) {
-        boolean production = "production".equalsIgnoreCase(appEnv) || "production".equalsIgnoreCase(activeProfile);
+        if (!java.util.Set.of("development", "test", "production").contains(appEnv.toLowerCase(Locale.ROOT))) {
+            throw new IllegalStateException("APP_ENV must be development, test, or production");
+        }
+        boolean productionProfile = Arrays.stream(environment.getActiveProfiles())
+                .anyMatch("production"::equalsIgnoreCase);
+        if (productionProfile && !"production".equalsIgnoreCase(appEnv)) {
+            throw new IllegalStateException("APP_ENV must be production when the production profile is active");
+        }
+        boolean production = "production".equalsIgnoreCase(appEnv) || productionProfile;
         if (secret.getBytes(StandardCharsets.UTF_8).length < 32
-                || (production && (secret.toLowerCase().contains("change-me") || secret.toLowerCase().contains("replace-with")))) {
+                || (production && (secret.toLowerCase(Locale.ROOT).contains("change-me") || secret.toLowerCase(Locale.ROOT).contains("replace-with")))) {
             throw new IllegalStateException("JWT_SECRET must be a unique secret of at least 32 bytes in production");
         }
         return new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

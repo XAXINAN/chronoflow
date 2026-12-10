@@ -1,8 +1,8 @@
 package com.chronocloud.chronoflow.department.service;
 import com.chronocloud.chronoflow.auth.service.*;
+import com.chronocloud.chronoflow.common.security.VerificationCodes;
 import com.chronocloud.chronoflow.department.mapper.*;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -16,16 +16,19 @@ public class DepartmentAccountActionService {
     private final DepartmentManagementService access;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
+    private final SmsOutboxService outbox;
     private final BCryptPasswordEncoder passwords=new BCryptPasswordEncoder();
-    public DepartmentAccountActionService(DepartmentAccountActionMapper accounts,DepartmentManagementMapper departments,DepartmentManagementService access,VerificationChallengeService challenges,SmsDeliveryService sms) {this.accounts=accounts;this.departments=departments;this.access=access;this.challenges=challenges;this.sms=sms;}
+    public DepartmentAccountActionService(DepartmentAccountActionMapper accounts,DepartmentManagementMapper departments,DepartmentManagementService access,VerificationChallengeService challenges,SmsDeliveryService sms,SmsOutboxService outbox) {this.accounts=accounts;this.departments=departments;this.access=access;this.challenges=challenges;this.sms=sms;this.outbox=outbox;}
     @Transactional
     public Map<String,String> request(long user,long tenant,long department,long account,String action,String ip) {
         validateAction(action); lockAndAuthorize(user,tenant,department,account,action);
         String phone=accounts.lockPhone(user), code=sms.developmentCode();
         boolean development=code!=null;
-        if (!development) code=String.format("%06d",new SecureRandom().nextInt(1_000_000));
-        challenges.issue("department-account-action",subject(user,tenant,department,account,action,phone),ip==null?"unknown":ip,code);
-        if (!development) {sms.send(phone,code);return Map.of("message","验证码已发送");}
+        if (!development) code=VerificationCodes.sixDigits();
+        String subject=subject(user,tenant,department,account,action,phone);
+        challenges.issue("department-account-action",subject,ip==null?"unknown":ip,code);
+        // 短信由 outbox 在事务提交后发送，锁在调用供应商前已释放；回滚则不会发送。
+        if (!development) {outbox.schedule(tenant,"department-account-action",subject,phone,code);return Map.of("message","验证码已发送");}
         return Map.of("message","开发验证码已生成","development_code",code);
     }
     @Transactional(noRollbackFor=ResponseStatusException.class)

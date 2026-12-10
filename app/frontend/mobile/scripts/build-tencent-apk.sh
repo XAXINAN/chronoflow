@@ -2,7 +2,7 @@
 set -euo pipefail
 
 mobile_dir="$(cd "$(dirname "$0")/.." && pwd)"
-credentials_file="/home/jiang/.config/chronoflow/android-upload.env"
+credentials_file="${CHRONOFLOW_ANDROID_CREDENTIALS:-${HOME}/.config/chronoflow/android-upload.env}"
 
 if [[ ! -r "$credentials_file" ]]; then
   echo "Android signing credentials are missing: $credentials_file" >&2
@@ -13,7 +13,14 @@ set -a
 source "$credentials_file"
 set +a
 
-export ANDROID_HOME="${ANDROID_HOME:-/home/jiang/.android-sdk}"
+for required in CHRONOFLOW_ANDROID_KEYSTORE CHRONOFLOW_ANDROID_KEYSTORE_PASSWORD CHRONOFLOW_ANDROID_KEY_ALIAS CHRONOFLOW_ANDROID_KEY_PASSWORD; do
+  if [[ -z "${!required:-}" ]]; then
+    echo "Android signing configuration is missing: $required" >&2
+    exit 1
+  fi
+done
+
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${HOME}/.android-sdk}}"
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 
 if [[ ! -f "$CHRONOFLOW_ANDROID_KEYSTORE" ]]; then

@@ -1,12 +1,15 @@
 import * as Notifications from 'expo-notifications';
 import type { EventItem } from '../../shared/models/api';
 
-import { reminderCandidates, prefix } from './reminders';
+import { MAX_SCHEDULED_REMINDERS, planReminders, prefix } from './reminders';
 
-let queue: Promise<void> = Promise.resolve();
+export type ReminderSyncResult = { scheduled: number; truncated: boolean };
 
-async function reconcile(events: EventItem[]) {
-  const candidates = reminderCandidates(events);
+let queue: Promise<ReminderSyncResult> = Promise.resolve({ scheduled: 0, truncated: false });
+
+async function reconcile(events: EventItem[]): Promise<ReminderSyncResult> {
+  const plan = planReminders(events, new Date(), { limit: MAX_SCHEDULED_REMINDERS });
+  const candidates = plan.candidates;
   // 注意：权限只影响"能否新增"，不影响"能否清理"。
   // 用户撤销通知权限后，仍必须取消此前排定的提醒，否则会残留幽灵通知。
   const permission = candidates.length ? await Notifications.getPermissionsAsync() : null;
@@ -38,10 +41,15 @@ async function reconcile(events: EventItem[]) {
   }
 
   await Promise.all(existing.filter(item => !wanted.has(item.identifier)).map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)));
+  return { scheduled: wanted.size, truncated: plan.truncated };
 }
 
-export function syncReminders(events: EventItem[]) {
-  const operation = queue.catch(() => {}).then(() => reconcile(events));
+/**
+ * 重新对账本地提醒。每次都是"以当前事件为准"的完整快照：
+ * 新增窗口内缺失的提醒，取消不再需要的提醒。重复调用是幂等的。
+ */
+export function syncReminders(events: EventItem[]): Promise<ReminderSyncResult> {
+  const operation = queue.catch(() => ({ scheduled: 0, truncated: false })).then(() => reconcile(events));
   queue = operation;
   return operation;
 }

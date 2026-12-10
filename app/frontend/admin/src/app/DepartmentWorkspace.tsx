@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Building2, CalendarDays, MessageSquare, ScrollText, ShieldCheck } from 'lucide-react';
+import { Bell, Building2, CalendarDays, MessageSquare, ScrollText, ShieldCheck } from 'lucide-react';
 import { OrganizationContent } from '../features/departments/OrganizationContent';
 import { OrganizationFeedback } from '../features/departments/OrganizationFeedback';
 import { MemberImport } from '../features/departments/MemberImport';
 import { PersonalPassword } from '../features/departments/PersonalPassword';
 import { DepartmentTreeActions } from '../features/departments/DepartmentTreeActions';
 import { DepartmentAudit } from '../features/departments/DepartmentAudit';
+import { OrganizationNotifications } from '../features/notifications/OrganizationNotifications';
+import { useOrganizationNotifications } from '../features/notifications/useOrganizationNotifications';
 import { api } from '../shared/services/api';
 import { Empty, EmptyOrError, ErrorBar, WorkspaceShell } from '../shared/components/shell';
 import { allowedActions, isDestructive, type RowAction } from '../shared/domain/departmentPermissions';
@@ -14,13 +16,13 @@ import type { AdminMe } from '../shared/models/api';
 
 type Department = { tenantId: number; organizationCode: string; organizationName: string; id: number; parentId: number | null; name: string; publicDepartmentId: number; highRisk: boolean };
 type Account = { id: number; userId: number | null; personnelNumber: string; role: string; status: string; passwordExpiresAt: string | null };
-type Section = 'departments' | 'content' | 'feedback' | 'password' | 'audit';
+type Section = 'departments' | 'content' | 'feedback' | 'notifications' | 'password' | 'audit';
 type Action = 'reset' | 'unbind' | 'revoke';
 
 const ACTION_LABEL: Record<Action, string> = { reset: '重置初始密码', unbind: '强制解绑', revoke: '撤销成员账号' };
 const ROLE_LABEL: Record<string, string> = { primary: '主管理员', admin: '管理员', member: '成员' };
 const STATUS_LABEL: Record<string, string> = { active: '已申领', pending: '待申领', revoked: '已撤销' };
-const TITLES: Record<Section, string> = { departments: '部门管理', content: '组织日程与待办', feedback: '组织反馈', password: '个人账号密码', audit: '部门审计' };
+const TITLES: Record<Section, string> = { departments: '部门管理', content: '组织日程与待办', feedback: '组织反馈', notifications: '站内通知', password: '个人账号密码', audit: '部门审计' };
 
 export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me: AdminMe; onLogout: () => void }) {
   const [section, setSection] = useState<Section>('departments');
@@ -57,6 +59,10 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
   const accounts = accountScope && accountData.path === accountScope ? accountData.rows : [];
   const isPrimaryHere = !!current && accounts.some(a => a.role === 'primary' && a.userId === me.id);
   const { confirm, confirmNode } = useConfirmDialog();
+  // 站内通知入口放在部门工作台：通知由服务端按个人账号（user_id）写入，
+  // 不随当前选择的部门变化；账号切换时整个工作台卸载并重新加载，不会串账号。
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const notifications = useOrganizationNotifications({ token, onUnreadChange: setUnreadNotifications });
 
   const refresh = useCallback(async () => {
     const list = await api.get<Department[]>('/department-admin/departments', token);
@@ -240,13 +246,14 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
       { id: 'departments', label: '部门管理', icon: <Building2 size={18} /> },
       { id: 'content', label: '组织日程与待办', icon: <CalendarDays size={18} /> },
       { id: 'feedback', label: '组织反馈', icon: <MessageSquare size={18} /> },
+      { id: 'notifications', label: '站内通知', icon: <Bell size={18} />, badge: unreadNotifications },
       { id: 'password', label: '个人账号密码', icon: <Building2 size={18} /> },
       { id: 'audit', label: '部门审计', icon: <ScrollText size={18} /> },
     ]} active={section} onNavigate={id => { clearForms(); setSection(id as Section); }} onLogout={onLogout}>
     <ErrorBar message={error} onClose={() => setError('')} />
     {notice && <div className="alert" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice('')}>×</button></div>}
     {section === 'password' && <PersonalPassword token={token} />}
-    {section !== 'password' && <section className="panel">
+    {section !== 'password' && section !== 'notifications' && <section className="panel">
       <div className="panel-head"><h2>选择部门</h2><p>可选择任一有权管理的部门；选择部门只是选择操作对象，不改变登录账号。</p></div>
       {departments.length ? <div style={{ padding: '16px 22px' }}>
         <select aria-label="选择部门" value={selected ?? ''} onChange={e => { setSelected(Number(e.target.value)); setForm('member'); setNumber(''); setPassword(''); setChildName(''); setError(''); clearForms(); }}>
@@ -255,10 +262,11 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
         {current && <p className="subtle" style={{ marginTop: 10 }}>
           {current.highRisk ? '你可在本部门及其所有下级部门执行高危操作。' : '你是后增加的管理员：可进行日常管理，高危操作仅限主管理员。'}
         </p>}
-      </div> : <Empty text="当前没有可管理的部门。" />}
+      </div> : <Empty text="当前没有可管理的部门。若组织已注销，你仍可在「站内通知」查看相关通知。" />}
     </section>}
     {current && section === 'audit' && <DepartmentAudit key={current.tenantId} token={token} path={`/department-admin/organizations/${current.tenantId}/audit`} />}
     {current && section === 'feedback' && <OrganizationFeedback key={current.tenantId} token={token} tenant={current.tenantId} />}
+    {section === 'notifications' && <OrganizationNotifications controller={notifications} />}
     {current && section === 'content' && <OrganizationContent key={current.tenantId} token={token} tenant={current.tenantId} departments={departments} />}
     {current && section === 'departments' && <>
       <DepartmentTreeActions key={current.id} token={token} current={current} departments={departments} onChanged={refresh} />

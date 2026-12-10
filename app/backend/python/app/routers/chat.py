@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 from functools import lru_cache
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 
 from ..agent.provider import llm_provider
-from ..agent.runner import AgentRequest, LangChainAgentRunner
+from ..agent.contracts import AgentRequest
+from ..agent.runner import LangChainAgentRunner
 from ..agent.streaming import ChatStreamingService, _sse
 from ..services.chat_memory import ChatContextLimitReached
 from ..config import settings
@@ -28,8 +30,17 @@ class _LeasedStreamingResponse(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
+            # Starlette does not close the body iterator when ``send`` fails.
+            # Closing it here cancels the upstream model call/heartbeat loop
+            # before the lease is released.
+            aclose = getattr(self.body_iterator, "aclose", None)
+            if aclose is not None:
+                try:
+                    await aclose()
+                except BaseException:
+                    pass
             if self._lease is not None:
-                self._lease.close()
+                await run_in_threadpool(self._lease.close)
 
 
 @lru_cache(maxsize=1)
@@ -45,8 +56,12 @@ def _streaming_service() -> ChatStreamingService:
 
 
 @router.get("/ai/conversations", response_model=list[ChatConversationOut])
-def list_conversations(user: AuthenticatedUser = Depends(user_from_token)):
-    return chat_service.list_conversations(user.id)
+def list_conversations(
+    limit: int = Query(default=settings.chat_conversation_page_limit, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    user: AuthenticatedUser = Depends(user_from_token),
+):
+    return chat_service.list_conversations(user.id, limit=limit, offset=offset)
 
 
 @router.post("/ai/conversations", response_model=ChatConversationOut)
@@ -55,8 +70,13 @@ def create_conversation(user: AuthenticatedUser = Depends(user_from_token)):
 
 
 @router.get("/ai/conversations/{conversation_id}/messages", response_model=list[ChatMessageOut])
-def list_messages(conversation_id: int, user: AuthenticatedUser = Depends(user_from_token)):
-    return chat_service.list_messages(user.id, conversation_id)
+def list_messages(
+    conversation_id: int,
+    limit: int = Query(default=settings.chat_message_page_limit, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    user: AuthenticatedUser = Depends(user_from_token),
+):
+    return chat_service.list_messages(user.id, conversation_id, limit=limit, offset=offset)
 
 
 @router.delete("/ai/conversations/{conversation_id}")
@@ -69,7 +89,7 @@ def delete_conversation(conversation_id: int, user: AuthenticatedUser = Depends(
 async def chat(body: ChatInput, user: AuthenticatedUser = Depends(user_from_token)):
     if not settings.dashscope_api_key:
         raise HTTPException(503, "AI 对话暂未配置")
-    lease = chat_lease.acquire(user.id, body.conversation_id)
+    lease = await run_in_threadpool(chat_lease.acquire, user.id, body.conversation_id)
     try:
         conversation_id, prepared, system_prompt, skills, prior_reply = await chat_service.prepare_chat(body, user, lease)
         if prior_reply is not None:
@@ -93,46 +113,53 @@ async def chat(body: ChatInput, user: AuthenticatedUser = Depends(user_from_toke
         raise HTTPException(502, "纪灵暂时无法回复，请稍后再试") from exc
     finally:
         if lease is not None:
-            lease.close()
+            await run_in_threadpool(lease.close)
 
 
 @router.post("/ai/chat/stream")
 async def chat_stream(body: ChatInput, user: AuthenticatedUser = Depends(user_from_token)):
     if not settings.dashscope_api_key:
         raise HTTPException(503, "AI 对话暂未配置")
-    lease = chat_lease.acquire(user.id, body.conversation_id)
+    lease = await run_in_threadpool(chat_lease.acquire, user.id, body.conversation_id)
     try:
         conversation_id, prepared, system_prompt, skills, prior_reply = await chat_service.prepare_chat(body, user, lease)
         if prior_reply is not None:
             if lease is not None:
-                lease.close()
+                await run_in_threadpool(lease.close)
             async def replay():
                 yield _sse("content.delta", {"delta": prior_reply, "sequence": 1})
                 yield _sse("complete", {})
             return StreamingResponse(replay(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
     except BaseException as exc:
         if lease is not None:
-            lease.close()
+            await run_in_threadpool(lease.close)
         if isinstance(exc, ChatContextLimitReached):
             raise HTTPException(413, "上下文接近模型上限，请开启新会话后继续") from exc
         raise
 
     async def events():
+        stream = _streaming_service().stream_message(
+            user_id=user.id,
+            conversation_id=conversation_id,
+            messages=prepared.messages,
+            system_prompt=prepared.system_prompt,
+            memory_system_prompt=system_prompt,
+            skills=skills,
+            memory_compacted=prepared.compacted,
+            lease=lease,
+        )
         try:
-            async for event in _streaming_service().stream_message(
-                user_id=user.id,
-                conversation_id=conversation_id,
-                messages=prepared.messages,
-                system_prompt=prepared.system_prompt,
-                memory_system_prompt=system_prompt,
-                skills=skills,
-                memory_compacted=prepared.compacted,
-                lease=lease,
-            ):
+            async for event in stream:
                 yield event
         finally:
+            aclose = getattr(stream, "aclose", None)
+            if aclose is not None:
+                try:
+                    await aclose()
+                except BaseException:
+                    pass
             if lease is not None:
-                lease.close()
+                await run_in_threadpool(lease.close)
 
     return _LeasedStreamingResponse(
         events(),

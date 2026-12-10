@@ -15,10 +15,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 final class AvatarImage {
+    /** Conservative fallback used by direct callers; the service applies its configured budget. */
+    static final int DEFAULT_MAX_PIXELS = 20_000_000;
+
     private AvatarImage() {}
 
     static byte[] normalize(byte[] data, int maxBytes) {
+        return normalize(data, maxBytes, DEFAULT_MAX_PIXELS);
+    }
+
+    static byte[] normalize(byte[] data, int maxBytes, int maxPixels) {
         if (data.length == 0 || data.length > maxBytes) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "头像文件超过大小限制");
+        if (maxPixels < 1) throw new IllegalArgumentException("invalid pixel budget");
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) throw new IllegalArgumentException("unsupported image");
@@ -28,7 +36,10 @@ final class AvatarImage {
                 if (!java.util.Set.of("jpeg", "jpg", "png", "webp").contains(format) || animated(data, format)) throw new IllegalArgumentException("unsupported image");
                 reader.setInput(input, false, false);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width <= 0 || height <= 0 || (long) width * height > 40_000_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "图片像素尺寸过大");
+                if (width <= 0 || height <= 0 || (long) width * height > maxPixels) {
+                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                            "图片像素尺寸过大，最多支持 " + maxPixels + " 像素");
+                }
                 BufferedImage image = reader.read(0);
                 int orientation = 1;
                 try {

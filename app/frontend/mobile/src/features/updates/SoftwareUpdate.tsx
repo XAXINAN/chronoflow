@@ -3,12 +3,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { styles } from '../../shared/styles/appStyles';
 import type { UpdateInfo, UpdateStatus } from './softwareUpdate';
 
-// 注意：本文件为重建版本。原文件在一次误操作中被删除，且工作区没有版本控制记录。
-// 重建依据是固定下来的调用契约：
-//   - AppContent.tsx 中的调用签名（visible / info / status / onClose / onStart / onPause / onInstall）
-//   - useAppUpdateController.ts 中的状态流转与提示文案
-//   - softwareUpdate.ts 中的 UpdateInfo / UpdateStatus 字段
-// 行为（下载、暂停、续传、安装跳转）全部由 controller 承担，这里只做展示与按钮分发。
+// 只负责展示与按钮分发；下载、暂停、续传、安装跳转由 useAppUpdateController 承担。
+// 安装可用性必须使用与版本绑定的状态（见 updateBinding.ts），不要仅凭 status === 'complete' 判断。
 type Props = {
   visible: boolean;
   info: UpdateInfo | null;

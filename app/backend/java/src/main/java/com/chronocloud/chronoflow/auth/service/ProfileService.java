@@ -6,6 +6,7 @@ import com.chronocloud.chronoflow.auth.repository.ProfileRepository;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProfileService {
     private final ProfileRepository repository;
     private final ProfileDataService profileData;
+    @Value("${AVATAR_CLEANUP_GRACE_SECONDS:60}") private int cleanupGraceSeconds;
 
     public ProfileService(ProfileRepository repository, ProfileDataService profileData) { this.repository = repository; this.profileData = profileData; }
 
@@ -53,14 +55,20 @@ public class ProfileService {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         if (repository.departmentAccountCount(userId) > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "请先解绑全部部门账号；主管理员需先完成交接");
         OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
-        queueAvatarDelete(rows.getFirst(),now);
-        repository.pendingAvatarKeys(userId).forEach(key->queueAvatarDelete(key,now));
+        queueAvatarDelete(rows.getFirst(), now);
+        // Pending staging keys are still writable through their presigned PUT URL
+        // until expiry, so defer their deletion until after that authorization can
+        // no longer recreate the object.
+        repository.pendingAvatarKeys(userId).forEach(pending -> {
+            OffsetDateTime afterExpiry = pending.expires() == null ? now : pending.expires().plusSeconds(Math.max(1, cleanupGraceSeconds));
+            queueAvatarDelete(pending.key(), afterExpiry.isBefore(now) ? now : afterExpiry);
+        });
         repository.deleteAccountData(userId);
         return Map.of("ok",true);
     }
 
-    private void queueAvatarDelete(String key,OffsetDateTime now) {
-        if(key!=null&&!key.isBlank()) repository.queueAvatarDelete(key,now);
+    private void queueAvatarDelete(String key,OffsetDateTime when) {
+        if(key!=null&&!key.isBlank()) repository.queueAvatarDeleteAt(key,when);
     }
 
     @Transactional

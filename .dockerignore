@@ -1,0 +1,2 @@
+# No image builds from the repository root. Each service has a restricted context.
+**

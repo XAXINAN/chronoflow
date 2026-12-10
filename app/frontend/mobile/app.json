@@ -15,10 +15,10 @@
     },
     "plugins": [
       "expo-notifications",
-      "./plugins/withChronoflowReleaseSigning",
+      "./plugins/withChronoflowReleaseSigning.cjs",
       "expo-secure-store",
-      "./plugins/withChronoflowSplash",
-      "./plugins/withChronoflowUpdater",
+      "./plugins/withChronoflowSplash.cjs",
+      "./plugins/withChronoflowUpdater.cjs",
       [
         "expo-camera",
         {

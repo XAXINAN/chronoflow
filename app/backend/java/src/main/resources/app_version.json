@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "1.0.6",
-  "version_code": 26,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.6.apk",
-  "sha256": "PENDING_BUILD",
-  "size_bytes": 0,
-  "notes": "区分组织日程与个人日程的视觉样式，优化日历浏览体验。"
+  "version": "1.0.7",
+  "version_code": 27,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.7.apk",
+  "sha256": "740ec207c93f6a8f5fed5e4c98ce98afa7dad8e893e6883a3466436a99c3fee3",
+  "size_bytes": 103884959,
+  "notes": "完善分页加载、地图授权说明、组织待办与提醒刷新；更新下载包会校验版本与哈希，凭证变更后需重新登录。"
 }

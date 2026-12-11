@@ -48,7 +48,14 @@ export function useEventController(token: string | null, events: EventItem[], se
   async function saveEvent() {
     if (!token || eventSavePending.current) return;
     if (notes.length > EVENT_NOTES_MAX_LENGTH) { Alert.alert('备注过长', `备注最多 ${EVENT_NOTES_MAX_LENGTH} 个字符，请精简后再保存。`); return; }
-    if (!title.trim() || !place || !Number.isFinite(new Date(startAt).getTime()) || (repeat && (!repeatEvery.trim() || (endType === 'count' && !endValue.trim()))) || (reminderOn && reminderAhead && !reminderMinutes.trim())) { Alert.alert('请填写必填项', '请填写标有红色 * 的必填项。'); return; }
+    // 逐项校验并指出具体缺项：地点同样是必填（服务端要求 place_name 与经纬度），
+    // 统一提示“请填写标有红色 * 的必填项”会让只填了名称和时间的用户无从下手。
+    if (!title.trim()) { Alert.alert('请填写日程名称', '日程名称为必填项。'); return; }
+    if (!Number.isFinite(new Date(startAt).getTime())) { Alert.alert('请选择日期和时间', '日期和时间为必填项。'); return; }
+    if (!place) { Alert.alert('请选择地点', placeText.trim() ? '请输入地点并在搜索结果或地图中点选一个地点。' : '地点为必填项，请搜索或使用地图选点。'); return; }
+    if (repeat && !repeatEvery.trim()) { Alert.alert('请填写重复间隔', '重复日程需要填写每隔几天/周/月/年重复。'); return; }
+    if (repeat && endType === 'count' && !endValue.trim()) { Alert.alert('请填写重复次数', '按次数结束的重复日程需要填写次数。'); return; }
+    if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数', '提前提醒需要填写分钟数。'); return; }
     const recurrence: Recurrence | null = repeat ? { interval: Math.max(1, Number(repeatEvery) || 1), unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : Math.max(1, Number(endValue) || 1) } : null;
     // 用设备时区偏移（而不是 UTC）发送开始时间：服务端按该偏移取本地日期校验重复日程结束日期。
     const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0) };

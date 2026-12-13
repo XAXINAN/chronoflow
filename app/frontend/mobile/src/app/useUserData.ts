@@ -7,6 +7,9 @@ import { DEFAULT_PAGE_LIMIT, MAX_PAGE_FETCHES, collectPages } from '../shared/do
 import type { CollectedPages } from '../shared/domain/pagination';
 import type { AccountProfile, EventItem, TodoItem } from '../shared/models/api';
 import { syncReminders } from '../features/calendar/syncReminders';
+import { clearSystemCalendarData } from '../features/calendar/systemCalendarSync';
+import { clearWidgetData, publishWidgetData } from '../features/widget/publishWidget';
+import { buildWidgetData } from '../features/widget/widgetData';
 
 /**
  * 回到前台时，数据在这个时长内视为新鲜：只补提醒，不重复全量拉取。
@@ -81,6 +84,10 @@ export function useUserData(token: string | null) {
       setTodos(todosResult.items);
       setAccount(profile);
       lastLoadedAt.current = Date.now();
+      // 桌面组件只展示标题和待办，不写入令牌；失败不应影响主流程。
+      void publishWidgetData(buildWidgetData(
+        eventsResult.items, todosResult.items, new Date(), profile.id,
+      )).catch(() => {});
 
       const truncated = eventsResult.status === 'truncated' || todosResult.status === 'truncated';
       if (truncated && !truncatedShown.current) {
@@ -101,6 +108,9 @@ export function useUserData(token: string | null) {
   const clear = useCallback(() => {
     generation.current += 1;
     setEvents([]); setTodos([]); setAccount(null);
+    void clearWidgetData().catch(() => {});
+    // 退出/切换账号时删除同步到系统日历的个人日程，避免下一位使用者看到。
+    void clearSystemCalendarData().catch(() => {});
     latestEvents.current = [];
     reminderLimitShown.current = false;
     truncatedShown.current = false;

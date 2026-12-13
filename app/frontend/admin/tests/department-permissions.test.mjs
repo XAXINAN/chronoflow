@@ -1,10 +1,10 @@
 // 部门账号权限矩阵测试：确保 UI 不会展示越权操作。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { allowedActions } = await import(path.join(here, '..', 'src', 'shared', 'domain', 'departmentPermissions.ts'));
+const { allowedActions } = await import(pathToFileURL(path.join(here, '..', 'src', 'shared', 'domain', 'departmentPermissions.ts')).href);
 
 const kinds = (account, ctx) => allowedActions(account, ctx).map(action => action.kind);
 

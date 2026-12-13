@@ -1,11 +1,15 @@
 package com.chronocloud.chronoflow.todo.service;
 
+import com.chronocloud.chronoflow.attachment.model.AttachmentView;
+import com.chronocloud.chronoflow.attachment.service.AttachmentService;
 import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.todo.model.TodoRequest;
 import com.chronocloud.chronoflow.todo.model.TodoResponse;
 import com.chronocloud.chronoflow.todo.repository.TodoRepository;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,21 +18,30 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.stereotype.Service
 public class TodoService {
     private final TodoRepository repository;
+    private final AttachmentService attachments;
 
-    public TodoService(TodoRepository repository) {
+    public TodoService(TodoRepository repository, AttachmentService attachments) {
         this.repository = repository;
+        this.attachments = attachments;
     }
 
     public Pagination.PageResult<TodoResponse> list(long userId, Integer limit, Integer offset) {
         var page = Pagination.page(limit, offset);
         long total = repository.count(userId);
-        return page.result(repository.list(userId, page.limit(), page.offset()), total);
+        List<TodoResponse> items = repository.list(userId, page.limit(), page.offset());
+        Map<Long, List<AttachmentView>> views = attachments.viewsForTodos(userId,
+                items.stream().map(TodoResponse::id).toList());
+        return page.result(items.stream()
+                .map(todo -> todo.withAttachments(views.getOrDefault(todo.id(), List.of())))
+                .toList(), total);
     }
 
+    @Transactional
     public TodoResponse create(long userId, TodoRequest body) {
         validate(body.title(), body.due_at(), body.place_name(), body.latitude(), body.longitude());
         long id = repository.create(userId, body);
-        return repository.find(id, userId, false);
+        attachments.bindNewTodo(userId, id, body.attachment_ids());
+        return withAttachments(userId, repository.find(id, userId, false));
     }
 
     @Transactional
@@ -48,15 +61,43 @@ public class TodoService {
         if (body.containsKey("place_name")) values.put("place_name", place);
         if (body.containsKey("latitude")) values.put("latitude", latitude);
         if (body.containsKey("longitude")) values.put("longitude", longitude);
-        if (values.isEmpty()) return old;
-        repository.update(todoId, userId, values);
-        return repository.find(todoId, userId, false);
+        if (!values.isEmpty()) repository.update(todoId, userId, values);
+        // Attachment-only PATCH requests must not be swallowed by the early
+        // return that used to exist for an empty scalar update. A key present
+        // with null keeps the current set; [] clears it.
+        if (body.containsKey("attachment_ids")) {
+            attachments.bindToTodo(userId, todoId, integerList(body.get("attachment_ids")));
+        }
+        if (values.isEmpty() && !body.containsKey("attachment_ids")) return withAttachments(userId, old);
+        return withAttachments(userId, repository.find(todoId, userId, false));
     }
 
+    @Transactional
     public Map<String, Boolean> delete(long userId, long todoId) {
+        repository.find(todoId, userId, true);
+        attachments.queueForTodo(userId, todoId);
         int deleted = repository.delete(todoId, userId);
         if (deleted == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Todo not found");
         return Map.of("deleted", true);
+    }
+
+    private TodoResponse withAttachments(long userId, TodoResponse todo) {
+        return todo.withAttachments(attachments.viewsForTodo(userId, todo.id()));
+    }
+
+    private static List<Integer> integerList(Object value) {
+        if (value == null) return null;
+        if (!(value instanceof List<?> list)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "attachment_ids must be an array");
+        }
+        List<Integer> ids = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Number number) || number.doubleValue() != number.intValue()) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "附件 ID 无效");
+            }
+            ids.add(number.intValue());
+        }
+        return ids;
     }
 
     private static void validate(String title, OffsetDateTime dueAt, String place, Double latitude, Double longitude) {

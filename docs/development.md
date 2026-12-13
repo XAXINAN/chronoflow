@@ -191,5 +191,6 @@ cd app/frontend/admin  && npm test     # 3 个文件
 
 - `database/migrations/20261210_tenant_scoped_relations.sql`：为 `organization_memberships`、`join_requests` 增加 `(tenant_id, id)` 复合外键。执行前先以 `--single-transaction` 运行，脚本会在任何 DDL 之前检查跨租户/悬空行并中止；已有跨租户数据需人工核对后修正，脚本不会自动删除。回滚语句写在文件头注释中。
 - `database/migrations/20261210_organization_feedback_retention.sql`：以数据库注释记录组织反馈的保留与去标识契约，可重复执行。
+- `database/migrations/20261212_event_todo_attachments.sql`：新增个人日程/待办附件、上传意图和对象清理队列表。执行前备份；新空库的 `schema.sql` 已包含同一结构，不要重复执行。完成后必须重跑 `database/scripts/provision-app-role.sql`，否则运行角色对新表无权限。
 
 `database/schema.sql` 的基线尚未包含这两个迁移（由数据库负责人统一合并），新空库初始化后需按顺序补跑，否则上述约束和注释缺失。

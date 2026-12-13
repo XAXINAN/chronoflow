@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../shared/services/api';
 import type { Organization } from '../../shared/models/api';
-import { flattenOrganizations } from './organizations';
+import { flattenOrganizations } from './organizationTree';
 
 export function useOrganizations() {
   const [orgs, setOrgs] = useState<Organization[]>([]);

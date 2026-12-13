@@ -9,6 +9,8 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
@@ -39,26 +41,63 @@ public class ProfileDataService {
     }
 
     public String avatarUrl(String key) {
-        if (key == null || key.isBlank() || bucket.isBlank() || accessKey.isBlank() || accessSecret.isBlank()) return null;
-        try {
-            var builder = OSSClient.newBuilder().region(region)
-                    .credentialsProvider(new StaticCredentialsProvider(accessKey, accessSecret));
-            if (!endpoint.isBlank()) builder.endpoint(endpoint);
-            limits(builder);
-            try (OSSClient client = builder.build()) {
-                return client.presign(GetObjectRequest.newBuilder().bucket(bucket).key(key).build(),
-                        PresignOptions.newBuilder().expiration(Duration.ofSeconds(readTtl)).build()).url();
-            }
+        if (key == null || key.isBlank()) return null;
+        String url = signedReadUrl(key, null, null, readTtl);
+        if (url == null) log.warn("Could not sign avatar read URL");
+        return url;
+    }
+
+    /** A stored object and the response headers its signed GET must carry. */
+    public record ReadTarget(String key, String contentType, String contentDisposition) {}
+
+    /**
+     * Signs one private object for a short-lived GET. Signing is local (no OSS
+     * request), but a client is still built; batch callers should use
+     * {@link #signedReadUrls(List, int)} instead.
+     */
+    public String signedReadUrl(String key, String contentType, String contentDisposition, int ttlSeconds) {
+        if (key == null || key.isBlank() || !storageConfigured()) return null;
+        try (OSSClient client = storageClient()) {
+            return signReadUrl(client, key, contentType, contentDisposition, ttlSeconds);
         } catch (Exception e) {
-            log.warn("Could not sign avatar read URL: {}", e.getClass().getSimpleName());
+            log.warn("Could not sign object read URL: {}", e.getClass().getSimpleName());
             return null;
         }
     }
 
-    boolean storageConfigured() { return !bucket.isBlank() && !accessKey.isBlank() && !accessSecret.isBlank(); }
-    String bucket() { return bucket; }
-    OSSClient storageClient() {
-        if (!storageConfigured()) throw new IllegalStateException("Avatar storage is not configured");
+    /**
+     * Signs many private objects with a single client. List responses embed up
+     * to five attachments per item, so signing each URL with its own client
+     * would make one page build hundreds of HTTP clients.
+     */
+    public Map<String, String> signedReadUrls(List<ReadTarget> targets, int ttlSeconds) {
+        Map<String, String> urls = new java.util.LinkedHashMap<>();
+        if (targets == null || targets.isEmpty() || !storageConfigured()) return urls;
+        try (OSSClient client = storageClient()) {
+            for (ReadTarget target : targets) {
+                if (target == null || target.key() == null || target.key().isBlank()) continue;
+                String url = signReadUrl(client, target.key(), target.contentType(), target.contentDisposition(), ttlSeconds);
+                if (url != null) urls.put(target.key(), url);
+            }
+        } catch (Exception e) {
+            log.warn("Could not sign object read URLs: {}", e.getClass().getSimpleName());
+        }
+        return urls;
+    }
+
+    private String signReadUrl(OSSClient client, String key, String contentType, String contentDisposition, int ttlSeconds) {
+        var request = GetObjectRequest.newBuilder().bucket(bucket).key(key);
+        if (contentType != null && !contentType.isBlank()) request.responseContentType(contentType);
+        if (contentDisposition != null && !contentDisposition.isBlank()) request.responseContentDisposition(contentDisposition);
+        request.responseCacheControl("private, max-age=300");
+        return client.presign(request.build(),
+                PresignOptions.newBuilder().expiration(Duration.ofSeconds(Math.max(60, ttlSeconds))).build()).url();
+    }
+
+    public boolean storageConfigured() { return !bucket.isBlank() && !accessKey.isBlank() && !accessSecret.isBlank(); }
+    public String bucket() { return bucket; }
+    public OSSClient storageClient() {
+        if (!storageConfigured()) throw new IllegalStateException("Object storage is not configured");
         var builder = OSSClient.newBuilder().region(region).credentialsProvider(new StaticCredentialsProvider(accessKey, accessSecret));
         if (!endpoint.isBlank()) builder.endpoint(endpoint);
         limits(builder);

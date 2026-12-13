@@ -1,6 +1,36 @@
 # 工作交接
 
-**更新：** 2026-12-10。本文描述当前工作区，不代表生产环境已部署或完成验收。
+**更新：** 2026-12-12。本文描述当前工作区，不代表生产环境已部署或完成验收。
+
+## 2026-12-13 iOS 分享扩展
+
+iOS 使用 `expo-share-intent@9` 生成 Share Extension（仅图片），`disableAndroid: true` 保留 Android 自有 `ShareActivity`。`ShareIntentProvider` 只在 iOS 渲染；`useIncomingShareIos` 读取共享文件后复用新建日程/待办与附件上传流程。已通过 TypeScript 与插件配置检查；Windows 无法构建/真机验收，需 EAS + Apple Developer。`app.json` 为 1.0.12 / versionCode 32 / buildNumber 10。
+
+## 2026-12-13 系统分享截图
+
+Android 新增 `ShareActivity`（`ACTION_SEND` + `image/*`），系统截屏后的分享面板会出现「时纪流」。收到图片后复制到应用缓存并写入待处理记录，主界面启动/前台时由 `ChronoflowShare` 原生模块取走，弹窗让用户选择新建日程或新建待办，再把本地图片作为附件上传；超过 15 MB 或超过 24 小时的分享会被拒绝/视为过期。iOS 未提供 Share Extension。
+
+验证：`cmd package query-activities` 能查到 `.share.ShareActivity`；用 MediaStore 图片模拟分享后成功生成缓存文件与待处理记录，App 启动后弹出「收到截图」并可进入新建日程编辑器。联网后复测成功：分享图片上传为 205 KB 的日程附件。`app.json` 已提升到 1.0.12 / versionCode 32 / buildNumber 10。
+
+## 2026-12-12 系统日历同步
+
+已加入「我的 → 设置 → 同步到系统日历」：使用 `expo-calendar` 创建本机专用「时纪流」日历，把个人日程按最近 30 天至未来 180 天展开写入（重复规则与跳过日期由 `nextOccurrence` 展开，每条按时间点显示（开始时间与结束时间相同）），并通过 AsyncStorage 中的发生记录做增量创建/更新/删除。关闭同步、退出登录、切换账号或撤回同意时删除专用日历；组织日程不同步。
+
+验证：移动端 typecheck、32 个测试文件和规则检查通过。Android debug 包（1.0.10 / versionCode 30）已真机验证：授予日历权限后创建本地账户日历「时纪流」并写入当天 5 条日程（开始时间与结束时间相同，备注同步）；新建日程后系统日历自动新增，改名后同一系统事件更新，删除后系统事件消失；关闭同步后「时纪流」日历被删除。测试机无网络，验证时通过本机代理访问生产 API。**`expo-calendar` 是原生模块，必须重新构建 Android/iOS 安装包**；iOS 只做了 TypeScript 检查，未构建未验收；尚未发布 APK、未更新 `app_version.json`。
+
+## 2026-12-12 桌面组件
+
+已加入 Android/iOS 桌面组件：展示今日日程和未完成待办，Android 可直接勾选。Android 使用原生 RemoteViews（`native/widget` + 配置插件），勾选时立即显示打勾并从组件移除，动作写入本地队列，App 启动/前台补发 PATCH；iOS 使用 `expo-widgets`（勾选写入组件持久化 props，App 打开时通过 `getTimeline()` 补同步）。设置页新增「添加桌面组件」入口。
+
+2026-12-12 改版：Android 改为 4×2，顶部「日程 / 待办」标签切换，每类最多显示 3 条并均分高度，超出时底栏显示「还有 N 项」；iOS 同步支持标签切换。改版时发现 `RemoteViews` 不允许 `<View>`，原布局分隔线导致组件加载失败、桌面只显示空白卡片；已改用 `TextView` 分隔线。另补装 `expo-splash-screen`，修复桌面组件冷启动进程因缺少 `SplashScreenManager` 崩溃的问题。
+
+验证：Android debug 包已安装到测试机，原生组件显示今日日程/待办；点击勾选后**立即显示打勾**，约 280ms 后从组件移除，且不依赖 App/JS 进程；打开 App 后本地队列补发 PATCH，服务器确认对应待办 `completed=true`。4×2 改版后的布局已通过编译，组件选择器也重新列出了「时纪流 4×2」；仍需在真机重新添加组件确认最终视觉与标签切换。`app.json` 为 1.0.10 / versionCode 30 / buildNumber 8；未发布 APK、未更新 `app_version.json`。iOS 仅通过 TypeScript 检查，Windows 无法执行 iOS prebuild/build，需 EAS + Apple 账号后验收。
+
+## 2026-12-12 个人日程/待办附件
+
+已实现个人日程与待办的附件功能：每条最多 5 个、单个 ≤15 MB，支持 JPEG/PNG/WebP、PDF、Word、Excel、PowerPoint 和纯文本。后端采用预签名直传 OSS staging → HEAD 校验 → 服务端 CopyObject 到最终 key 的两阶段流程，新增 `attachments`、`attachment_upload_intents`、`attachment_object_cleanups` 三张表；事件/待办响应内嵌 15 分钟签名地址，文档强制下载。移动端新增 `expo-document-picker`、附件选择/上传/预览组件和事件/待办表单入口。
+
+验证：前端 `npm run verify` 全部通过（移动端 30 个测试文件、管理端 6 个）；Java 92 项单元测试通过；**`BusinessApiIntegrationTest` 与迁移测试因本机无 Docker 未运行**，需在有 Docker 的环境补跑 `./mvnw -o verify`。**Android 安装包尚未重新构建**；`expo-document-picker` 是原生模块且 OTA 关闭，必须构建新包（`app.json` 已提升到 1.0.8 / versionCode 28 / buildNumber 6）后才能在真机使用文档附件。部署前需执行 `database/migrations/20261212_event_todo_attachments.sql` 并重跑 `provision-app-role.sql`。
 
 ## 本轮执行计划
 

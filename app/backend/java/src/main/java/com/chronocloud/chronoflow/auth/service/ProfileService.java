@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.attachment.service.AttachmentService;
 import com.chronocloud.chronoflow.auth.model.NicknameRequest;
 import com.chronocloud.chronoflow.auth.repository.ProfileRepository;
 
@@ -15,9 +16,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProfileService {
     private final ProfileRepository repository;
     private final ProfileDataService profileData;
+    private final AttachmentService attachments;
     @Value("${AVATAR_CLEANUP_GRACE_SECONDS:60}") private int cleanupGraceSeconds;
 
-    public ProfileService(ProfileRepository repository, ProfileDataService profileData) { this.repository = repository; this.profileData = profileData; }
+    public ProfileService(ProfileRepository repository, ProfileDataService profileData,
+            AttachmentService attachments) {
+        this.repository = repository;
+        this.profileData = profileData;
+        this.attachments = attachments;
+    }
 
     public Map<String, Object> me(long userId) {
         var u = repository.find(userId);
@@ -63,6 +70,10 @@ public class ProfileService {
             OffsetDateTime afterExpiry = pending.expires() == null ? now : pending.expires().plusSeconds(Math.max(1, cleanupGraceSeconds));
             queueAvatarDelete(pending.key(), afterExpiry.isBefore(now) ? now : afterExpiry);
         });
+        // Queue every attachment object before the event/todo rows (and their
+        // cascaded attachment rows) disappear; otherwise object keys are lost
+        // and the OSS objects leak.
+        attachments.deleteAllForUser(userId);
         repository.deleteAccountData(userId);
         return Map.of("ok",true);
     }

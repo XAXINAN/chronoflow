@@ -3,8 +3,10 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import type { AlertButton } from 'react-native';
 import { styles } from '../styles/appStyles';
 
-type Dialog = { title: string; message?: string; buttons: AlertButton[] };
-type DialogApi = { alert: (title: string, message?: string, buttons?: AlertButton[]) => void };
+/** 在 React Native 原生按钮样式之外，允许显式把多个选项都显示为主按钮（黑色）。 */
+export type AppDialogButton = AlertButton & { primary?: boolean };
+type Dialog = { title: string; message?: string; buttons: AppDialogButton[] };
+type DialogApi = { alert: (title: string, message?: string, buttons?: AppDialogButton[]) => void };
 const DialogContext = createContext<DialogApi | null>(null);
 
 /**
@@ -19,14 +21,14 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
 
-  const alert = useCallback((title: string, message?: string, buttons?: AlertButton[]) => {
+  const alert = useCallback((title: string, message?: string, buttons?: AppDialogButton[]) => {
     setQueue(current => [...current, { title, message, buttons: buttons?.length ? buttons : [{ text: '知道了' }] }]);
   }, []);
 
   const api = useMemo(() => ({ alert }), [alert]);
   const dialog = queue.length > 0 ? queue[0] : null;
 
-  const choose = useCallback((button: AlertButton) => {
+  const choose = useCallback((button: AppDialogButton) => {
     setQueue(current => current.slice(1));
     // 直接调用：弹窗已关闭，用户意图立即生效。
     button.onPress?.();
@@ -50,16 +52,18 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
             {!!dialog.message && <Text style={styles.promptBody}>{dialog.message}</Text>}
             <View style={styles.promptActions}>
               {dialog.buttons.map((button, index) => {
-                const secondary = button.style === 'cancel'
-                  || (dialog.buttons.length > 1 && index < dialog.buttons.length - 1 && button.style !== 'destructive');
+                const danger = button.style === 'destructive';
+                const primary = !danger && button.style !== 'cancel'
+                  && (button.primary === true || index === dialog.buttons.length - 1);
+                const secondary = !danger && !primary;
                 return <Pressable
                   key={`${index}-${button.text}`}
                   accessibilityRole="button"
                   accessibilityLabel={button.text || '确定'}
                   onPress={() => choose(button)}
-                  style={button.style === 'destructive' ? styles.promptDanger : secondary ? styles.promptSecondary : styles.promptPrimary}
+                  style={danger ? styles.promptDanger : primary ? styles.promptPrimary : styles.promptSecondary}
                 >
-                  <Text style={button.style === 'destructive' ? styles.promptDangerText : secondary ? styles.promptSecondaryText : styles.promptPrimaryText}>
+                  <Text style={danger ? styles.promptDangerText : primary ? styles.promptPrimaryText : styles.promptSecondaryText}>
                     {button.text || '确定'}
                   </Text>
                 </Pressable>;

@@ -2,14 +2,14 @@
 // 通过 node 的 TypeScript 类型擦除加载 .ts；--experimental-strip-types 在 Node 22+ 可用。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, '..', 'src', 'features');
 
-const { occurrenceAt, nextOccurrence, isOccurrence } = await import(path.join(src, 'calendar', 'schedule.ts'));
-const { reminderCandidates } = await import(path.join(src, 'calendar', 'reminders.ts'));
-const { getScheduleUrgencyStats } = await import(path.join(src, 'statistics', 'statistics.ts'));
+const { occurrenceAt, nextOccurrence, isOccurrence } = await import(pathToFileURL(path.join(src, 'calendar', 'schedule.ts')).href);
+const { reminderCandidates } = await import(pathToFileURL(path.join(src, 'calendar', 'reminders.ts')).href);
+const { getScheduleUrgencyStats } = await import(pathToFileURL(path.join(src, 'statistics', 'statistics.ts')).href);
 
 const rule = { interval: 1, unit: 'month', end_type: 'count', end_value: 4 };
 const first = new Date(2026, 0, 31, 12);

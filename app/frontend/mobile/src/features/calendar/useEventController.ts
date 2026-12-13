@@ -4,9 +4,24 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { PlaceResult } from '../../shared/components/PlaceSearch';
 import { addDays, dateFromKey, dateKey, localInput, toLocalOffsetString } from './schedule';
-import type { EventItem, Recurrence } from '../../shared/models/api';
+import type { AttachmentItem, EventItem, Recurrence } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { EVENT_NOTES_MAX_LENGTH } from '../../shared/domain/limits';
+import {
+  ATTACHMENT_MAX_COUNT,
+  attachmentIds,
+  attachmentLimitMessage,
+  remainingAttachmentSlots,
+} from '../../shared/domain/attachments';
+import type { PickedAttachment } from '../../shared/services/attachments';
+import {
+  attachmentErrorMessage,
+  captureAttachmentPhoto,
+  deleteUnboundAttachment,
+  pickAttachmentDocuments,
+  pickAttachmentImages,
+  uploadPickedAttachments,
+} from '../../shared/services/attachments';
 
 type PickerTarget = 'startDate' | 'startTime' | 'recurrenceEnd';
 
@@ -26,6 +41,82 @@ export function useEventController(token: string | null, events: EventItem[], se
   const [reminderOn, setReminderOn] = useState(false);
   const [reminderAhead, setReminderAhead] = useState(false);
   const [reminderMinutes, setReminderMinutes] = useState('10');
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [attachmentProgress, setAttachmentProgress] = useState<string | null>(null);
+  const attachmentBusyRef = useRef(false);
+  const attachmentSession = useRef(0);
+
+  type AttachmentSource = 'images' | 'camera' | 'documents';
+  async function addAttachments(source: AttachmentSource) {
+    if (!token || attachmentBusyRef.current) return;
+    const session = attachmentSession.current;
+    if (attachments.length >= ATTACHMENT_MAX_COUNT) {
+      Alert.alert('附件数量已达上限', attachmentLimitMessage());
+      return;
+    }
+    try {
+      const remaining = remainingAttachmentSlots(attachments.length);
+      let picked: Awaited<ReturnType<typeof pickAttachmentImages>>;
+      if (source === 'images') picked = await pickAttachmentImages(remaining);
+      else if (source === 'documents') picked = await pickAttachmentDocuments(remaining);
+      else {
+        const photo = await captureAttachmentPhoto();
+        picked = photo ? [photo] : [];
+      }
+      if (!picked.length) return;
+      attachmentBusyRef.current = true;
+      setAttachmentBusy(true);
+      setAttachmentProgress(`上传中 0/${picked.length}`);
+      const result = await uploadPickedAttachments(token, picked,
+        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
+      // 用户可能在上传期间取消并重新打开编辑页；丢弃旧会话的结果。
+      if (session === attachmentSession.current) {
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+      }
+      if (result.failures.length) {
+        Alert.alert('部分附件上传失败', result.failures
+          .map(item => `${item.name}：${item.message}`).join('\n'));
+      }
+    } catch (error) {
+      Alert.alert('添加附件失败', attachmentErrorMessage(error));
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
+  }
+
+  /** 把系统分享进来的截图直接上传到当前新建/编辑的日程附件。 */
+  async function addSharedAttachment(picked: PickedAttachment) {
+    if (!token || attachmentBusyRef.current) return;
+    const session = attachmentSession.current;
+    attachmentBusyRef.current = true;
+    setAttachmentBusy(true);
+    setAttachmentProgress('上传中 0/1');
+    try {
+      const result = await uploadPickedAttachments(token, [picked],
+        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
+      if (session === attachmentSession.current) {
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+      }
+      if (result.failures.length) {
+        Alert.alert('截图上传失败', result.failures.map(item => `${item.name}：${item.message}`).join('\n'));
+      }
+    } catch (error) {
+      Alert.alert('截图上传失败', attachmentErrorMessage(error));
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
+  }
+
+  function removeAttachment(item: AttachmentItem) {
+    setAttachments(current => current.filter(existing => existing.id !== item.id));
+    const alreadySaved = (editing?.attachments ?? []).some(existing => existing.id === item.id);
+    if (token && !alreadySaved) void deleteUnboundAttachment(token, item.id);
+  }
 
   function openDateTimePicker(target: PickerTarget) {
     const value = target === 'startDate' || target === 'startTime'
@@ -47,18 +138,18 @@ export function useEventController(token: string | null, events: EventItem[], se
   }
   async function saveEvent() {
     if (!token || eventSavePending.current) return;
+    if (attachmentBusyRef.current) { Alert.alert('附件仍在上传', '请等待附件上传完成后再保存。'); return; }
     if (notes.length > EVENT_NOTES_MAX_LENGTH) { Alert.alert('备注过长', `备注最多 ${EVENT_NOTES_MAX_LENGTH} 个字符，请精简后再保存。`); return; }
     // 逐项校验并指出具体缺项：地点同样是必填（服务端要求 place_name 与经纬度），
     // 统一提示“请填写标有红色 * 的必填项”会让只填了名称和时间的用户无从下手。
     if (!title.trim()) { Alert.alert('请填写日程名称', '日程名称为必填项。'); return; }
     if (!Number.isFinite(new Date(startAt).getTime())) { Alert.alert('请选择日期和时间', '日期和时间为必填项。'); return; }
-    if (!place) { Alert.alert('请选择地点', placeText.trim() ? '请输入地点并在搜索结果或地图中点选一个地点。' : '地点为必填项，请搜索或使用地图选点。'); return; }
     if (repeat && !repeatEvery.trim()) { Alert.alert('请填写重复间隔', '重复日程需要填写每隔几天/周/月/年重复。'); return; }
     if (repeat && endType === 'count' && !endValue.trim()) { Alert.alert('请填写重复次数', '按次数结束的重复日程需要填写次数。'); return; }
     if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数', '提前提醒需要填写分钟数。'); return; }
     const recurrence: Recurrence | null = repeat ? { interval: Math.max(1, Number(repeatEvery) || 1), unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : Math.max(1, Number(endValue) || 1) } : null;
     // 用设备时区偏移（而不是 UTC）发送开始时间：服务端按该偏移取本地日期校验重复日程结束日期。
-    const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0) };
+    const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0), attachment_ids: attachmentIds(attachments) };
     eventSavePending.current = true;
     setEventSaving(true);
     try {
@@ -131,6 +222,8 @@ export function useEventController(token: string | null, events: EventItem[], se
     selectedDateTime.setHours(entryTime.getHours(), entryTime.getMinutes(), 0, 0);
     const initialStartAt = item ? localInput(new Date(item.start_at)) : localInput(selectedDateTime);
     setEditing(item || null); setTitle(item?.title || ''); setStartAt(initialStartAt); setNotes(item?.notes || '');
+    attachmentSession.current += 1;
+    setAttachments(item?.attachments ?? []); setAttachmentBusy(false); setAttachmentProgress(null); attachmentBusyRef.current = false;
     setPlaceText(item?.place_name || ''); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); setPlaceSearchOpen(false);
     setPlace(item?.latitude != null && item.longitude != null ? { name: item.place_name || '地图所选位置', latitude: item.latitude, longitude: item.longitude } : null);
     const recurrence = item?.recurrence;
@@ -141,5 +234,5 @@ export function useEventController(token: string | null, events: EventItem[], se
     else { setReminderOn(true); setReminderAhead(item.reminder_minutes > 0); setReminderMinutes(item.reminder_minutes > 0 ? String(item.reminder_minutes) : '10'); }
     setEditor(true);
   }
-  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
+  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
 }

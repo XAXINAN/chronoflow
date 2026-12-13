@@ -2,10 +2,10 @@
 // 纪灵回复属于不可信内容：链接必须显式确认，且只允许 http/https。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { isSafeExternalUrl } = await import(path.join(here, '..', 'src', 'features', 'chat', 'safeUrl.ts'));
+const { isSafeExternalUrl } = await import(pathToFileURL(path.join(here, '..', 'src', 'features', 'chat', 'safeUrl.ts')).href);
 
 // 放行：仅 http/https。
 assert.equal(isSafeExternalUrl('https://example.com/a'), true);

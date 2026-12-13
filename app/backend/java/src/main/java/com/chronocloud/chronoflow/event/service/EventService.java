@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow.event.service;
 
+import com.chronocloud.chronoflow.attachment.model.AttachmentView;
+import com.chronocloud.chronoflow.attachment.service.AttachmentService;
 import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.event.model.EventEntity;
 import com.chronocloud.chronoflow.event.model.EventRequest;
@@ -26,23 +28,30 @@ public class EventService {
 
     private final EventRepository repository;
     private final ObjectMapper mapper;
+    private final AttachmentService attachments;
 
-    public EventService(EventRepository repository, ObjectMapper mapper) {
+    public EventService(EventRepository repository, ObjectMapper mapper, AttachmentService attachments) {
         this.repository = repository;
         this.mapper = mapper;
+        this.attachments = attachments;
     }
 
     public Pagination.PageResult<Map<String, Object>> list(long userId, OffsetDateTime start,
             OffsetDateTime end, Integer limit, Integer offset) {
         var page = Pagination.page(limit, offset);
         long total = repository.count(userId, start, end);
-        return page.result(repository.list(userId, start, end, page.limit(), page.offset()), total);
+        List<Map<String, Object>> items = repository.list(userId, start, end, page.limit(), page.offset());
+        return page.result(attachToItems(userId, items), total);
     }
 
+    @Transactional
     public Map<String, Object> create(long userId, EventRequest body) {
-        long id = repository.create(userId, body, trimPlace(body.place_name()),
+        String place = trimPlace(body.place_name());
+        validatePlace(place, body.latitude(), body.longitude());
+        long id = repository.create(userId, body, place,
                 recurrence(body.recurrence(), body.start_at()));
-        return repository.find(userId, id);
+        attachments.bindNewEvent(userId, id, body.attachment_ids());
+        return withAttachments(userId, repository.find(userId, id));
     }
 
     /**
@@ -52,6 +61,8 @@ public class EventService {
      */
     @Transactional
     public Map<String, Object> update(long userId, long event_id, EventRequest body) {
+        String place = trimPlace(body.place_name());
+        validatePlace(place, body.latitude(), body.longitude());
         String recurrence = recurrence(body.recurrence(), body.start_at());
         EventEntity current = repository.lock(userId, event_id);
         JsonNode rule = storedRule(recurrence);
@@ -59,12 +70,16 @@ public class EventService {
         for (String date : normalizeSkipped(current.skippedDates)) {
             if (isOccurrence(body.start_at(), rule, LocalDate.parse(date))) reconciled.add(date);
         }
-        repository.update(userId, event_id, body, trimPlace(body.place_name()), recurrence,
+        repository.update(userId, event_id, body, place, recurrence,
                 toJson(List.copyOf(reconciled)));
-        return repository.find(userId, event_id);
+        attachments.bindToEvent(userId, event_id, body.attachment_ids());
+        return withAttachments(userId, repository.find(userId, event_id));
     }
 
+    @Transactional
     public Map<String, Object> delete(long userId, long event_id) {
+        repository.lock(userId, event_id);
+        attachments.queueForEvent(userId, event_id);
         if (repository.delete(userId, event_id) == 0) throw notFound();
         return Map.of("deleted", true);
     }
@@ -216,12 +231,50 @@ public class EventService {
         return normalized.toString();
     }
 
+    /** 地点是选填项；空白字符串与未提供等价。 */
     private String trimPlace(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
-        if (trimmed.isEmpty()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "不能为空");
-        return trimmed;
+        return trimmed.isEmpty() ? null : trimmed;
     }
+
+    private void validatePlace(String place, Double latitude, Double longitude) {
+        if ((latitude == null) != (longitude == null)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "地点坐标需同时提供");
+        }
+        if (latitude != null && place == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "包含坐标时必须填写地点名称");
+        }
+    }
+
+    private Map<String, Object> withAttachments(long userId, Map<String, Object> item) {
+        Object id = item.get("id");
+        Map<String, Object> result = new java.util.LinkedHashMap<>(item);
+        result.put("attachments", id instanceof Number number
+                ? attachments.viewsForEvent(userId, number.longValue())
+                : List.<AttachmentView>of());
+        return result;
+    }
+
+    private List<Map<String, Object>> attachToItems(long userId, List<Map<String, Object>> items) {
+        List<Long> ids = items.stream()
+                .map(item -> item.get("id"))
+                .filter(Number.class::isInstance)
+                .map(id -> ((Number) id).longValue())
+                .toList();
+        Map<Long, List<AttachmentView>> views = attachments.viewsForEvents(userId, ids);
+        List<Map<String, Object>> enriched = new java.util.ArrayList<>(items.size());
+        for (Map<String, Object> item : items) {
+            Object id = item.get("id");
+            Map<String, Object> result = new java.util.LinkedHashMap<>(item);
+            result.put("attachments", id instanceof Number number
+                    ? views.getOrDefault(number.longValue(), List.of())
+                    : List.of());
+            enriched.add(result);
+        }
+        return enriched;
+    }
+
     private ResponseStatusException notFound() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"); }
 
 }

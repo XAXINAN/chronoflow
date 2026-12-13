@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdate';
+import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdateModule';
 import { boundDownloadStatus, canInstall } from './updateBinding';
-import type { UpdateInfo, UpdateStatus } from './softwareUpdate';
+import type { UpdateInfo, UpdateStatus } from './softwareUpdateModule';
 
 type Options = { booting: boolean; policyAccepted: boolean; ageConfirmed: boolean; legalPageOpen: boolean; version: string; versionCode: number };
 

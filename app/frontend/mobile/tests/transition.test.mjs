@@ -7,10 +7,10 @@
 // 任何一处方向推导错了，视觉上就会和其他模块相反。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const nav = await import(path.join(here, '..', 'src', 'app', 'navigation.ts'));
+const nav = await import(pathToFileURL(path.join(here, '..', 'src', 'app', 'navigation.ts')).href);
 
 const { initialNavigation, navigate, navigateTab, back, homeRoute } = nav;
 

@@ -24,6 +24,8 @@ Android application ID 和 iOS bundle ID 为 `com.chronocloud.chronoflow`，显�
 2. 配置与目标包名匹配且已核实的 `EXPO_PUBLIC_APP_FILING_NUMBER`（见上表）、HTTPS `EXPO_PUBLIC_API_URL` 以及需要的地图和 AI 开关。这些值写在 `app/frontend/mobile/.env.production`，构建时由 Expo 读取。
 3. 安全提供签名 keystore 和 `CHRONOFLOW_ANDROID_KEYSTORE`、`CHRONOFLOW_ANDROID_KEYSTORE_PASSWORD`、`CHRONOFLOW_ANDROID_KEY_ALIAS`、`CHRONOFLOW_ANDROID_KEY_PASSWORD`。脚本默认从仓库外的 `~/.config/chronoflow/android-upload.env` 读取，可通过 `CHRONOFLOW_ANDROID_CREDENTIALS` 指定受控配置文件。不要提交 keystore 或密码。
 4. 从 `app/frontend/mobile` 执行 `./scripts/build-tencent-apk.sh`。该脚本执行 Expo Android prebuild 和 Gradle `assembleRelease`；Gradle 默认禁用并行项目构建、最多使用 2 个 worker，堆上限 1 GB。可通过 `CHRONOFLOW_GRADLE_WORKERS`、`CHRONOFLOW_GRADLE_JVM_ARGS` 和 `CHRONOFLOW_CMAKE_JOBS` 调整；原生编译及其他进程仍会额外消耗资源，构建前应评估设备余量。生成路径为 `android/app/build/outputs/apk/release/app-release.apk`。首次或 `prebuild` 后全量编译约 15 分钟，之后增量构建明显更快。
+
+   Windows 本地构建若在 Ninja `mkdir` 阶段报长路径错误，expo 插件默认注入的 `CMAKE_OBJECT_PATH_MAX=1024` 高于 AGP 自带 Ninja 的实际能力。可在 `android/gradle.properties` 临时加入 `expo.android.cmakeObjectPathMax=200`；必要时再加 `android.cmakeVersion=4.1.2`（需先用 sdkmanager 安装该 CMake）。`prebuild` 会重写 `gradle.properties`，每次 prebuild 后需重新添加。
 5. 对最终 APK 校验 application ID、versionCode、签名、权限、API 地址和安装升级路径，在模拟器与真实设备测试。发布前以商店实际登记的签名为准；历史记录中旧上架包与本地上传密钥指纹不一致，不能假定可直接覆盖更新。
 6. 只有实际完成上传、分发和服务端发布后，才将版本标记为已发布。商店主体、账号、截图、审核材料和与新包名对应的备案信息须在相应后台重新核验。
 
@@ -72,6 +74,33 @@ adb shell dumpsys package com.chronocloud.chronoflow | grep -E "versionName|DEBU
 # 无 DEBUGGABLE 输出 = 确认是 release 包
 adb logcat -d | grep -E "FATAL EXCEPTION|ReactNativeJS.*Error"   # 应为空
 ```
+
+## 桌面组件
+
+本版本新增 Android 与 iOS 桌面组件，属于原生模块变更，必须重新构建安装包，不能走 OTA。
+
+- Android：构建后可在「我的 → 设置 → 添加桌面组件」请求添加，或长按桌面 → 小组件 → 时纪流；组件默认 4×2，顶部「日程 / 待办」标签切换，每类最多 3 条并均分高度，超出时底栏显示「还有 N 项」。验证标签切换、日程/待办显示、组件上勾选时立即打勾并从组件移除、App 打开后服务器状态更新、退出登录后组件清空。勾选由原生 RemoteViews 处理，不依赖 headless JS；App 未打开时动作先进入本地队列，下次启动/前台补发 PATCH。
+- iOS：需要 `expo-widgets` 生成的 WidgetKit 扩展、App Group `group.com.chronocloud.chronoflow` 和扩展 bundle ID，必须通过 EAS/Apple Developer 构建；Windows 本地无法构建。验证组件显示、标签切换、勾选后 App 打开时补同步、`getTimeline()` 的 `pendingSync` 能正确清空。
+- 桌面组件冷启动依赖 `expo-splash-screen` 的 `SplashScreenManager`；本版本已补装该模块。`RemoteViews` 布局不得使用 `<View>`，分隔线需用 `TextView`，否则整张组件显示空白。
+- 版本：当前 `app.json` 为 1.0.12 / versionCode 32 / buildNumber 10（含下面的系统日历同步）；发布 APK 后同步更新 `app_version.json`。
+
+## 系统日历同步
+
+本版本新增 `expo-calendar` 原生模块，必须重新构建安装包，不能走 OTA。
+
+- 设置入口：「我的 → 设置 → 同步到系统日历」。开启时请求日历权限，并创建本地专用日历「时纪流」；同步范围为最近 30 天至未来 180 天，每条日程的开始时间与结束时间相同。
+- 验证：授予/拒绝日历权限、系统设置中撤销权限后的提示；重复日程的跳过日期不写入；修改标题/时间/地点/备注后系统日历增量更新；删除日程后对应系统事件消失；关闭同步与退出登录后专用日历被删除；切换账号不残留上一账号日程。
+- Android 日历实现因厂商（尤其 vivo/OPPO/小米）可能使用不同本地账户；若创建本地日历失败，需记录机型与错误并评估改为写入用户选择的日历。
+- iOS 需要 `NSCalendarsFullAccessUsageDescription`（由配置插件生成）；在 iOS 17+ 上验证完整日历权限、系统日历被用户删除后自动重建，以及 EAS 构建。
+
+## 系统分享截图
+
+本版本新增 Android 与 iOS 分享入口，属于原生模块变更，必须重新构建安装包。iOS 使用 `expo-share-intent`（`disableAndroid: true`），Android 继续使用自有 `ShareActivity`。
+
+- 系统截屏后点分享，分享面板中会出现「时纪流」；其他应用通过 `ACTION_SEND` 分享 `image/*` 时也会出现。
+- 选择后 App 让用户选择「新建日程 / 新建待办」，截图作为附件上传到对应编辑界面；图片来源限定为应用缓存中的 `file://` 图片，单张超过 15 MB 拒绝。
+- 验证：真实截屏分享、从相册/文件管理器分享图片、未登录时分享后登录仍能收到、取消分享、上传失败提示、退出登录后不残留待处理图片。
+- iOS：由 `expo-share-intent` 生成 Share Extension，仅激活图片分享；必须用 EAS/Apple Developer 构建。验证截屏分享 → 新建日程/待办 → 附件上传，以及未登录、取消和超过 15 MB 的场景。
 
 ## 应用内更新
 

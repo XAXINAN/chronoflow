@@ -29,6 +29,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.equals("/health") || path.equals("/ready") || path.startsWith("/actuator/")
+                || path.startsWith("/attachments/preview/")
                 || path.equals("/auth/request-code") || path.equals("/auth/verify")
                 || path.equals("/auth/department-admin/password") || path.equals("/auth/department-admin/request-code") || path.equals("/auth/department-admin/verify")
                 || path.startsWith("/admin/") || path.startsWith("/platform/") || path.startsWith("/tenant/");

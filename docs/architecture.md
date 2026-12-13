@@ -70,7 +70,7 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ## 外部依赖
 
-短信、邮件、对象存储、实人认证、高德地图和模型服务均依赖对应配置及服务商；缺省环境不代表外部链路已验证。头像为私有存储，读取使用短期签名地址。日程提醒由设备本地通知承担，最多安排最近 60 条，长时间不打开应用可能耗尽已排程提醒。
+短信、邮件、对象存储、实人认证、高德地图和模型服务均依赖对应配置及服务商；缺省环境不代表外部链路已验证。头像和日程/待办附件均为私有存储，读取使用短期签名地址。日程提醒由设备本地通知承担，最多安排最近 60 条，长时间不打开应用可能耗尽已排程提醒。
 
 **客户端密钥边界：** `EXPO_PUBLIC_*` 与 `VITE_*` 变量会被内联进前端产物，**任何服务端密钥都不得放入**。高德安全密钥（`securityJsCode`）必须留在服务端代理，客户端只配置代理地址（`EXPO_PUBLIC_AMAP_SERVICE_HOST`）。该约束由 `scripts/check-rules.mjs` 的 `no-client-secret` 规则强制。
 
@@ -132,6 +132,30 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 头像完成流程把对象存储的下载、处理与上传放在数据库事务之外，事务内只做状态迁移与补偿标记；待清理记录带“不早于”时间与租约，对象删除在事务外执行，失败按退避重试。实名认证使用显式状态机与预留租约，云认证调用不在事务内持有用户行锁；条件更新保证重复回调幂等。
 
+### 附件上传与清理
+
+个人日程/待办附件每条最多 5 个、单个不超过 15 MB，类型白名单为 JPEG/PNG/WebP、PDF、Word、Excel、PowerPoint 和纯文本。客户端通过预签名 PUT 直传 staging 对象；`complete` 先 HEAD 校验大小与 Content-Type，再由服务端 `CopyObject` 到最终 key 并写入未绑定附件行，避免预签名授权在有效期内重放覆盖已校验对象。保存日程/待办时在事务内锁定并绑定附件，无法绕开用户归属和数量限制。
+
+`AttachmentCleanup` 清理过期上传意图的 staging 对象、超过 24 小时仍未绑定的附件，以及删除操作入队的对象；对象存储调用在数据库事务外执行，失败按退避重试，`NoSuchKey` 视为成功。删除日程/待办或注销账号前先查询对象键入队，再删除行，防止外键级联抹掉对象键造成泄漏。图片使用 OSS 短期签名地址在 App 内显示。OSS 默认域名会强制注入 `x-oss-force-download: true`，PDF/文本无法直接内联，因此 `GET /attachments/preview/{id}?token=...` 由 Java 代理读取对象并以 `Content-Disposition: inline` 输出；令牌为绑定附件 ID 的 5 分钟 HMAC，路径绕过 Bearer 过滤器但必须携带有效令牌。Office 文件不提供预览，继续使用下载地址交给系统应用。白名单排除 SVG/HTML。
+
+### 系统日历同步
+
+`expo-calendar` 负责读写设备日历，配置插件声明 Android `READ_CALENDAR`/`WRITE_CALENDAR` 与 iOS 日历权限说明。同步逻辑在 `features/calendar/systemCalendarPlan.ts`（纯函数）和 `systemCalendarSync.ts`（设备操作）中：只为个人日程创建一条专用本地日历「时纪流」，按 `nextOccurrence` 展开最近 30 天至未来 180 天的发生，每条按时间点写入标题、时间、地点和备注（开始时间与结束时间相同）；组织日程不写入，系统日历也不反向导入。
+
+每次同步都对比当前事件与本地 AsyncStorage 中「发生 key → 系统事件 ID + 内容指纹」的记录，做增量创建、更新和删除，因此修改标题、时间、跳过某次出现或删除日程都会在下次同步时反映。单次最多写入 800 条，超出时截断并向用户说明。同步与清理共用一个串行队列，避免并发写入同一本日历；关闭同步、退出登录、切换账号或撤回同意时删除专用日历，避免下一位设备使用者看到个人日程。开关状态保存在设备本地，权限被撤销时后台同步不写入，并在界面上提示打开系统设置。清理只删除应用创建的「时纪流」日历，不触碰用户的其他日历。
+
+### 系统分享截图
+
+Android 的 `ShareActivity` 注册 `ACTION_SEND` + `image/*`，因此系统截屏后的分享面板会出现「时纪流」。Activity 把分享进来的图片复制到应用缓存，把路径、名称、MIME 和大小写入 `SharedPreferences`，然后打开主界面并立即结束；不把临时 `content://` URI 或外部路径交给 JS。`ChronoflowShareModule` 在主界面启动或回到前台时取走并清空待处理记录，App 让用户选择新建日程或新建待办，再把本地 `file://` 图片作为附件上传。记录超过 24 小时未取走视为过期。iOS 使用 `expo-share-intent` 生成 Share Extension 与 App Group，扩展把图片复制到共享容器后通过 scheme 唤起主应用；JS 侧通过 `ShareIntentProvider`/`useShareIntentContext` 取文件并复用同一套“新建日程/待办 + 附件上传”流程。iOS 扩展需要 EAS/Apple Developer 构建，Windows 本地只能验证配置生成，不能真机验收。
+
+### 桌面组件
+
+Android 使用原生 `RemoteViews` 组件（`native/widget` + `withChronoflowWidget` 配置插件）：App 全量加载后通过原生模块把「未来 7 天出现 + 未完成待办」写入 SharedPreferences 快照并刷新组件。组件为 4×2，顶部「日程 / 待办」标签切换，每类最多展示 3 条并均分剩余高度；未开始的日程按时间升序排前、已过时间的排最后，超出时底栏显示「还有 N 项」。标签页按组件 ID 保存在本地。勾选待办由原生 `AppWidgetProvider` 立即显示打勾、随后从组件移除，并把待办 ID 写入本地队列；App 启动或回到前台时读取队列、补发 `PATCH /todos/{id}`，刷新数据后再清空队列。快照不包含令牌、备注、地址或附件。`RemoteViews` 不允许加载 `android.view.View`，分隔线必须用 `TextView` 等允许的控件，否则整张组件布局会加载失败并显示空白。
+
+iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；组件为隔离运行时，不能联网。勾选时只把待办从 props 移除并写入 `pendingSync`，WidgetKit 会持久化该 props；App 启动或回到前台时用 `getTimeline()` 读取当前条目，串行补发 `PATCH`，成功后清空 `pendingSync` 并刷新数据。`pendingSync` 合并逻辑避免 App 刷新时覆盖组件里刚点的操作。
+
+两端的快照在 `useUserData.clear()`（退出、401、账号切换）时清空。Android 组件每 30 分钟由系统重绘一次，iOS 由系统时间线决定；App 未运行不会主动拉取新数据。
+
 ### 数据保留
 
 组织反馈与部门审计按 [产品范围](product.md) 的 24 个月策略保留，由 `RetentionService` 分批删除过期记录；默认关闭（`chronoflow.retention.enabled=false`），批次大小、保留月数与执行间隔均可配置。站内通知不纳入该任务：它是用户可见记录，且产品未定义保留期。账号注销后反馈正文保留，但读取路径不再返回原工号，显示“已注销成员”。
@@ -146,5 +170,6 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 | `20261210_tenant_scoped_relations.sql` | 为 `organization_memberships`、`join_requests` 增加 `(tenant_id, id)` 复合外键，执行前检查跨租户数据 |
 | `20261210_sms_outbox_and_admin_links.sql` | 短信出库、申领限流、管理员与人员的显式关联 |
 | `20261210_organization_feedback_retention.sql` | 反馈保留与去标识策略的列注释 |
+| `20261212_event_todo_attachments.sql` | 个人日程/待办附件、上传意图与对象清理队列 |
 
 迁移与基线需保持同步；执行前备份，并在隔离副本验证。

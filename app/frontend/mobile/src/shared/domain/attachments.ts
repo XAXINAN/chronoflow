@@ -1,0 +1,108 @@
+/** 附件规则（纯函数，可单测）。 */
+
+export const ATTACHMENT_MAX_COUNT = 5;
+export const ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
+
+export const ATTACHMENT_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
+] as const;
+
+const MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  txt: 'text/plain',
+};
+
+const ALLOWED = new Set<string>(ATTACHMENT_MIME_TYPES);
+
+function extensionOf(fileName: string | null | undefined): string | null {
+  if (!fileName) return null;
+  const index = fileName.lastIndexOf('.');
+  if (index < 0 || index === fileName.length - 1) return null;
+  return fileName.slice(index + 1).toLowerCase();
+}
+
+/**
+ * 选择器在 Android 常返回 application/octet-stream 或缺失 MIME，因此按扩展名兜底。
+ * 返回 null 表示不支持的类型（HEIC/SVG/HTML 等）。
+ */
+export function normalizeAttachmentMime(
+  mimeType: string | null | undefined,
+  fileName?: string | null,
+): string | null {
+  const normalized = mimeType?.trim().toLowerCase();
+  if (normalized && ALLOWED.has(normalized)) return normalized;
+  const extension = extensionOf(fileName);
+  if (!extension) return null;
+  return MIME_BY_EXTENSION[extension] ?? null;
+}
+
+export function attachmentKind(contentType: string): 'image' | 'document' {
+  return contentType.startsWith('image/') ? 'image' : 'document';
+}
+
+export function canAddAttachment(currentCount: number): boolean {
+  return currentCount < ATTACHMENT_MAX_COUNT;
+}
+
+/** 剩余可选数量，用来设置选择器上限和提示。 */
+export function remainingAttachmentSlots(currentCount: number): number {
+  return Math.max(0, ATTACHMENT_MAX_COUNT - currentCount);
+}
+
+export type SizeCheck =
+  | { status: 'ok'; bytes: number }
+  | { status: 'too-large'; bytes: number }
+  | { status: 'unknown' };
+
+export function classifyAttachmentSize(
+  size: number | null | undefined,
+  maxBytes = ATTACHMENT_MAX_BYTES,
+): SizeCheck {
+  if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) return { status: 'unknown' };
+  const bytes = Math.floor(size);
+  return bytes > maxBytes ? { status: 'too-large', bytes } : { status: 'ok', bytes };
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.floor(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function attachmentLimitMessage(): string {
+  return `最多添加 ${ATTACHMENT_MAX_COUNT} 个附件。`;
+}
+
+export function attachmentSizeMessage(maxBytes = ATTACHMENT_MAX_BYTES): string {
+  return `附件不能超过 ${formatFileSize(maxBytes)}，请重新选择。`;
+}
+
+export function attachmentTypeMessage(): string {
+  return '仅支持 JPG/PNG/WebP 图片、PDF、Word、Excel、PowerPoint 或文本文件。';
+}
+
+/** 保存时按草稿顺序提交附件 ID。 */
+export function attachmentIds(items: readonly { id: number }[]): number[] {
+  return items.map(item => item.id);
+}

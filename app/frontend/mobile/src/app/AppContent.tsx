@@ -14,6 +14,10 @@ import { useChatController } from '../features/chat/useChatController';
 import { useAppNavigation } from './useAppNavigation';
 import { useTodoController } from '../features/todos/useTodoController';
 import { useEventController } from '../features/calendar/useEventController';
+import { useSystemCalendar } from '../features/calendar/useSystemCalendar';
+import { useIncomingShare } from '../features/share/useIncomingShare';
+import { useWidgetInteractions } from '../features/widget/useWidgetInteractions';
+import { pinWidget } from '../features/widget/pinWidget';
 import { useProfileController } from '../features/profile/useProfileController';
 import { RealNameDialogs } from '../features/profile/RealNameDialogs';
 import { useLoginController } from '../features/auth/useLoginController';
@@ -21,10 +25,12 @@ import { useAppUpdateController } from '../features/updates/useAppUpdateControll
 import type { ProfileSubpage } from './useAppNavigation';
 import { useAppDialog } from '../shared/components/AppDialog';
 import { KeyboardAwareScrollView } from '../shared/components/KeyboardAwareScrollView';
+import { AttachmentField } from '../shared/components/AttachmentField';
 import { PageTransition } from '../shared/components/PageTransition';
 import { getSessionToken, removeSessionToken } from '../shared/services/sessionStorage';
 import { acceptPrivacyConsentOnServer, flushPendingConsent } from '../features/auth/consent';
 import { credentialChangeNotice, shouldEndSession } from '../shared/domain/credentials';
+import { ATTACHMENT_MAX_COUNT } from '../shared/domain/attachments';
 import type { CredentialChangeEvent } from '../shared/domain/credentials';
 import { clearPersistedSession } from '../shared/services/sessionCleanup';
 import MapPicker, { PickedPlace } from '../shared/components/MapPicker';
@@ -33,7 +39,7 @@ import { StatisticsScreen } from '../features/statistics/StatisticsScreen';
 import { DateTimePickerSheet } from '../shared/components/DateTimePickerSheet';
 import { PrivacyDisclosureScreen } from '../features/auth/PrivacyDisclosureScreen';
 import { SoftwareUpdate } from '../features/updates/SoftwareUpdate';
-import { pauseUpdate } from '../features/updates/softwareUpdate';
+import { pauseUpdate } from '../features/updates/softwareUpdateModule';
 import { boundDownloadStatus } from '../features/updates/updateBinding';
 import { DefaultAvatar, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from '../features/profile/ProfilePages';
 import { UserAvatar } from '../shared/components/UserAvatar';
@@ -130,17 +136,32 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [deletePromptVisible, setDeletePromptVisible] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const { events, todos, account, setAccount, load, clear } = useUserData(token);
+  useWidgetInteractions(token, account?.id ?? null, load);
+  const systemCalendar = useSystemCalendar(events, account?.id ?? null);
   const organizationCalendar = useOrganizationCalendar(token, account?.id);
   // 日历与待办的所有地图 / 搜索入口共用一个同意状态（见 features/maps）。
   const mapConsent = useMapConsent();
   const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
   const { phone, setPhone, code, setCode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
-  const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
+  const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments: todoAttachments, attachmentBusy: todoAttachmentBusy, attachmentProgress: todoAttachmentProgress, addAttachments: addTodoAttachments, addSharedAttachment: addTodoSharedAttachment, removeAttachment: removeTodoAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
-  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
+  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
   const { tab, profileSubpage, organizationSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
+  useIncomingShare({
+    token,
+    onEvent: shared => {
+      navigateToRoute({ tab: '日历' });
+      openEditor();
+      void addEventSharedAttachment(shared);
+    },
+    onTodo: shared => {
+      navigateToRoute({ tab: '待办' });
+      openNewTodoComposer();
+      void addTodoSharedAttachment(shared);
+    },
+  });
   useEffect(() => {
     if (token && account?.id != null && (tab === '日历' || tab === '组织')) void organizationCalendar.refresh();
   }, [tab, token, account?.id, organizationCalendar.refresh]);
@@ -505,6 +526,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 中间部分依赖系统 adjustResize（app.json 未设置 softwareKeyboardLayoutMode，默认 resize）。
   // KeyboardAvoidingView 弹起量按自身布局计算，窗口已被压缩时弹起量自然为 0，不会重复顶起。
   const todoAvoidKeyboard = Platform.OS === 'ios' || (tab === '待办' && todoComposerOpen && todoComposerFocused);
+  const todoAttachmentDisabled = todoAttachmentBusy || todoAttachments.length >= ATTACHMENT_MAX_COUNT;
   // Android 状态栏高度：SafeAreaView 用 paddingTop 预留后，KAV 的 frame.y 会包含这段。
   const statusBarOffset = Platform.OS === 'android' ? (NativeStatusBar.currentHeight ?? 0) : 0;
   return <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !editor && <View style={styles.appHeader}>
@@ -520,11 +542,19 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       <Text style={styles.formLabel}>日期和时间 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startDate')}><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{startDateLabel}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startTime')}><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{startTimeLabel}</Text></Pressable></View>
       <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加一点说明" multiline maxLength={EVENT_NOTES_MAX_LENGTH} style={[styles.formInput, styles.multiline]} />
       {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
-      <Text style={styles.formLabel}>地点 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
-      {!!placeText.trim() && !place && <Text style={styles.formHint}>请点选下方搜索结果或使用地图选点，完成地点选择。</Text>}
+      <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
+      {!!placeText.trim() && !place && <Text style={styles.formHint}>地点为选填；点选搜索结果或地图选点可记录精确位置，也可以直接保存。</Text>}
       {editor && mapConsent.accepted && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
       {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>没有找到地点，请换个关键词</Text>}</ScrollView>}
       <Text style={styles.formLabel}>详细地址</Text><TextInput value={manualAddress} onChangeText={setManualAddress} placeholder="门牌号、楼栋等" style={styles.formInput} />
+      <Text style={styles.formLabel}>附件</Text>
+      <AttachmentField token={token} attachments={eventAttachments} busy={eventAttachmentBusy}
+        progress={eventAttachmentProgress}
+        onAddImages={() => void addEventAttachments('images')}
+        onTakePhoto={() => void addEventAttachments('camera')}
+        onAddFiles={() => void addEventAttachments('documents')}
+        onRemove={removeEventAttachment} />
+      <Text style={styles.formHint}>最多 5 个，单个不超过 15MB；支持图片、PDF、Office 和文本文件。</Text>
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>重复</Text><Text style={styles.helper}>{repeat ? `每 ${repeatEvery || '1'} ${({ day: '天', week: '周', month: '月', year: '年' } as const)[repeatUnit]}重复` : '不重复'}</Text></View><Pressable onPress={() => setRepeat(!repeat)} style={[styles.switch, repeat && styles.switchOn]}><View style={[styles.switchKnob, repeat && styles.switchKnobOn]} /></Pressable></View>
       {repeat && <View style={styles.recurBox}><Text style={styles.helper}>每隔 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.recurRow}><TextInput value={repeatEvery} onChangeText={setRepeatEvery} keyboardType="number-pad" style={[styles.formInput, { width: 70, textAlign: 'center' }]} />{(['day', 'week', 'month', 'year'] as const).map((unit, i) => <Pressable key={unit} onPress={() => setRepeatUnit(unit)} style={[styles.unitChip, repeatUnit === unit && styles.unitChipActive]}><Text style={[styles.unitText, repeatUnit === unit && styles.unitTextActive]}>{['天', '周', '月', '年'][i]}</Text></Pressable>)}</View>
         <Text style={styles.formLabel}>结束条件 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.recurRow}>{(['date', 'count'] as const).map((t, i) => <Pressable key={t} onPress={() => chooseRecurrenceEndType(t)} style={[styles.unitChip, endType === t && styles.unitChipActive]}><Text style={[styles.unitText, endType === t && styles.unitTextActive]}>{['指定日期', '指定次数'][i]}</Text></Pressable>)}</View>{endType === 'date' ? <Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('recurrenceEnd')}><Text style={styles.dateTimeCaption}>结束日期</Text><Text style={styles.dateTimeValue}>{recurrenceEndDateLabel}</Text></Pressable> : <><View style={styles.reminderInputRow}>
@@ -595,6 +625,31 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
       </>}
       {profileSubpage === '设置' && <>
+        <Text style={styles.profileSectionTitle}>日历</Text>
+        <View style={styles.profileCard}>
+          <NavRow
+            icon="calendar-sync-outline"
+            label="同步到系统日历"
+            value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'}
+            onPress={() => { void systemCalendar.toggle(); }}
+            last
+          />
+        </View>
+        <Text style={styles.profileHint}>开启后，个人日程会写入系统「时纪流」日历，范围为最近 30 天至未来 180 天；关闭或退出登录会删除已同步日程。</Text>
+
+        {Platform.OS === 'android' && <>
+          <Text style={styles.profileSectionTitle}>桌面</Text>
+          <View style={styles.profileCard}>
+            <NavRow icon="widgets-outline" label="添加桌面组件" value="今日日程与待办"
+              onPress={() => Alert.alert('添加桌面组件',
+                '若桌面没有弹出添加提示，请长按桌面空白处 → 小组件 → 时纪流，把 4×2 组件拖到桌面。',
+                [
+                  { text: '取消', style: 'cancel' },
+                  { text: '尝试一键添加', onPress: () => { void pinWidget(); } },
+                ])} last />
+          </View>
+        </>}
+
         <Text style={styles.profileSectionTitle}>账号</Text>
         <View style={styles.profileCard}>
           <NavRow icon="account-box-outline" label="个人资料" value={account?.phone || ''} onPress={() => navigateProfileSubpage('个人资料')} />
@@ -761,7 +816,11 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       {/* 底部输入栏：贴在键盘上方；点击上方遮罩区关闭。 */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}>
         <Pressable style={styles.todoInputOverlay} onPress={closeTodoComposer}>
-          <View style={styles.todoInputBar}>
+          {/* Modal 不继承外层 SafeAreaView 的内边距；键盘收起时用底部安全区
+              让输入栏和保存按钮避开手势条/三键导航。键盘弹出时系统已避让。 */}
+          <View style={[styles.todoInputBar, {
+            paddingBottom: 10 + (todoKeyboardVisible ? 0 : insets.bottom),
+          }]}>
             {/* 可选：时间点与地图选点，位于输入框上方 */}
             <View style={styles.todoExtrasRow}>
               <Pressable onPress={() => { setTodoDateDraft(todoDueAt ?? new Date()); setTodoDatePickerOpen(true); todoInputRef.current?.blur(); }} accessibilityRole="button" accessibilityLabel="选择待办时间" style={styles.todoExtraChip}>
@@ -774,7 +833,31 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
                 <Text style={[styles.todoExtraText, todoPlace && styles.todoExtraTextActive]} numberOfLines={1}>{todoPlace ? todoPlace.name : '地点'}</Text>
                 {todoPlace && <Pressable onPress={() => setTodoPlace(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="清除地点"><MaterialDesignIcons name="close" size={14} color="#6b6b6b" /></Pressable>}
               </Pressable>
+              <Pressable disabled={todoAttachmentDisabled} accessibilityRole="button"
+                accessibilityLabel="添加图片附件"
+                onPress={() => Alert.alert('添加图片', '选择图片来源', [
+                  { text: '从相册选择', onPress: () => { void addTodoAttachments('images'); } },
+                  { text: '拍照', onPress: () => { void addTodoAttachments('camera'); } },
+                  { text: '取消', style: 'cancel' },
+                ])}
+                style={[styles.todoExtraChip, todoAttachmentDisabled && { opacity: 0.4 }]}>
+                <MaterialDesignIcons name="image-outline" size={16} color="#6b6b6b" />
+                <Text style={styles.todoExtraText}>图片</Text>
+              </Pressable>
+              <Pressable disabled={todoAttachmentDisabled} accessibilityRole="button"
+                accessibilityLabel="添加文件附件"
+                onPress={() => void addTodoAttachments('documents')}
+                style={[styles.todoExtraChip, todoAttachmentDisabled && { opacity: 0.4 }]}>
+                <MaterialDesignIcons name="paperclip" size={16} color="#6b6b6b" />
+                <Text style={styles.todoExtraText}>文件</Text>
+              </Pressable>
             </View>
+            <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy}
+              progress={todoAttachmentProgress}
+              onAddImages={() => void addTodoAttachments('images')}
+              onTakePhoto={() => void addTodoAttachments('camera')}
+              onAddFiles={() => void addTodoAttachments('documents')}
+              onRemove={removeTodoAttachment} hideActions />
             <View style={styles.todoInputRow}>
               <TextInput ref={todoInputRef} value={newTodo} onChangeText={setNewTodo} placeholder="待办事项" style={[styles.todoInput, styles.todoInputMultiline]} multiline maxLength={TODO_TITLE_MAX_LENGTH} blurOnSubmit={false} />
               <Pressable onPress={addTodo} disabled={todoAdding || !newTodo.trim()} accessibilityRole="button" accessibilityLabel="保存待办" style={[styles.todoSaveButton, (todoAdding || !newTodo.trim()) && styles.todoSaveButtonDisabled]}><Text style={styles.todoSaveText}>{editingTodo ? '保存' : '添加'}</Text></Pressable>

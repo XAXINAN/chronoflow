@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
 const localPlugins = config.expo.plugins.map(entry => Array.isArray(entry) ? entry[0] : entry)
   .filter(entry => typeof entry === 'string' && entry.startsWith('./plugins/'));
-assert.equal(localPlugins.length, 3);
+assert.equal(localPlugins.length, 5);
 for (const reference of localPlugins) {
   assert.equal(typeof resolveConfigPluginFunction(root, reference), 'function');
 }
@@ -53,3 +53,39 @@ await assert.rejects(
   /withChronoflowUpdater/,
   '模板不匹配时应让预构建失败',
 );
+
+// 系统分享：注册 ShareActivity 与原生模块，重复执行保持幂等。
+const share = resolveConfigPluginFunction(root, './plugins/withChronoflowShare.cjs');
+const shareMain = share({ name: 'test', slug: 'test' }).mods.android.mainApplication;
+const shareRegistered = await shareMain({
+  modRequest: {},
+  modResults: { contents: registered.modResults.contents },
+});
+assert.equal(shareRegistered.modResults.contents.match(/ChronoflowSharePackage\(\)/g)?.length, 1);
+const shareAgain = await shareMain({ modRequest: {}, modResults: shareRegistered.modResults });
+assert.equal(shareAgain.modResults.contents.match(/ChronoflowSharePackage\(\)/g)?.length, 1);
+const shareManifest = await share({ name: 'test', slug: 'test' }).mods.android.manifest({
+  modRequest: {},
+  modResults: { manifest: { application: [{ $: {} }] } },
+});
+const shareActivity = shareManifest.modResults.manifest.application[0].activity
+  .find(item => item.$['android:name'] === '.share.ShareActivity');
+assert.equal(shareActivity.$['android:exported'], 'true');
+assert.equal(shareActivity['intent-filter'][0].data[0].$['android:mimeType'], 'image/*');
+
+// 桌面组件：注册原生包和 AppWidget receiver，且重复执行保持幂等。
+const widget = resolveConfigPluginFunction(root, './plugins/withChronoflowWidget.cjs');
+const widgetMain = widget({ name: 'test', slug: 'test' }).mods.android.mainApplication;
+const widgetRegistered = await widgetMain({
+  modRequest: {},
+  modResults: { contents: registered.modResults.contents },
+});
+assert.equal(widgetRegistered.modResults.contents.match(/ChronoWidgetPackage\(\)/g)?.length, 1);
+const widgetAgain = await widgetMain({ modRequest: {}, modResults: widgetRegistered.modResults });
+assert.equal(widgetAgain.modResults.contents.match(/ChronoWidgetPackage\(\)/g)?.length, 1);
+const manifest = await widget({ name: 'test', slug: 'test' }).mods.android.manifest({
+  modRequest: {},
+  modResults: { manifest: { application: [{ $: {} }] } },
+});
+const receivers = manifest.modResults.manifest.application[0].receiver;
+assert.equal(receivers.some(item => item.$['android:name'] === '.widget.ChronoWidget'), true);

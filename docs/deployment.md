@@ -89,6 +89,18 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 - 权限验证（在隔离副本或维护窗口内）：以业务角色连接后执行 `SELECT current_user`（应为 `chronoflow_app`）、插入并更新一条日程、`CREATE TABLE public.x (id int)`（必须失败）、`SELECT * FROM public.chat_messages`（必须失败）。`scripts/test-app-db-role.sh` 在一次性容器中自动执行同类检查。
 - 回滚：`DROP OWNED BY chronoflow_app`（或撤销授权并 `ALTER ROLE chronoflow_app NOLOGIN`），再把 `SPRING_DATASOURCE_USERNAME/PASSWORD` 指回上一组已验证凭据；不要在业务角色上临时 `GRANT ALL`。
 
+## 附件存储与清理
+
+个人日程/待办附件与头像共用私有 OSS 桶，对象前缀为 `attachments/staging/`（预签名上传）和 `attachments/users/`（最终对象）。客户端直传不走 Java multipart，也不经过 Nginx 请求体限制；桶必须保持私有，读取一律使用短期签名地址。部署顺序为：数据库迁移 → 后端 → 移动端；新移动端使用旧后端时附件接口返回 404。
+
+`infra/hangzhou/.env.hangzhou-mobile-api`（参考 `java.env.example`）需配置：
+- `ATTACHMENT_UPLOAD_URL_TTL_SECONDS=300`、`ATTACHMENT_READ_URL_TTL_SECONDS=900`
+- `ATTACHMENT_MAX_BYTES=15728640`、`ATTACHMENT_MAX_ACTIVE_UPLOADS=20`
+- `ATTACHMENT_ORPHAN_HOURS=24`、`ATTACHMENT_CLEANUP_GRACE_SECONDS=60`
+- `ATTACHMENT_CLEANUP_ENABLED=true`（生产 compose 已显式设置）、`ATTACHMENT_CLEANUP_INTERVAL_MS=300000`、`ATTACHMENT_CLEANUP_LEASE_SECONDS=300`、`ATTACHMENT_CLEANUP_BATCH=100`
+
+升级已有数据库时按顺序执行迁移、重跑 `app-db-setup`（使 `chronoflow_app` 获得新表权限），再重启 `java-api`。附件清理关闭时，删除日程/待办或注销账号只会留下待清理记录，OSS 对象不会消失。
+
 ## AI 流式超时预算
 
 `infra/hangzhou/nginx.conf` 的 AI 路由与模型配置必须作为一个整体调整：
@@ -132,6 +144,7 @@ AI 对话、流式请求、数据库就绪检查及租约释放失败仅记录�
 - `/ready` 失败：检查数据库连接、权限、首版表结构及服务日志；`/health` 仅说明进程存活。
 - AI 请求不可用：确认前后端开关、模型凭据、Python `/ready` 和网关路由；既有会话并发生成返回 409 属预期行为。
 - 账号注销后的头像仍存在：检查 `AVATAR_CLEANUP_ENABLED`、对象存储权限及 `avatar_object_cleanups` 中的重试任务；注销响应不等待对象存储删除完成。不要在日志或工单中暴露完整对象地址。
+- 附件对象未删除或上传后一直占用空间：检查 `ATTACHMENT_CLEANUP_ENABLED`、`attachment_object_cleanups` 的重试任务，以及未绑定附件是否超过 `ATTACHMENT_ORPHAN_HOURS`；同时确认 `chronoflow_app` 已获得附件表的 DML 和序列权限。
 - 客户端提示「短信发送失败」：先直接调用接口确认状态码。`429 {"detail":"请稍后再获取验证码"}` 表示触发了频率限制而非服务故障，等待冷却后重试；只有 5xx 才是服务商或服务端问题。
 - 客户端完全无法联网：确认 `app/frontend/mobile/.env.production` 的 `EXPO_PUBLIC_API_URL` 可达（当前为 `https://chronocloud.top:18443`，即兼容入口）。该地址在构建时被内联，改配置后必须**重新构建 APK**，改 `.env` 对已安装的 release 包无效。
 

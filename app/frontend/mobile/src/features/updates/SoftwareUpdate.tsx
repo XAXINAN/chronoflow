@@ -1,7 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { styles } from '../../shared/styles/appStyles';
-import type { UpdateInfo, UpdateStatus } from './softwareUpdate';
+import type { UpdateInfo, UpdateStatus } from './softwareUpdateModule';
 
 // 只负责展示与按钮分发；下载、暂停、续传、安装跳转由 useAppUpdateController 承担。
 // 安装可用性必须使用与版本绑定的状态（见 updateBinding.ts），不要仅凭 status === 'complete' 判断。

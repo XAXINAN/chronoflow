@@ -121,6 +121,9 @@ class BusinessApiIntegrationTest {
         jdbc.update("DELETE FROM avatar_object_cleanups");
         jdbc.update("DELETE FROM email_bindings");
         jdbc.update("DELETE FROM real_name_verifications");
+        jdbc.update("DELETE FROM attachment_object_cleanups");
+        jdbc.update("DELETE FROM attachment_upload_intents");
+        jdbc.update("DELETE FROM attachments");
         jdbc.update("DELETE FROM todos");
         jdbc.update("DELETE FROM events");
         jdbc.update("DELETE FROM revoked_user_tokens");
@@ -1243,13 +1246,162 @@ class BusinessApiIntegrationTest {
 
         assertEquals(404, send(HttpMethod.PUT, "/events/" + eventId, eventBody, secondToken).getStatusCode().value());
         assertEquals(404, send(HttpMethod.DELETE, "/events/" + eventId, null, secondToken).getStatusCode().value());
-        Map<String, Object> blankPlace = Map.of("title", "bad place", "start_at", "2026-12-08T01:30:00Z", "place_name", "   ");
-        ResponseEntity<String> invalidPlace = send(HttpMethod.POST, "/events", blankPlace, firstToken);
-        assertEquals(422, invalidPlace.getStatusCode().value());
-        assertTrue(json(invalidPlace).path("detail").isArray());
+        Map<String, Object> blankPlace = Map.of("title", "optional place", "start_at", "2026-12-08T01:30:00Z", "place_name", "   ");
+        ResponseEntity<String> optionalPlace = send(HttpMethod.POST, "/events", blankPlace, firstToken);
+        assertEquals(200, optionalPlace.getStatusCode().value(), optionalPlace.getBody());
+        assertTrue(json(optionalPlace).path("place_name").isNull());
+        assertTrue(json(optionalPlace).path("latitude").isNull());
+        // Coordinates without a name, or only one coordinate, remain invalid.
+        assertEquals(422, send(HttpMethod.POST, "/events",
+                Map.of("title", "partial coords", "start_at", "2026-12-08T01:30:00Z", "latitude", 30.25),
+                firstToken).getStatusCode().value());
         assertEquals(200, send(HttpMethod.PUT, "/events/" + eventId,
                 Map.of("title", "updated", "start_at", "2026-12-08T01:30:00Z", "place_name", "office", "latitude", 30.25, "longitude", 120.17), firstToken).getStatusCode().value());
         assertEquals(200, send(HttpMethod.DELETE, "/events/" + eventId, null, firstToken).getStatusCode().value());
+    }
+
+    @Test
+    void eventAttachmentsBindReplacePreserveClearAndDelete() throws Exception {
+        long userId = createUser("13800139101");
+        long otherId = createUser("13800139102");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        long photo = insertAttachment(userId, "photo.jpg", "image/jpeg");
+        long document = insertAttachment(userId, "contract.pdf", "application/pdf");
+
+        ResponseEntity<String> created = send(HttpMethod.POST, "/events",
+                eventAttachmentBody(List.of(photo, document)), accessToken);
+        assertEquals(200, created.getStatusCode().value(), created.getBody());
+        JsonNode event = json(created);
+        long eventId = event.path("id").asLong();
+        assertEquals(2, event.path("attachments").size());
+        assertTrue(event.path("attachments").get(0).path("image").asBoolean());
+        assertTrue(event.path("attachments").get(0).path("url").isNull());
+        assertEquals("contract.pdf", event.path("attachments").get(1).path("file_name").asText());
+
+        JsonNode listed = json(get("/events", accessToken)).get(0);
+        assertEquals(2, listed.path("attachments").size());
+
+        // Old clients do not send attachment_ids: PUT must preserve them.
+        JsonNode preserved = json(send(HttpMethod.PUT, "/events/" + eventId,
+                eventAttachmentBody(null), accessToken));
+        assertEquals(2, preserved.path("attachments").size());
+
+        // Explicit [] removes every attachment and queues its object.
+        JsonNode cleared = json(send(HttpMethod.PUT, "/events/" + eventId,
+                eventAttachmentBody(List.of()), accessToken));
+        assertEquals(0, cleared.path("attachments").size());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachments WHERE event_id=?", Integer.class, eventId));
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM attachment_object_cleanups WHERE object_key LIKE 'attachments/users/%'",
+                Integer.class));
+
+        long replacement = insertAttachment(userId, "note.txt", "text/plain");
+        JsonNode replaced = json(send(HttpMethod.PUT, "/events/" + eventId,
+                eventAttachmentBody(List.of(replacement)), accessToken));
+        assertEquals(1, replaced.path("attachments").size());
+
+        long foreign = insertAttachment(otherId, "foreign.pdf", "application/pdf");
+        assertEquals(422, send(HttpMethod.PUT, "/events/" + eventId,
+                eventAttachmentBody(List.of(foreign)), accessToken).getStatusCode().value());
+
+        List<Long> six = java.util.stream.LongStream.range(0, 6)
+                .mapToObj(index -> insertAttachment(userId, "many-" + index + ".txt", "text/plain"))
+                .toList();
+        assertEquals(422, send(HttpMethod.POST, "/events",
+                eventAttachmentBody(six), accessToken).getStatusCode().value());
+
+        assertEquals(200, send(HttpMethod.DELETE, "/events/" + eventId, null, accessToken).getStatusCode().value());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachments WHERE event_id=?", Integer.class, eventId));
+    }
+
+    @Test
+    void todoAttachmentsCreatePatchClearDeleteAndIsolation() throws Exception {
+        long userId = createUser("13800139103");
+        long otherId = createUser("13800139104");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        long first = insertAttachment(userId, "todo.jpg", "image/jpeg");
+
+        ResponseEntity<String> created = send(HttpMethod.POST, "/todos",
+                Map.of("title", "with attachment", "completed", false, "attachment_ids", List.of(first)), accessToken);
+        assertEquals(200, created.getStatusCode().value(), created.getBody());
+        long todoId = json(created).path("id").asLong();
+        assertEquals(1, json(created).path("attachments").size());
+
+        // Attachment-only PATCH must not be swallowed by the empty-update path.
+        JsonNode cleared = json(send(HttpMethod.PATCH, "/todos/" + todoId,
+                Map.of("attachment_ids", List.of()), accessToken));
+        assertEquals(0, cleared.path("attachments").size());
+        assertEquals("with attachment", cleared.path("title").asText());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM attachment_object_cleanups WHERE object_key LIKE 'attachments/users/%'",
+                Integer.class));
+
+        JsonNode preserved = json(rawPatchNull("/todos/" + todoId, "attachment_ids", accessToken));
+        assertEquals(0, preserved.path("attachments").size());
+
+        long second = insertAttachment(userId, "todo.pdf", "application/pdf");
+        JsonNode bound = json(send(HttpMethod.PATCH, "/todos/" + todoId,
+                Map.of("attachment_ids", List.of(second)), accessToken));
+        assertEquals(1, bound.path("attachments").size());
+        assertEquals(409, send(HttpMethod.DELETE, "/attachments/" + second, null, accessToken).getStatusCode().value());
+
+        long unbound = insertAttachment(userId, "unused.txt", "text/plain");
+        assertEquals(200, send(HttpMethod.DELETE, "/attachments/" + unbound, null, accessToken).getStatusCode().value());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachments WHERE id=?", Integer.class, unbound));
+
+        long foreign = insertAttachment(otherId, "other.pdf", "application/pdf");
+        assertEquals(422, send(HttpMethod.PATCH, "/todos/" + todoId,
+                Map.of("attachment_ids", List.of(foreign)), accessToken).getStatusCode().value());
+        assertEquals(404, get("/attachments/" + second + "/url", token(otherId, null,
+                Instant.now().plusSeconds(3600), true)).getStatusCode().value());
+        assertEquals(503, get("/attachments/" + second + "/url", accessToken).getStatusCode().value());
+        assertEquals(503, send(HttpMethod.POST, "/attachments/upload-url",
+                Map.of("file_name", "a.pdf", "content_type", "application/pdf", "size_bytes", 100),
+                accessToken).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.DELETE, "/todos/" + todoId, null, accessToken).getStatusCode().value());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachments WHERE todo_id=?", Integer.class, todoId));
+    }
+
+    @Test
+    void accountDeletionQueuesAttachmentObjectsBeforeRemovingRows() throws Exception {
+        long userId = createUser("13800139105");
+        long eventId = jdbc.queryForObject("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) "
+                + "VALUES (?, 'owned', now(),'[]',now(),now()) RETURNING id", Long.class, userId);
+        insertAttachment(userId, "bound.pdf", "application/pdf", eventId, null);
+        insertAttachment(userId, "loose.jpg", "image/jpeg");
+        jdbc.update("INSERT INTO attachment_upload_intents(id,user_id,object_key,file_name,content_type,expected_size,expires_at) "
+                + "VALUES ('attachment-intent-1',?,'attachments/staging/1/pending.upload','pending.jpg','image/jpeg',20,now()+interval '5 minutes')",
+                userId);
+        HttpHeaders headers = bearer(token(userId, null, Instant.now().plusSeconds(3600), true));
+        ResponseEntity<String> response = http.exchange(uri("/auth/account"), HttpMethod.DELETE,
+                new HttpEntity<>(null, headers), String.class);
+        assertEquals(200, response.getStatusCode().value(), response.getBody());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachments WHERE user_id=?", Integer.class, userId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM attachment_upload_intents WHERE user_id=?", Integer.class, userId));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM attachment_object_cleanups", Integer.class));
+    }
+
+    private Map<String, Object> eventAttachmentBody(List<Long> attachmentIds) {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("title", "with attachments");
+        body.put("start_at", "2026-12-08T09:30:00+08:00");
+        body.put("place_name", "office");
+        body.put("latitude", 30.25);
+        body.put("longitude", 120.17);
+        if (attachmentIds != null) body.put("attachment_ids", attachmentIds);
+        return body;
+    }
+
+    private long insertAttachment(long userId, String fileName, String contentType) {
+        return insertAttachment(userId, fileName, contentType, null, null);
+    }
+
+    private long insertAttachment(long userId, String fileName, String contentType, Long eventId, Long todoId) {
+        String uploadId = java.util.UUID.randomUUID().toString();
+        String objectKey = "attachments/users/" + userId + "/" + uploadId + ".bin";
+        return jdbc.queryForObject("INSERT INTO attachments(user_id,event_id,todo_id,upload_id,object_key,file_name,content_type,size_bytes,created_at) "
+                + "VALUES (?,?,?,?,?,?,?,100,now()) RETURNING id", Long.class,
+                userId, eventId, todoId, uploadId, objectKey, fileName, contentType);
     }
 
     @Test

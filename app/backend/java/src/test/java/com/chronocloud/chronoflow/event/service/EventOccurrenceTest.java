@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.chronocloud.chronoflow.attachment.service.AttachmentService;
 import com.chronocloud.chronoflow.event.model.EventRequest;
 import com.chronocloud.chronoflow.event.repository.EventRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,7 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 class EventOccurrenceTest {
     private final ObjectMapper json = new ObjectMapper();
     private final EventRepository repository = mock(EventRepository.class);
-    private final EventService service = new EventService(repository, json);
+    private final EventService service = new EventService(repository, json, mock(AttachmentService.class));
 
     @Test void weeklyOccurrencesAlignWithStartDate() {
         ObjectNode rule = rule(1, "week", "count", json.getNodeFactory().numberNode(4));
@@ -61,7 +62,7 @@ class EventOccurrenceTest {
     @Test void recurrenceEndBeforeStartIsRejectedWithFourHundredTwentyTwo() {
         var body = new EventRequest("title", OffsetDateTime.parse("2026-01-03T00:00:00+08:00"), null,
                 "place", null, 0.0, 0.0,
-                rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-02")), null);
+                rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-02")), null, null);
         var exception = assertThrows(ResponseStatusException.class, () -> service.create(1, body));
         assertEquals(422, exception.getStatusCode().value());
         verifyNoInteractions(repository);
@@ -70,7 +71,7 @@ class EventOccurrenceTest {
     @Test void timezoneEdgeIsComparedInTheOffsetsLocalDate() {
         var body = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null,
                 "place", null, 0.0, 0.0,
-                rule(1, "day", "date", json.getNodeFactory().textNode("2025-12-31")), null);
+                rule(1, "day", "date", json.getNodeFactory().textNode("2025-12-31")), null, null);
         var exception = assertThrows(ResponseStatusException.class, () -> service.create(1, body));
         assertEquals(422, exception.getStatusCode().value());
 
@@ -78,7 +79,7 @@ class EventOccurrenceTest {
         when(repository.find(eq(1L), eq(5L))).thenReturn(Map.of("id", 5));
         var accepted = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null,
                 "place", null, 0.0, 0.0,
-                rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-01")), null);
+                rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-01")), null, null);
         assertEquals(5, service.create(1, accepted).get("id"));
     }
 

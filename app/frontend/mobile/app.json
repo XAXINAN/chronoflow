@@ -5,7 +5,7 @@
     "owner": "chronocloud",
     "scheme": "chronoflow",
     "icon": "./assets/icon.png",
-    "version": "1.0.7",
+    "version": "1.0.12",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "extra": {
@@ -17,6 +17,13 @@
       "expo-notifications",
       "./plugins/withChronoflowReleaseSigning.cjs",
       "expo-secure-store",
+      "expo-splash-screen",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "用于把时纪流中的个人日程同步到手机系统日历。"
+        }
+      ],
       "./plugins/withChronoflowSplash.cjs",
       "./plugins/withChronoflowUpdater.cjs",
       [
@@ -30,23 +37,54 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "用于从相册中选择头像。",
+          "photosPermission": "用于从相册中选择头像、日程或待办附件。",
           "microphonePermission": false
+        }
+      ],
+      "./plugins/withChronoflowWidget.cjs",
+      "./plugins/withChronoflowShare.cjs",
+      [
+        "expo-share-intent",
+        {
+          "disableAndroid": true,
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsImageWithMaxCount": 1
+          }
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.chronocloud.chronoflow.widgets",
+          "groupIdentifier": "group.com.chronocloud.chronoflow",
+          "enableAndroid": false,
+          "widgets": [
+            {
+              "name": "ChronoWidget",
+              "displayName": "时纪流",
+              "description": "今日日程与未完成待办",
+              "ios": {
+                "supportedFamilies": ["systemMedium", "systemLarge"],
+                "initialLayout": "src/features/widget/ChronoWidget.ios.tsx"
+              },
+              "android": null
+            }
+          ]
         }
       ]
     ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.chronocloud.chronoflow",
-      "buildNumber": "5",
+      "buildNumber": "10",
       "infoPlist": {
-        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证。",
+        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证，或拍摄头像和日程/待办附件照片。",
         "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。"
       }
     },
     "android": {
       "package": "com.chronocloud.chronoflow",
-      "versionCode": 27,
+      "versionCode": 32,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",

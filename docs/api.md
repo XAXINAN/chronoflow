@@ -28,6 +28,7 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 
 - 日程：`GET/POST /events`、`PUT/DELETE /events/{id}`、`POST /events/{id}/skip`。
 - 待办：`GET/POST /todos`、`PATCH/DELETE /todos/{id}`。
+- 附件：`POST /attachments/upload-url`、`POST /attachments/complete`、`DELETE /attachments/{id}`、`GET /attachments/{id}/url`。
 - 用户资料：`/auth/me`、`/auth/profile/*`、`/auth/realname*`、`/auth/phone-change/*`、`/auth/email/*` 和 `DELETE /auth/account`。
 - 用户租户申请：`/me/tenants`、`/me/tenants/lookup`、`/me/tenants/join`、`/me/tenants/requests`。
 - 管理：`/platform/tenants`、`/platform/accounts`、`/platform/admins`、`/platform/audit`，以及 `/tenant/orgs`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。
@@ -37,9 +38,9 @@ AI 路由的正常响应及已处理的错误响应设置 `Cache-Control: no-sto
 
 等待模型回复期间，服务端应周期性发送 SSE 注释帧（以 `:` 开头的行，例如 `: heartbeat`）保活；此类帧不是事件，客户端解析器必须忽略。超时预算（模型单次 120s、最多 2 次重试、Nginx 读超时 400s、移动端空闲超时 150s）见[部署与运维](deployment.md#ai-流式超时预算)。客户端在空闲超时或用户取消时应中断连接，服务端应取消上游模型请求并释放会话租约。
 
-`DELETE /auth/account` 对仍绑定部门账号的用户返回 409，须先解绑并按要求完成主管理员交接。成功响应表示数据库事务已完成；头像和待上传对象会进入异步清理队列，成功响应不保证对象存储已即时删除。
+`DELETE /auth/account` 对仍绑定部门账号的用户返回 409，须先解绑并按要求完成主管理员交接。成功响应表示数据库事务已完成；头像、附件和待上传对象会进入异步清理队列，成功响应不保证对象存储已即时删除。
 
-注销会删除个人日程、待办、AI 会话及工具审计、邮箱、实名信息和用户行。组织反馈和部门审计按[产品文档](product.md#数据保留与注销)的有界保留期保留：`organization_feedback.author_user_id` 与部门审计的操作者 ID 置空；反馈读取路径在该字段为空时不再经 `account_id` 返回工号，`personnelNumber` 固定返回“已注销成员”，正文与处理记录保留。组织站内通知随用户删除。
+注销会删除个人日程、待办、附件、AI 会话及工具审计、邮箱、实名信息和用户行。组织反馈和部门审计按[产品文档](product.md#数据保留与注销)的有界保留期保留：`organization_feedback.author_user_id` 与部门审计的操作者 ID 置空；反馈读取路径在该字段为空时不再经 `account_id` 返回工号，`personnelNumber` 固定返回“已注销成员”，正文与处理记录保留。组织站内通知随用户删除。
 
 ## 请求示例
 
@@ -69,7 +70,27 @@ curl -X POST "$BASE_URL/auth/request-code" \
 }
 ```
 
-通过 `POST /events` 提交时使用 `Authorization: Bearer <用户令牌>`；标题、时间、地点名和坐标为必填。`GET /events` 可选用带偏移的 `start`、`end` 参数筛选。创建待办可提交 `{"title":"准备会议","completed":false}`，时间和地点字段可选。具体边界和重复规则以服务端校验为准。
+通过 `POST /events` 提交时使用 `Authorization: Bearer <用户令牌>`；标题和时间为必填，地点为选填。地点名称可以单独提交；经纬度可以不填，若填写则必须同时提供且附带地点名称。`GET /events` 可选用带偏移的 `start`、`end` 参数筛选。创建待办可提交 `{"title":"准备会议","completed":false}`，时间和地点字段可选。具体边界和重复规则以服务端校验为准。
+
+### 附件
+
+个人日程与待办支持**最多 5 个附件，单个不超过 15 MB**。允许的类型：`image/jpeg`、`image/png`、`image/webp`、`application/pdf`、Word（`.doc/.docx`）、Excel（`.xls/.xlsx`）、PowerPoint（`.ppt/.pptx`）和 `text/plain`。附件私有存储在对象存储中，读取使用短期签名地址。
+
+上传为三步：申请签名 → 直传 OSS → 通知服务端完成。
+
+1. `POST /attachments/upload-url`，请求 `{"file_name":"合同.pdf","content_type":"application/pdf","size_bytes":123456}`；返回 `{"upload_id","upload_url","method":"PUT","headers","expires_at","max_bytes"}`。按返回的 `method` 和 `headers` 将文件 PUT 到 `upload_url`，不得修改 `Content-Type`。
+2. `POST /attachments/complete`，请求 `{"upload_id":"..."}`；返回附件对象 `{"id","file_name","content_type","size_bytes","image","url","created_at"}`。服务端会校验对象大小与类型；同一 `upload_id` 重复调用返回同一附件。
+3. 保存日程/待办时，在 `POST /events`、`PUT /events/{id}`、`POST /todos`、`PATCH /todos/{id}` 中携带 `attachment_ids`（最多 5 个）。只可绑定当前用户的、尚未绑定或已绑定到当前条目的附件。
+
+附件语义：
+- `PUT /events/{id}`：缺少 `attachment_ids` 或为 `null` 时**保持现有附件**（兼容旧客户端）；`[]` 清空；非空数组精确替换。
+- `PATCH /todos/{id}`：缺少该字段或为 `null` 时保持不变；`[]` 清空；非空数组替换。
+- 仅修改附件的 PATCH 请求同样生效。
+- `GET /events`、`POST/PUT /events`、`GET /todos`、`POST/PATCH /todos` 的响应包含 `attachments` 数组；`url` 为 15 分钟签名地址，存储未配置或签名失败时为 `null`。
+- `GET /attachments/{id}/url` 返回刷新后的 `{"url","expires_at"}`，用于地址过期后重试。PDF 与纯文本另带 `preview_path`：将其拼在 API 根地址后（如 `https://chronocloud.top/api` + `preview_path`）可直接交给系统浏览器在线预览；该链接使用 5 分钟 HMAC 令牌，不需要 Bearer 头。
+- 图片在 App 内预览；PDF 与纯文本由 Java 代理以 `Content-Disposition: inline` 输出；Office 文件没有 `preview_path`，使用 OSS 下载地址并由系统应用打开。OSS 默认域名会强制下载，因此不能直接内联预览。
+- `DELETE /attachments/{id}` 仅删除尚未绑定的附件；已绑定返回 409，应从日程/待办保存时的 `attachment_ids` 中移除。
+- 上传完成但未绑定的附件会在 24 小时后由清理任务删除；删除日程/待办或注销账号会异步清理对象存储。
 
 `GET /events` 与 `GET /todos` 支持可选的 `limit`（默认与上限 500）和 `offset`，响应体仍为数组，并返回 `X-Total-Count`、`X-Limit`、`X-Offset`、`X-Has-More` 响应头。客户端必须依据 `X-Has-More` 继续翻页，不能把单页结果当作完整集合；排序分别为 `(start_at,id)` 与 `(completed,created_at desc,id desc)`。日程备注上限 4000 字符；重复日程的结束日期不得早于 `start_at` 所在本地日期（按请求中的时区偏移判断）；跳过日期必须是重复规则的发生日且最多 500 个。
 

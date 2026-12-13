@@ -2,10 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, TextInput } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
-import type { TodoItem } from '../../shared/models/api';
+import type { AttachmentItem, TodoItem } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { toLocalOffsetString } from '../calendar/schedule';
 import { summarizeBulkComplete } from './bulkComplete';
+import {
+  ATTACHMENT_MAX_COUNT,
+  attachmentIds,
+  attachmentLimitMessage,
+  remainingAttachmentSlots,
+} from '../../shared/domain/attachments';
+import type { PickedAttachment } from '../../shared/services/attachments';
+import {
+  attachmentErrorMessage,
+  captureAttachmentPhoto,
+  deleteUnboundAttachment,
+  pickAttachmentDocuments,
+  pickAttachmentImages,
+  uploadPickedAttachments,
+} from '../../shared/services/attachments';
 
 export function useTodoController(token: string | null, todos: TodoItem[], load: (token: string) => Promise<void>) {
   const Alert = useAppDialog();
@@ -21,6 +36,12 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   const [todoDatePickerOpen, setTodoDatePickerOpen] = useState(false);
   const [todoDateDraft, setTodoDateDraft] = useState(new Date());
   const [todoMapOpen, setTodoMapOpen] = useState(false);
+  // 附件草稿：新建或编辑待办时上传，保存时提交 ID。
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [attachmentProgress, setAttachmentProgress] = useState<string | null>(null);
+  const attachmentBusyRef = useRef(false);
+  const attachmentSession = useRef(0);
   // 正在编辑的待办；null 表示新建。
   const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null);
   // 待办批量管理（长按进入）。
@@ -34,8 +55,57 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     return () => { show.remove(); hide.remove(); };
   }, []);
 
+  type AttachmentSource = 'images' | 'camera' | 'documents';
+  async function addAttachments(source: AttachmentSource) {
+    if (!token || attachmentBusyRef.current) return;
+    const session = attachmentSession.current;
+    if (attachments.length >= ATTACHMENT_MAX_COUNT) {
+      Alert.alert('附件数量已达上限', attachmentLimitMessage());
+      return;
+    }
+    try {
+      const remaining = remainingAttachmentSlots(attachments.length);
+      let picked: Awaited<ReturnType<typeof pickAttachmentImages>>;
+      if (source === 'images') picked = await pickAttachmentImages(remaining);
+      else if (source === 'documents') picked = await pickAttachmentDocuments(remaining);
+      else {
+        const photo = await captureAttachmentPhoto();
+        picked = photo ? [photo] : [];
+      }
+      if (!picked.length) return;
+      attachmentBusyRef.current = true;
+      setAttachmentBusy(true);
+      setAttachmentProgress(`上传中 0/${picked.length}`);
+      const result = await uploadPickedAttachments(token, picked,
+        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
+      if (session === attachmentSession.current) {
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+      }
+      if (result.failures.length) {
+        Alert.alert('部分附件上传失败', result.failures
+          .map(item => `${item.name}：${item.message}`).join('\n'));
+      }
+    } catch (error) {
+      Alert.alert('添加附件失败', attachmentErrorMessage(error));
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
+  }
+
+  function removeAttachment(item: AttachmentItem) {
+    setAttachments(current => current.filter(existing => existing.id !== item.id));
+    const alreadySaved = (editingTodo?.attachments ?? []).some(existing => existing.id === item.id);
+    if (token && !alreadySaved) void deleteUnboundAttachment(token, item.id);
+  }
+
   async function addTodo() {
     if (!token || !newTodo.trim() || todoAdding) return;
+    if (attachmentBusyRef.current) {
+      Alert.alert('附件仍在上传', '请等待附件上传完成后再保存。');
+      return;
+    }
     setTodoAdding(true);
     const payload = {
       title: newTodo.trim(),
@@ -44,6 +114,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
       place_name: todoPlace?.name ?? null,
       latitude: todoPlace?.latitude ?? null,
       longitude: todoPlace?.longitude ?? null,
+      attachment_ids: attachmentIds(attachments),
     };
     try {
       if (editingTodo) await api(`/todos/${editingTodo.id}`, token, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -64,7 +135,51 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setNewTodo('');
     setTodoDueAt(null);
     setTodoPlace(null);
+    attachmentSession.current += 1;
+    setAttachments([]);
+    setAttachmentBusy(false);
+    setAttachmentProgress(null);
+    attachmentBusyRef.current = false;
     Keyboard.dismiss();
+  }
+
+  /** 从系统分享的截图直接新建待办：清空草稿并打开输入栏。 */
+  function openNewTodoComposer() {
+    setEditingTodo(null);
+    setNewTodo('');
+    setTodoDueAt(null);
+    setTodoPlace(null);
+    attachmentSession.current += 1;
+    setAttachments([]);
+    setAttachmentBusy(false);
+    setAttachmentProgress(null);
+    attachmentBusyRef.current = false;
+    setTodoComposerOpen(true);
+  }
+
+  /** 把系统分享进来的截图直接上传到当前待办草稿。 */
+  async function addSharedAttachment(picked: PickedAttachment) {
+    if (!token || attachmentBusyRef.current) return;
+    const session = attachmentSession.current;
+    attachmentBusyRef.current = true;
+    setAttachmentBusy(true);
+    setAttachmentProgress('上传中 0/1');
+    try {
+      const result = await uploadPickedAttachments(token, [picked],
+        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
+      if (session === attachmentSession.current) {
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+      }
+      if (result.failures.length) {
+        Alert.alert('截图上传失败', result.failures.map(item => `${item.name}：${item.message}`).join('\n'));
+      }
+    } catch (error) {
+      Alert.alert('截图上传失败', attachmentErrorMessage(error));
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
   }
 
   // 打开编辑：把现有待办内容回填到底部输入栏。
@@ -75,6 +190,11 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setTodoPlace(todo.place_name != null && todo.latitude != null && todo.longitude != null
       ? { name: todo.place_name, latitude: todo.latitude, longitude: todo.longitude }
       : null);
+    attachmentSession.current += 1;
+    setAttachments(todo.attachments ?? []);
+    setAttachmentBusy(false);
+    setAttachmentProgress(null);
+    attachmentBusyRef.current = false;
     setTodoComposerOpen(true);
   }
   async function toggleTodo(todo: TodoItem) {
@@ -166,5 +286,5 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     ]);
   }
 
-  return { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos };
+  return { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos };
 }

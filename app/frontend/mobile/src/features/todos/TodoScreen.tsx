@@ -63,6 +63,9 @@ function TodoRow({ todo, completed, bulkSelecting, bulkDeleting, selected,
     >
       <Text style={[styles.todoTitle, completed && styles.todoDone]}>{todo.title}</Text>
       {todoMetaLines(todo).map((line, index) => <Text key={index} style={styles.todoMeta}>{line}</Text>)}
+      {(todo.attachments?.length ?? 0) > 0 && <Text style={styles.todoMeta}>
+        <MaterialDesignIcons name="paperclip" size={12} color="#888888" />  {todo.attachments?.length} 个附件
+      </Text>}
     </Pressable>
     {!bulkSelecting && <Pressable
       onPress={() => deleteTodo(todo)}

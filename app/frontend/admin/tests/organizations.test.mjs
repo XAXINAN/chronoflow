@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { flattenOrganizations } from '../src/features/organizations/organizations.ts';
+import { flattenOrganizations } from '../src/features/organizations/organizationTree.ts';
 
 const org = (id, parent_id, name) => ({ id, parent_id, name, disabled: false, member_count: 0, manager_count: 0 });
 assert.deepEqual(flattenOrganizations([org(2, 1, 'B'), org(1, null, 'A')]).map(x => [x.org.id,x.depth]), [[1,0],[2,1]]);

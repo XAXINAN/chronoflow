@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import appConfig from '../../app.json';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { LegalWebView } from '../shared/components/LegalWebView';
@@ -47,7 +47,9 @@ import { AvatarPage } from '../features/profile/AvatarPage';
 import { JoinTenantPage } from '../features/tenants/JoinTenantPage';
 import { OrganizationPage } from '../features/organizations/OrganizationPage';
 import { useOrganizationCalendar } from '../features/organizations/useOrganizationCalendar';
-import { hiddenOrganizationsKey } from '../features/organizations/organizationCalendar';
+import { hiddenOrganizationsKey, visibleOrganizationContent } from '../features/organizations/organizationCalendar';
+import { useTaskBar } from '../features/taskbar/useTaskBar';
+import { TaskBarSettingsScreen } from '../features/taskbar/TaskBarSettingsScreen';
 import { useMapConsent } from '../features/maps/useMapConsent';
 import { MAP_CONSENT_KEY } from '../features/maps/mapConsent';
 import type { MapEntry } from '../features/maps/mapConsent';
@@ -75,6 +77,7 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 }
 const APP_VERSION = appConfig.expo.version;
 const APP_VERSION_CODE = appConfig.expo.android.versionCode;
+const TEST_BUILD_TAG = (process.env.EXPO_PUBLIC_TEST_BUILD_TAG || '').trim();
 // 与 Java 待办服务的标题长度限制保持一致。
 const TODO_TITLE_MAX_LENGTH = 300;
 const LEGAL_CONSENT_KEY = 'chronoflow-legal-consent-v1';
@@ -139,6 +142,26 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   useWidgetInteractions(token, account?.id ?? null, load);
   const systemCalendar = useSystemCalendar(events, account?.id ?? null);
   const organizationCalendar = useOrganizationCalendar(token, account?.id);
+  const taskBarOrganizationItems = useMemo(
+    () => visibleOrganizationContent(organizationCalendar.items, new Set(organizationCalendar.hidden)),
+    [organizationCalendar.hidden, organizationCalendar.items],
+  );
+  // 任务条上完成的组织待办必须同时刷新组织数据，否则本地快照会把刚完成的条目又送回来。
+  const reloadTaskBarData = useCallback(async (activeToken: string) => {
+    await Promise.all([load(activeToken), organizationCalendar.refresh()]);
+  }, [load, organizationCalendar.refresh]);
+  const taskBar = useTaskBar({
+    token,
+    userId: account?.id,
+    events,
+    todos,
+    organizationItems: taskBarOrganizationItems,
+    reload: reloadTaskBarData,
+  });
+  // 会话失效回调只注册一次；用 ref 拿到当前登录态对应的 shutdown，避免旧闭包里
+  // token/userId 为空而漏掉待提交勾选和账号开关清理。
+  const taskBarShutdownRef = useRef(taskBar.shutdown);
+  useEffect(() => { taskBarShutdownRef.current = taskBar.shutdown; }, [taskBar.shutdown]);
   // 日历与待办的所有地图 / 搜索入口共用一个同意状态（见 features/maps）。
   const mapConsent = useMapConsent();
   const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
@@ -303,6 +326,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     }
   }
   async function clearLocalSession(clearConsent = false, deleteUserPreferences = false) {
+    // 必须在 setToken(null) 之前启动：shutdown 需要旧 token 提交悬浮条上的离线勾选。
+    const taskBarShutdown = taskBarShutdownRef.current().catch(() => undefined);
     sessionGeneration.current++;
     setBooting(true);
     const preferenceWrites = organizationCalendar.stopPreferenceWrites();
@@ -317,7 +342,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     if (deleteUserPreferences && account?.id != null) keysToRemove.push(hiddenOrganizationsKey(account.id));
     if (clearConsent) keysToRemove.push(LEGAL_CONSENT_KEY, CHILD_PRIVACY_CONSENT_KEY, AGE_GROUP_KEY);
     const result = await clearPersistedSession(removeSessionToken, async () => {
-      await Promise.all([preferenceWrites, chatWrites]);
+      await Promise.all([preferenceWrites, chatWrites, taskBarShutdown]);
       await AsyncStorage.multiRemove(keysToRemove);
     });
     setPhone(''); setCode(''); setError(''); setCodeMessage(''); setCodeCooldown(0);
@@ -538,7 +563,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color="#242424" /></Pressable>}
   </View>}
     <View style={{ flex: 1 }}>
-    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><Text style={styles.formLabel}>日程名称 <Text style={{ color: '#d43838' }}>*</Text></Text><TextInput value={title} onChangeText={setTitle} placeholder="日程名称" style={styles.formInput} autoFocus />
+    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><Text style={styles.formLabel}>日程名称 <Text style={{ color: '#d43838' }}>*</Text></Text><TextInput value={title} onChangeText={setTitle} placeholder="日程名称" style={styles.formInput} autoFocus />
       <Text style={styles.formLabel}>日期和时间 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startDate')}><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{startDateLabel}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startTime')}><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{startTimeLabel}</Text></Pressable></View>
       <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加一点说明" multiline maxLength={EVENT_NOTES_MAX_LENGTH} style={[styles.formInput, styles.multiline]} />
       {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
@@ -658,6 +683,17 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           <NavRow icon="school-outline" label="加入租户" value={account?.tenant ? account.tenant.tenant_name : '未加入'} onPress={() => navigateProfileSubpage('加入租户')} last />
         </View>
 
+        <Text style={styles.profileSectionTitle}>任务栏</Text>
+        <View style={styles.profileCard}>
+          <NavRow
+            icon="view-dashboard-outline"
+            label="顶部任务条"
+            value={taskBar.enabled ? (taskBar.running ? '已开启' : '等待授权') : '未开启'}
+            onPress={() => navigateProfileSubpage('任务条')}
+            last
+          />
+        </View>
+
         <Text style={styles.profileSectionTitle}>隐私与关于</Text>
         <View style={styles.profileCard}>
           <NavRow icon="clipboard-text-outline" label="个人信息清单" onPress={() => navigateProfileSubpage('个人信息清单')} />
@@ -675,6 +711,20 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         </View>
       </>}
       {profileSubpage === '账号密码' && !!sessionToken && <PersonalPasswordPage token={sessionToken} onChanged={() => void handleCredentialChange('password-change')} />}
+      {profileSubpage === '任务条' && <TaskBarSettingsScreen
+        available={taskBar.available}
+        enabled={taskBar.enabled}
+        busy={taskBar.busy}
+        running={taskBar.running}
+        overlayPermission={taskBar.overlayPermission}
+        usageAccess={taskBar.usageAccess}
+        notificationsAllowed={taskBar.notificationsAllowed}
+        itemCount={taskBar.itemCount}
+        onToggle={taskBar.setEnabled}
+        onRequestOverlay={taskBar.requestOverlayPermission}
+        onRequestUsage={taskBar.requestUsagePermission}
+        onRequestNotification={taskBar.requestNotificationPermission}
+      />}
       {profileSubpage === '加入租户' && !!sessionToken && <JoinTenantPage
         token={sessionToken}
         account={account}

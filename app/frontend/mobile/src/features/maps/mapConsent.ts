@@ -8,7 +8,7 @@
 export const MAP_CONSENT_KEY = 'chronoflow-amap-consent-v2';
 export const MAP_CONSENT_VALUE = '1';
 
-export type MapEntry = 'calendar-search' | 'calendar-picker' | 'todo-picker';
+export type MapEntry = 'calendar-search' | 'calendar-picker' | 'todo-picker' | 'recognition-picker';
 
 export type MapEntryDecision =
   | { action: 'open'; entry: MapEntry }

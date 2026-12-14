@@ -51,6 +51,8 @@ import { PersonalPasswordPage } from '../features/security/PersonalPasswordPage'
 import { ChatScreen } from '../features/chat/ChatScreen';
 import { TodoScreen } from '../features/todos/TodoScreen';
 import { CalendarScreen } from '../features/calendar/CalendarScreen';
+import { RecognitionConfirmScreen } from '../features/calendar/RecognitionConfirmScreen';
+import { useRecognitionController } from '../features/calendar/useRecognitionController';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import type { LegalPage } from '../features/auth/LoginScreen';
 import { addDays, addPeriod, dateFromKey, dateKey, getOccurrences, isOccurrence } from '../features/calendar/schedule';
@@ -134,10 +136,12 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 日历与待办的所有地图 / 搜索入口共用一个同意状态（见 features/maps）。
   const mapConsent = useMapConsent();
   const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
+  const [recognitionPickIndex, setRecognitionPickIndex] = useState<number | null>(null);
   const { phone, setPhone, code, setCode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
   const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
   const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
+  const recognition = useRecognitionController(token, load);
   const { tab, profileSubpage, organizationSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
@@ -185,7 +189,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (editor || realNameModal || realNameWebVisible || legalPage !== null || mapVisible || chatHistoryVisible || consentPrompt !== null || deletePromptVisible) return false;
+      if (editor || recognition.open || realNameModal || realNameWebVisible || legalPage !== null || mapVisible || chatHistoryVisible || consentPrompt !== null || deletePromptVisible) return false;
       if (todoBulkSelecting) { if (!todoBulkDeleting) { setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); } return true; }
       if (bulkSelecting) { if (!bulkDeleting) { setBulkSelecting(false); setSelectedEventIds(new Set()); } return true; }
       if (tab === '待办' && todoComposerOpen && !todoKeyboardVisible) { setTodoComposerOpen(false); return true; }
@@ -194,7 +198,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       return false;
     });
     return () => subscription.remove();
-  }, [editor, realNameModal, realNameWebVisible, legalPage, mapVisible, chatHistoryVisible, consentPrompt, deletePromptVisible, showBack, bulkSelecting, bulkDeleting, todoComposerOpen, todoKeyboardVisible, todoBulkSelecting, todoBulkDeleting]);
+  }, [editor, recognition.open, realNameModal, realNameWebVisible, legalPage, mapVisible, chatHistoryVisible, consentPrompt, deletePromptVisible, showBack, bulkSelecting, bulkDeleting, todoComposerOpen, todoKeyboardVisible, todoBulkSelecting, todoBulkDeleting]);
 
 
   useEffect(() => {
@@ -445,6 +449,15 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     setConsentPrompt('map');
   }
 
+  // 识别确认页的地图选点：与其它地图入口共用同一份同意流程。
+  async function openRecognitionMap(index: number) {
+    const decision = await mapConsent.request('recognition-picker');
+    if (decision.action === 'open') { recognition.openPicker(index); return; }
+    setRecognitionPickIndex(index);
+    setMapEntry('recognition-picker');
+    setConsentPrompt('map');
+  }
+
   function requestAccountDeletion() {
     setDeletePromptVisible(true);
   }
@@ -555,11 +568,11 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           </View>
         </>}
       </View>}
-      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View> : <CalendarScreen events={calendarEvents} currentItems={currentItems} eventSearchResults={eventSearchResults}
+      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View> : recognition.open ? <RecognitionConfirmScreen phase={recognition.phase} drafts={recognition.drafts} places={recognition.places} selected={recognition.selected} saving={recognition.saving} onToggle={recognition.toggle} onPickPlace={openRecognitionMap} onCancel={recognition.cancel} onSave={() => void recognition.saveSelected()} /> : <CalendarScreen events={calendarEvents} currentItems={currentItems} eventSearchResults={eventSearchResults}
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
       selectedEventIds={selectedEventIds} bulkSelecting={bulkSelecting} bulkDeleting={bulkDeleting}
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
-      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
+      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} recognitionEnabled={AI_CHAT_ENABLED} onRecognize={recognition.start} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
       openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
       sending={chatSending} error={chatError} contextUsagePercent={contextUsagePercent}
@@ -809,6 +822,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     />
     {todoMapOpen && <MapPicker visible onClose={() => { setTodoMapOpen(false); setTimeout(() => todoInputRef.current?.focus(), 80); }} onPick={value => setTodoPlace(value)} />}
     {mapVisible && <MapPicker visible onClose={() => setMapVisible(false)} onPick={value => { setPlace(value); setPlaceText(value.name); setPlaceSearchOpen(false); setPlaceSearching(false); setPlaceSearchComplete(false); }} />}
+    {recognition.pickIndex !== null && <MapPicker visible onClose={recognition.closePicker} onPick={place => { if (recognition.pickIndex !== null) recognition.setPlace(recognition.pickIndex, place); }} />}
     <Modal visible={legalPage !== null} animationType="none" statusBarTranslucent={Platform.OS === 'android'} onRequestClose={closeLegalPage}>
       <SafeAreaView style={[styles.legalWebSafe, { paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : 0 }]}>
         <View style={styles.legalWebHeader}><Pressable onPress={closeLegalPage} hitSlop={10} style={styles.legalWebBack}><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.legalWebTitle}>{legalPage ? LEGAL_PAGE_TITLES[legalPage] : ''}</Text><View style={styles.legalWebBack} /></View>
@@ -821,7 +835,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         <Text style={styles.promptTitle}>{consentPrompt === 'map' ? '使用高德地图' : '实名认证单独授权'}</Text>
         <Text style={styles.promptBody}>{consentPrompt === 'map' ? '地图和地点搜索由北京高德图强科技有限公司提供。搜索词及你选择的地点坐标会发送给高德，用于地图和地点搜索。打开地图时可授权获取当前位置并用于地图定位；拒绝定位仍可搜索或手动选点。' : '为核验身份，你的姓名、身份证号码和认证设备信息会提交给时纪流运营主体及阿里云智能核身；认证过程中可能处理人脸图像或视频。实名认证为可选功能，不影响日历和待办。'}</Text>
         <Text onPress={openPrivacyFromPrompt} style={styles.promptLink}>查看隐私政策</Text>
-        <View style={styles.promptActions}><Pressable style={styles.promptSecondary} onPress={() => setConsentPrompt(null)}><Text style={styles.promptSecondaryText}>{consentPrompt === 'map' ? '暂不使用' : '暂不认证'}</Text></Pressable><Pressable style={styles.promptPrimary} onPress={() => { const prompt = consentPrompt; setConsentPrompt(null); if (prompt === 'map') { void mapConsent.accept().then(() => { if (mapEntry === 'calendar-picker') setMapVisible(true); else if (mapEntry === 'calendar-search') setPlaceSearchOpen(true); else setTodoMapOpen(true); }); } else if (prompt === 'realname') setRealNameModal(true); }}><Text style={styles.promptPrimaryText}>{consentPrompt === 'map' ? '同意并继续' : '同意并认证'}</Text></Pressable></View>
+        <View style={styles.promptActions}><Pressable style={styles.promptSecondary} onPress={() => setConsentPrompt(null)}><Text style={styles.promptSecondaryText}>{consentPrompt === 'map' ? '暂不使用' : '暂不认证'}</Text></Pressable><Pressable style={styles.promptPrimary} onPress={() => { const prompt = consentPrompt; setConsentPrompt(null); if (prompt === 'map') { void mapConsent.accept().then(() => { if (mapEntry === 'calendar-picker') setMapVisible(true); else if (mapEntry === 'calendar-search') setPlaceSearchOpen(true); else if (mapEntry === 'recognition-picker') { if (recognitionPickIndex !== null) recognition.openPicker(recognitionPickIndex); } else setTodoMapOpen(true); }); } else if (prompt === 'realname') setRealNameModal(true); }}><Text style={styles.promptPrimaryText}>{consentPrompt === 'map' ? '同意并继续' : '同意并认证'}</Text></Pressable></View>
       </View></View>
     </Modal>
     <Modal visible={deletePromptVisible} transparent animationType="fade" onRequestClose={() => { if (!deleteBusy) setDeletePromptVisible(false); }}>

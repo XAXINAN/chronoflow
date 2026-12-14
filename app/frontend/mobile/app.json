@@ -22,7 +22,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "用于在应用内完成人脸实名认证。",
+          "cameraPermission": "用于人脸实名认证和拍照识别日程。",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
         }
@@ -30,8 +30,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "用于从相册中选择头像。",
+          "photosPermission": "用于从相册中选择头像或识别日程。",
           "microphonePermission": false
+        }
+      ],
+      [
+        "rn-mlkit-ocr",
+        {
+          "ocrModels": ["chinese"],
+          "ocrUseBundled": true
         }
       ]
     ],
@@ -40,7 +47,7 @@
       "bundleIdentifier": "com.chronocloud.chronoflow",
       "buildNumber": "5",
       "infoPlist": {
-        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证。",
+        "NSCameraUsageDescription": "用于人脸实名认证和拍照识别日程。",
         "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。"
       }
     },

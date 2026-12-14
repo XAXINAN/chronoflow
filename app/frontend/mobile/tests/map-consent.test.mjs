@@ -1,6 +1,6 @@
 // 地图入口的告知与同意（第 58 项）。
 //
-// 日历地点搜索、日历地图选点、待办地点选点必须共用同一个决定函数：
+// 日历地点搜索、日历地图选点、待办地点选点、识别结果选点必须共用同一个决定函数：
 // 首次进入 → 说明；同意 → 直接打开；拒绝 → 不打开；再次进入 → 仍然说明；
 // 撤回（退出登录/清除同意）后 → 重新说明。
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import {
   parseMapConsent,
 } from '../src/features/maps/mapConsent.ts';
 
-const entries = ['calendar-search', 'calendar-picker', 'todo-picker'];
+const entries = ['calendar-search', 'calendar-picker', 'todo-picker', 'recognition-picker'];
 
 assert.equal(MAP_CONSENT_KEY, 'chronoflow-amap-consent-v2');
 assert.equal(MAP_CONSENT_VALUE, '1');

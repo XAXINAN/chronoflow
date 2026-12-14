@@ -65,7 +65,8 @@ if [[ "$api_health_result" != 200\ application/json* ]]; then
 fi
 
 cd "$mobile_dir"
-export CHRONOFLOW_STORE_BUILD=1
+# 默认构建应用商店包（剥离自更新安装器）；官网直装包使用 CHRONOFLOW_STORE_BUILD=0 以保留应用内更新。
+export CHRONOFLOW_STORE_BUILD="${CHRONOFLOW_STORE_BUILD:-1}"
 npx expo prebuild --platform android
 cd "$mobile_dir/android"
 # Keep local builds conservative by default; native toolchains may still use

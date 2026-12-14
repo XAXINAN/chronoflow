@@ -18,7 +18,7 @@
 - Nginx 清除客户端提供的 `Forwarded` 并覆盖 `X-Forwarded-For`，Java 使用代理传递的来源地址进行限流。Java 上游只能由可信代理访问；新增代理或直接暴露服务前必须重新核对转发头信任边界。
 - 配置模板：`infra/hangzhou/java.env.example` 和 `infra/hangzhou/python.env.example`。服务器上的 `.env.hangzhou-mobile-api`、`.env.hangzhou-ai` 及 Compose 插值文件由运维安全维护，权限受限。Java 和 Python 的 `JWT_SECRET` 必须一致。
 - Compose 插值必须在服务器的 compose 环境文件或 `.compose-secrets` 中提供 `POSTGRES_PASSWORD`、`AI_DB_PASSWORD` 和 `APP_DB_PASSWORD`；`env_file` 只注入容器环境，不替代 `${...}` 插值。三个密码必须互不相同，且不提交到仓库。
-- `POSTGRES_PASSWORD` 属于数据库初始化超级用户（`chronoflow_mobile`），只用于建库、`db-init`、迁移和授权，不再交给业务进程。Java 使用 `chronoflow_app`、Python AI 使用 `chronoflow_ai` 两个受限运行角色，密码分别由 `APP_DB_PASSWORD` 和 `AI_DB_PASSWORD` 注入；AI 角色还通过 `PGPASSWORD` 传入密码，避免密码中的 URL 保留字符改变连接解析。角色初始化由 `psql` 从容器环境读取密码，避免放入进程参数。环境变量和数据库日志仍需限制访问，首次建库和角色授权由数据库所有者执行。
+- `POSTGRES_PASSWORD` 属于数据库初始化超级用户（`chronoflow_admin`），只用于建库、`db-init`、迁移和授权，不再交给业务进程。Java 使用 `chronoflow_app`、Python AI 使用 `chronoflow_ai` 两个受限运行角色，密码分别由 `APP_DB_PASSWORD` 和 `AI_DB_PASSWORD` 注入；AI 角色还通过 `PGPASSWORD` 传入密码，避免密码中的 URL 保留字符改变连接解析。角色初始化由 `psql` 从容器环境读取密码，避免放入进程参数。环境变量和数据库日志仍需限制访问，首次建库和角色授权由数据库所有者执行。
 - Python 与 Java 容器都以固定 UID/GID `10001` 的非 root 用户运行。Python 只挂载本域名的证书副本（宿主机目录默认 `/opt/chronoflow/certs/chronocloud.top`，可用 `AI_TLS_CERT_DIR` 覆盖），不再挂载整个 `/etc/letsencrypt`；证书目录和私钥必须对该组可读（`root:10001`、`0640`）。
 - 证书路径、Nginx 站点根目录、静态文件与数据库持久卷以服务器当前配置为准。不要打印、复制到日志或提交真实密钥。
 - AI 上游使用 `chronocloud.top` 证书，Nginx 校验其域名和证书链；服务器需提供 `/etc/ssl/certs/ca-certificates.crt`，并确保证书续期后上游加载新证书。域名或系统信任库路径变化时须同步调整配置并验证 AI 路由。
@@ -38,6 +38,13 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 ```
 
 控制台是纯静态构建产物（无内联脚本），因此可以使用较严格的 CSP。若将来引入内联脚本或第三方字体/CDN，需同步调整 `script-src` / `style-src` / `font-src`，否则会被浏览器拦截。`/console/assets/` 带 hash 的文件为 `immutable` 长缓存，`index.html` 为 `no-cache`，发布新构建后无需用户手动清缓存。
+
+## 数据保留、日志与备份
+
+- Java 生产环境必须设置 `CHRONOFLOW_RETENTION_ENABLED=true`：组织反馈和部门审计默认保留 24 个月，平台审计默认保留 12 个月，到期由批量清理任务删除；保留月数、批次和执行间隔分别通过 `CHRONOFLOW_RETENTION_*` 配置。发布后应检查容器环境变量和任务日志，确认清理任务实际在运行。
+- `AVATAR_CLEANUP_ENABLED`、`ATTACHMENT_CLEANUP_ENABLED` 必须保持开启，否则删除账号或删除日程/待办后，对象存储中的头像和附件不会真正清除。
+- Nginx 网络访问日志和错误日志至少保留六个月，模板见 `infra/hangzhou/nginx-logrotate.conf`（日轮转、保留 190 份）；Compose 为容器日志配置了 json-file 的 `max-size`/`max-file` 上限。需要更长的安全事件留存时，应投递到受控的集中日志系统，不能依赖无限增长的容器日志文件。
+- 数据库备份必须存放在受限位置、按明确的保留周期清理，并限制读取和下载权限；从备份恢复后，应重新处理恢复数据中已经请求删除且不应重新启用的个人信息。备份保留期和恢复演练纳入发布与运维记录。
 
 ## 首个管理员
 
@@ -129,7 +136,7 @@ Python 侧需要保持或补充以下行为（应用代码，不在基础设施�
 
 - `app/backend/python/Dockerfile` 和 `app/backend/java/Dockerfile` 的基础镜像按 digest 固定，并通过 `APP_VERSION`、`GIT_SHA` 构建参数写入 OCI 标签。更新基础镜像或依赖锁时，必须同时更新 Dockerfile 中的 digest 并在隔离环境重新构建、启动和验证健康检查。
 - 发布：在已提交、干净的工作区执行 `scripts/build-release-images.sh [版本]`。脚本为两个镜像打 `<版本>` 与 `sha-<12 位 SHA>` 标签，把 git SHA、镜像 ID、摘要和基础镜像 digest 写入 `dist/release/images-*.txt`。`PUSH=1` 时推送并记录仓库摘要；工作区有未提交修改时默认拒绝构建。
-- 部署：`AI_IMAGE` 和 `BUSINESS_IMAGE` 指向发布清单中的完整镜像引用（标签或 `@sha256:` 摘要）。`infra/hangzhou/compose.yaml` 中的 `chronoflow-ai:2.0.0`、`chronoflow-business:0.5.1` 只是本地构建默认值，不能作为生产版本标识。
+- 部署：`AI_IMAGE` 和 `BUSINESS_IMAGE` 指向发布清单中的完整镜像引用（标签或 `@sha256:` 摘要）。`infra/hangzhou/compose.yaml` 中的 `chronoflow-ai:1.0.0`、`chronoflow-business:1.0.0` 只是本地构建默认值，不能作为生产版本标识。
 - 回滚：取上一次发布清单中的摘要，设置 `AI_IMAGE`/`BUSINESS_IMAGE` 后 `docker compose up -d`，再按发布流程检查健康与权限。摘要不可变，标签可变，回滚记录应保存摘要而不是仅保存标签。
 
 ## 日志与敏感数据
@@ -151,3 +158,7 @@ AI 对话、流式请求、数据库就绪检查及租约释放失败仅记录�
 ## 生产安全配置
 
 杭州 Compose 对 Java 和 Python 都强制设置 `APP_ENV=production`，两个服务仅接受 `development`、`test` 或 `production`，并在生产环境检查 JWT 密钥；Java 启用 Spring `production` profile 时也必须设置 `APP_ENV=production`，否则会拒绝启动，防止开发验证码误用于生产。Python 还要求 CORS 来源为明确的 HTTPS 来源（不含路径、凭据、查询参数或通配符）；开发环境的 HTTP 默认值不能用于生产。上线前必须配置独立强随机密钥，并验证实际环境变量及受限数据库角色。两个容器均以 UID/GID `10001` 运行，宿主机挂载目录必须只授予该组必要权限；不要通过 `--user 0` 或放宽为 `0777` 规避权限问题。Nginx 的缓存策略在服务器层统一设置，避免覆盖控制台和 API 的安全响应头。
+
+## 高德地图代理
+
+移动端地图 JS API 需要服务端安全代理。参考 `infra/hangzhou/amap-location.conf.example`，在服务器创建 `/etc/nginx/chronoflow-amap.conf` 并将安全密钥保存在该文件中，限制文件权限为 root 可读；不要将实际密钥提交到仓库。根据服务器 DNS 配置调整 resolver，并确认上游 TLS 校验、访问限制与日志不会泄露密钥。配置完成后执行 `nginx -t` 并平滑重载。客户端将 `EXPO_PUBLIC_AMAP_SERVICE_HOST` 设置为 HTTPS 域名加 `/_AMapService`，`EXPO_PUBLIC_AMAP_KEY` 设置为 Web 端 JS API Key；安全密钥不得放入客户端。

@@ -12,12 +12,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * 组织反馈与部门审计的到期清理任务。
+ * 组织反馈、部门审计与平台审计的到期清理任务。
  *
- * <p>保留期按 {@code docs/product.md} 的 24 个月策略，仅删除超过阈值的记录：
+ * <p>保留期按 {@code docs/product.md} 的策略，仅删除超过阈值的记录：
  * <ul>
  *   <li>{@code chronoflow.retention.enabled}（默认 false）：未显式开启时不做任何删除；</li>
  *   <li>{@code chronoflow.retention.feedback-months} / {@code audit-months}（默认 24）；</li>
+ *   <li>{@code chronoflow.retention.platform-audit-months}（默认 12）；</li>
  *   <li>{@code chronoflow.retention.batch-size}（默认 500）：每批删除量，循环直到没有剩余；</li>
  *   <li>{@code chronoflow.retention.interval-ms}（默认 3600000）：调度间隔。</li>
  * </ul>
@@ -35,17 +36,21 @@ public class RetentionService {
     private final boolean enabled;
     private final int feedbackMonths;
     private final int auditMonths;
+    private final int platformAuditMonths;
     private final int batchSize;
 
     public RetentionService(RetentionMapper mapper,
             @Value("${chronoflow.retention.enabled:false}") boolean enabled,
             @Value("${chronoflow.retention.feedback-months:24}") int feedbackMonths,
             @Value("${chronoflow.retention.audit-months:24}") int auditMonths,
+            @Value("${chronoflow.retention.platform-audit-months:12}") int platformAuditMonths,
             @Value("${chronoflow.retention.batch-size:500}") int batchSize) {
         this.mapper = mapper;
         this.enabled = enabled;
         this.feedbackMonths = Math.max(1, feedbackMonths);
-        this.auditMonths = Math.max(1, auditMonths);
+        // 审计保留期不得低于产品政策下限：部门审计 24 个月、平台审计 12 个月。
+        this.auditMonths = Math.max(24, auditMonths);
+        this.platformAuditMonths = Math.max(12, platformAuditMonths);
         this.batchSize = Math.min(Math.max(1, batchSize), MAX_BATCH);
     }
 
@@ -55,7 +60,7 @@ public class RetentionService {
         if (!enabled) return;
         try {
             Map<String, Integer> deleted = purgeOnce();
-            log.info("retention purge finished: feedback={}, departmentAudits={}", deleted.get("feedback"), deleted.get("department_audits"));
+            log.info("retention purge finished: feedback={}, departmentAudits={}, platformAudits={}", deleted.get("feedback"), deleted.get("department_audits"), deleted.get("platform_audits"));
         } catch (RuntimeException failure) {
             log.warn("retention purge failed", failure);
         }
@@ -71,12 +76,15 @@ public class RetentionService {
         if (!enabled) {
             deleted.put("feedback", 0);
             deleted.put("department_audits", 0);
+            deleted.put("platform_audits", 0);
             return deleted;
         }
         int feedback = purge(mapper::deleteFeedbackBefore, reference.minusMonths(feedbackMonths), "organization_feedback");
         int audits = purge(mapper::deleteAuditsBefore, reference.minusMonths(auditMonths), "department_audits");
+        int platformAudits = purge(mapper::deletePlatformAuditsBefore, reference.minusMonths(platformAuditMonths), "audit_logs");
         deleted.put("feedback", feedback);
         deleted.put("department_audits", audits);
+        deleted.put("platform_audits", platformAudits);
         return deleted;
     }
 

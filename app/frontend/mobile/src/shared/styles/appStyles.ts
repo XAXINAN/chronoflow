@@ -493,15 +493,18 @@ export const styles = StyleSheet.create({
   todoTopbar: { flex: 1, marginBottom: 0 },
   todoHeader: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   todoHeaderTitle: { color: ink, fontSize: 18, fontWeight: '700' },
-  // 待办输入遮罩：上方区域轻微变暗且可点击，底部输入栏贴着键盘。
+  // 待办输入使用居中对话框，键盘弹出时整体避让。
   todoInputOverlay: {
     flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: 'rgba(0,0,0,0.38)',
   },
-  // 底部输入栏：上一行输入框 + 保存，下一行可选的时间/地点。
+  // 待办输入、可选时间地点与保存按钮。
   todoInputBar: {
     backgroundColor: 'white',
+    borderRadius: 22,
+    paddingTop: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 8,
@@ -1832,6 +1835,12 @@ export const styles = StyleSheet.create({
     color: 'white',
     fontWeight: '700',
   },
+  attachmentSection: { backgroundColor: 'white', borderRadius: 16, padding: 16, marginTop: 22 },
+  attachmentSectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  attachmentSectionTitle: { color: ink, fontSize: 15, fontWeight: '700' },
+  attachmentSectionSubtitle: { color: muted, fontSize: 12, marginTop: 4 },
+  attachmentSectionCount: { color: muted, fontSize: 12 },
+  attachmentSectionHint: { color: muted, fontSize: 11, lineHeight: 18, marginTop: 12 },
   attachmentList: {
     marginTop: 8,
   },
@@ -1889,17 +1898,21 @@ export const styles = StyleSheet.create({
     marginTop: 8,
   },
   attachmentAction: {
+    flex: 1,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#f2f2f2',
+    borderRadius: 12,
+    backgroundColor: paper,
   },
   attachmentActionText: {
-    fontSize: 12,
-    color: '#555555',
+    fontSize: 13,
+    fontWeight: '600',
+    color: ink,
   },
   attachmentBusy: {
     fontSize: 11,

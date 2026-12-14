@@ -27,7 +27,7 @@ COPY --chown=10001:10001 app ./app
 
 # Version metadata is injected by scripts/build-release-images.sh (review item 28).
 # Declared after the dependency layers so a new release reuses them.
-ARG APP_VERSION=dev
+ARG APP_VERSION=1.0.0
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="chronoflow-ai" \
       org.opencontainers.image.version="${APP_VERSION}" \

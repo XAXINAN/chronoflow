@@ -82,6 +82,13 @@ END $$;
 -- Audit records must not be rewritten or erased by the runtime role.
 GRANT SELECT, INSERT ON TABLE public.audit_logs, public.department_audits, public.admin_audits TO chronoflow_app;
 
+-- 到期清理通过 SECURITY DEFINER 函数执行：运行角色不能直接更新/删除审计表，
+-- 函数自身拒绝短于政策下限的 cutoff。
+REVOKE ALL ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) TO chronoflow_app;
+GRANT EXECUTE ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) TO chronoflow_app;
+
 -- AI conversation data belongs to the Python service. The Java account-deletion
 -- path still needs to delete a user's conversations. PostgreSQL also requires
 -- SELECT on the columns read by WHERE for a DELETE, so grant column-level reads

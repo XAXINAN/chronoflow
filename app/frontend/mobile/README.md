@@ -6,7 +6,6 @@ React Native / Expo 移动端提供日程、待办、账户及租户申请。And
 
 - [架构与代码分层](../../../docs/architecture.md)
 - [本地开发和测试](../../../docs/development.md)
-- [移动端签名、打包与发布](../../../docs/mobile-release.md)
 - [产品范围和验收](../../../docs/product.md)
 
 ## 已知产品约束（实现相关）

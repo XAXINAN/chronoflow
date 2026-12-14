@@ -1,5 +1,6 @@
 {
   "name": "chronoflow",
+  "version": "1.0.0",
   "private": true,
   "description": "时纪流 ChronoFlow —— 前端校验统一入口",
   "scripts": {

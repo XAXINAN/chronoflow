@@ -142,13 +142,13 @@ export function AttachmentField({ token, attachments, busy, progress,
           { text: '取消', style: 'cancel' },
         ])}
         style={[styles.attachmentAction, disabled && { opacity: 0.4 }]}>
-        <MaterialDesignIcons name="image-multiple-outline" size={16} color="#555555" />
-        <Text style={styles.attachmentActionText}>图片</Text>
+        <MaterialDesignIcons name="image-multiple-outline" size={20} color="#555555" />
+        <Text style={styles.attachmentActionText}>添加图片</Text>
       </Pressable>
       <Pressable onPress={onAddFiles} disabled={disabled} accessibilityRole="button"
         accessibilityLabel="添加文档附件" style={[styles.attachmentAction, disabled && { opacity: 0.4 }]}>
-        <MaterialDesignIcons name="paperclip" size={16} color="#555555" />
-        <Text style={styles.attachmentActionText}>文件</Text>
+        <MaterialDesignIcons name="file-document-outline" size={20} color="#555555" />
+        <Text style={styles.attachmentActionText}>添加文件</Text>
       </Pressable>
     </View>}
     {busy && <Text style={styles.attachmentBusy}>{progress || '附件上传中…'}</Text>}

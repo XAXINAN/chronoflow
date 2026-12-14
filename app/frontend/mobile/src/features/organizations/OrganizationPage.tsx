@@ -56,11 +56,11 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
   return <View style={styles.home}>
     <Text style={styles.heading}>组织设置</Text>
     <View style={styles.card}>
-      <Pressable onPress={() => onOpenPage('todos')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="clipboard-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>组织待办</Text><Text style={styles.entryHint}>查看并完成组织发布的待办</Text></View><Text style={styles.count}>{organizationTodos.todos.filter(todo => !todo.completed).length || ''}</Text><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
+      <Pressable onPress={() => onOpenPage('todos')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="clipboard-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>组织待办</Text></View><Text style={styles.count}>{organizationTodos.todos.filter(todo => !todo.completed).length || ''}</Text><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
       <View style={styles.divider} />
-      <Pressable onPress={() => onOpenPage('scope')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="calendar-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>日历可见范围</Text><Text style={styles.entryHint}>选择要显示在个人日历的组织日程</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
+      <Pressable onPress={() => onOpenPage('scope')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="calendar-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>日历可见范围</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
       <View style={styles.divider} />
-      <Pressable onPress={() => onOpenPage('accounts')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="account-group-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>部门账号管理</Text><Text style={styles.entryHint}>添加和管理你的部门账号</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
+      <Pressable onPress={() => onOpenPage('accounts')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="account-group-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>部门账号管理</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
     </View>
   </View>;
 }

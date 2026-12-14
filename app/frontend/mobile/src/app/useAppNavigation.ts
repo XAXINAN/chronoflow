@@ -41,6 +41,7 @@ export function useAppNavigation(onLeaveTodos: () => void) {
     profileSubpage: state.current.profileSubpage as ProfileSubpage | null,
     organizationSubpage: state.current.organizationSubpage,
     calendarSubpage: state.current.calendarSubpage,
+    chatSubpage: state.current.chatSubpage ?? null,
     routeHistory: state.history,
     navigationDirection: state.direction,
     title: routeTitle(state.current),

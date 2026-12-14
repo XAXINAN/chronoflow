@@ -96,9 +96,9 @@ Vite 开发与预览服务默认仅监听 `127.0.0.1`，开发代理将 `/api` �
 Release 构建会先执行 `expo prebuild --platform android`，再执行 `assembleRelease`；该脚本没有传 `--clean`，已有原生目录的处理以 Expo 实际执行结果为准。脚本对 Gradle worker、堆内存和 CMake 并发设置了较保守的默认值，但不能保证构建不会耗尽 WSL 或系统资源；运行前应检查余量。它要求：
 
 - 签名凭据默认位于仓库外的 `~/.config/chronoflow/android-upload.env`（含 keystore 路径与口令），可用 `CHRONOFLOW_ANDROID_CREDENTIALS` 指定受保护的配置文件；`build.gradle` 在缺少签名参数时会直接失败。SDK 优先使用 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT`，否则使用 `~/.android-sdk`。
-- `.env.production` 中 `EXPO_PUBLIC_API_URL` 必须是可访问的 HTTPS 地址，且 `EXPO_PUBLIC_APP_FILING_NUMBER` 必须是**真实备案号**（形如 `浙ICP备2026042211号-2A`，以 `A` 结尾）。占位符会被脚本拒绝。详见 [移动端发布](mobile-release.md)。
+- `.env.production` 中 `EXPO_PUBLIC_API_URL` 必须是可访问的 HTTPS 地址，且 `EXPO_PUBLIC_APP_FILING_NUMBER` 必须是**真实备案号**（形如 `浙ICP备2026042211号-2A`，以 `A` 结尾）。占位符会被脚本拒绝。发布前请在构建环境核对签名凭据和真实备案信息。
 
-安装到模拟器或真机时若报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，先诊断再决定是否覆盖安装：核对设备上已安装包的包名和签名证书是否与待安装包一致，确认是否存在可用的数据备份或升级路径。该错误不只由 debug 包引起，不同 release keystore、历史上架包或改过包名的安装包都会触发。**卸载会删除该 App 的本地数据且无法恢复**，只有在确认无保留价值或已完成导出后才执行 `adb uninstall`；核对与备份步骤见[移动端发布](mobile-release.md#本机安装与验证)。
+安装到模拟器或真机时若报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，先诊断再决定是否覆盖安装：核对设备上已安装包的包名和签名证书是否与待安装包一致，确认是否存在可用的数据备份或升级路径。该错误不只由 debug 包引起，不同 release keystore、历史上架包或改过包名的安装包都会触发。**卸载会删除该 App 的本地数据且无法恢复**，只有在确认无保留价值或已完成导出后才执行 `adb uninstall`；执行前请先备份并确认升级路径。
 
 移动端 `.env` 用于 Metro 调试；`.env.production` 用于 release 构建，两者不要混淆。地图及 AI 开关参考 `.env.example`。
 
@@ -192,5 +192,6 @@ cd app/frontend/admin  && npm test     # 3 个文件
 - `database/migrations/20261210_tenant_scoped_relations.sql`：为 `organization_memberships`、`join_requests` 增加 `(tenant_id, id)` 复合外键。执行前先以 `--single-transaction` 运行，脚本会在任何 DDL 之前检查跨租户/悬空行并中止；已有跨租户数据需人工核对后修正，脚本不会自动删除。回滚语句写在文件头注释中。
 - `database/migrations/20261210_organization_feedback_retention.sql`：以数据库注释记录组织反馈的保留与去标识契约，可重复执行。
 - `database/migrations/20261212_event_todo_attachments.sql`：新增个人日程/待办附件、上传意图和对象清理队列表。执行前备份；新空库的 `schema.sql` 已包含同一结构，不要重复执行。完成后必须重跑 `database/scripts/provision-app-role.sql`，否则运行角色对新表无权限。
+- `database/migrations/20261214_retention_purge_functions.sql`：新增审计到期清理的 `SECURITY DEFINER` 函数并撤销 `PUBLIC` 执行权。新空库的 `schema.sql` 已包含这些函数；已有库执行后必须重跑 `database/scripts/provision-app-role.sql`，否则 `chronoflow_app` 不能调用清理函数。函数会拒绝短于 24/12 个月的保留期。
 
 `database/schema.sql` 的基线尚未包含这两个迁移（由数据库负责人统一合并），新空库初始化后需按顺序补跑，否则上述约束和注释缺失。

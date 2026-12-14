@@ -86,6 +86,8 @@ Vite 开发与预览服务默认仅监听 `127.0.0.1`，开发代理将 `/api` �
 
 `app/frontend/mobile/patches/` 中的依赖补丁由 `postinstall` 的 `patch-package` 应用。前端 CI 使用 `npm ci --ignore-scripts` 安装，因此会额外执行 `npx --no-install patch-package --error-on-fail` 重放并校验补丁；补丁因依赖升级失效时 CI 失败。本地可用同一命令排查。该检查只证明补丁可应用，Android 原生构建、Gradle 补丁结果和真机安装仍需在发布验证环境单独检查。
 
+端侧 OCR 使用 `rn-mlkit-ocr`（Google ML Kit），已在 `app.json` 配置插件并打包中文模型；它含原生代码，需要 dev client 或 `expo prebuild`，Expo Go 不可用。首次接入需在 dev client / release 包中验证中文模型可正常加载（含 R8/混淆环境）。
+
 有两种运行方式，**用途不同，不要混用**：
 
 | 方式 | 命令 | 适用场景 | 说明 |

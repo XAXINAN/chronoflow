@@ -11,7 +11,7 @@ if [[ ! -f requirements.lock ]]; then
   exit 1
 fi
 if ! command -v pip-compile >/dev/null 2>&1; then
-  echo 'FAIL: 需要先安装 pip-tools（pip install "pip<26" pip-tools==7.7.0）' >&2
+  echo 'FAIL: 需要先安装 pip-tools（pip install "pip<26" pip-tools==7.6.0）' >&2
   exit 2
 fi
 

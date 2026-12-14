@@ -26,7 +26,7 @@ npm run verify
 
 ```bash
 cd app/backend/python
-pip install 'pip<26' 'pip-tools==7.7.0'
+pip install 'pip<26' 'pip-tools==7.6.0'
 pip-compile --generate-hashes --no-strip-extras \
   --output-file requirements.lock requirements.txt
 ```

@@ -96,7 +96,7 @@ jobs:
       # requirements.lock 固定全部传递依赖与哈希；requirements.txt 只是它的输入。
       - name: Check production dependency lock
         run: |
-          python -m pip install 'pip<26' 'pip-tools==7.7.0'
+          python -m pip install 'pip<26' 'pip-tools==7.6.0'
           bash "${{ github.workspace }}/scripts/check-python-lock.sh"
       - name: Install locked production dependencies
         run: python -m pip install --require-hashes -r requirements.lock

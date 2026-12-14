@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "1.0.7",
-  "version_code": 27,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.7.apk",
-  "sha256": "740ec207c93f6a8f5fed5e4c98ce98afa7dad8e893e6883a3466436a99c3fee3",
-  "size_bytes": 103884959,
-  "notes": "完善分页加载、地图授权说明、组织待办与提醒刷新；更新下载包会校验版本与哈希，凭证变更后需重新登录。"
+  "version": "1.0.12",
+  "version_code": 32,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.12.apk",
+  "sha256": "267888bbb5326539b10551944c538c6430716b97a7ffbf165ea5a5756d39c23e",
+  "size_bytes": 104408606,
+  "notes": "新增附件、系统日历同步、桌面组件和任务栏等功能。"
 }

@@ -1107,6 +1107,33 @@ class AiServiceTests(unittest.TestCase):
             self.assertEqual(data[0]["event_date"], "2026-12-15")
             self.assertEqual(data[0]["event_time"], "15:00")
 
+    def test_voice_recognize_requires_auth_and_key(self):
+        token = self.token(self.user_id)
+        self.assertEqual(self.ai_client.post("/ai/voice/recognize", files={"file": ("x.wav", b"x", "audio/wav")}).status_code, 401)
+        resp = self.ai_client.post("/ai/voice/recognize", files={"file": ("x.wav", b"x", "audio/wav")}, headers=self.headers(token))
+        self.assertEqual(resp.status_code, 503)
+
+    def test_voice_recognize_rejects_unsupported_format(self):
+        token = self.token(self.user_id)
+        with patch.object(settings, "dashscope_api_key", "test-key"):
+            resp = self.ai_client.post("/ai/voice/recognize", files={"file": ("x.xyz", b"x", "audio/xyz")}, headers=self.headers(token))
+            self.assertEqual(resp.status_code, 422)
+
+    def test_voice_recognize_mocks_asr_and_returns_schedules(self):
+        from app.services import asr as asr_service
+        from app.services import schedule_parse as sp
+
+        token = self.token(self.user_id)
+        item = sp.ScheduleParseItem(title="会议", event_date="2026-12-15", event_time="15:00", location="会议室", remark=None)
+        with patch.object(settings, "dashscope_api_key", "test-key"), \
+             patch.object(asr_service, "transcribe", new=AsyncMock(return_value="12月15日下午3点会议室开会")), \
+             patch.object(sp, "parse_schedule_ocr", new=AsyncMock(return_value=[item])):
+            resp = self.ai_client.post("/ai/voice/recognize", files={"file": ("x.m4a", b"fakeaudio", "audio/m4a")}, headers=self.headers(token))
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertEqual(len(data), 1)
+            self.assertEqual(data[0]["title"], "会议")
+
 
 if __name__ == "__main__":
     unittest.main()

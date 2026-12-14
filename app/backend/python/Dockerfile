@@ -8,6 +8,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/chronoflow/app/backend/python
 
+# ffmpeg 用于把 m4a/amr/mp3 等压缩音频转成 wav，供语音识别（paraformer 实时 ASR）使用。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # requirements.lock pins every transitive dependency with hashes. The version
 # ranges in requirements.txt are only the input for pip-compile (review item 27).
 # The mirror is preferred for network locality, but some mirrors lag days behind

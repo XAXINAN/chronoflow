@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     qwen_timeout_seconds: float = Field(default=120, gt=0)
     qwen_max_retries: int = Field(default=2, ge=0, le=10)
     ai_chat_enabled: bool = False
+    # 语音识别（DashScope paraformer 实时 ASR）。
+    asr_model: str = "paraformer-realtime-v2"
+    asr_timeout_seconds: float = Field(default=60, gt=0, le=120)
     agent_system_prompt: str = DEFAULT_AGENT_PROMPT
     agent_skills_dir: str = ""
     agent_mcp_connections_json: str = "[]"

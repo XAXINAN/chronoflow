@@ -34,11 +34,12 @@ def create_app(ai_enabled: bool | None = None) -> FastAPI:
     )
     app.include_router(system.router)
     if enabled:
-        from .routers import agent, chat, recognition
+        from .routers import agent, chat, recognition, voice
 
         app.include_router(chat.router)
         app.include_router(agent.router)
         app.include_router(recognition.router)
+        app.include_router(voice.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

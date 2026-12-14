@@ -140,7 +140,7 @@ export function useOrganizationCalendar(token: string | null, userId: number | u
   const events = useMemo(() => loadedUser === userId && userId != null ? organizationCalendarEvents(items, new Set(hidden)) : [], [items, hidden, loadedUser, userId]);
   const todos = useMemo(() => organizationTodos(items), [items]);
   return {
-    organizations, hidden, events, todos, truncated, refresh, toggle, completeTodo, todoBusy,
+    organizations, hidden, items, events, todos, truncated, refresh, toggle, completeTodo, todoBusy,
     stopPreferenceWrites, error, ready: !fetching && loadedUser === userId && userId != null,
   };
 }

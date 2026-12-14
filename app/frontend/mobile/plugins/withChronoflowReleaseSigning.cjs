@@ -21,7 +21,6 @@ module.exports = function withChronoflowReleaseSigning(config) {
     const unnecessaryPermissions = new Set([
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
-      'android.permission.SYSTEM_ALERT_WINDOW',
     ]);
     for (const permissionKey of ['uses-permission', 'uses-permission-sdk-23']) {
       manifest[permissionKey] = (manifest[permissionKey] || []).filter(permission =>

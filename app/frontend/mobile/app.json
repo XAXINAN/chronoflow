@@ -5,7 +5,7 @@
     "owner": "chronocloud",
     "scheme": "chronoflow",
     "icon": "./assets/icon.png",
-    "version": "1.0.12",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "extra": {
@@ -77,7 +77,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.chronocloud.chronoflow",
-      "buildNumber": "10",
+      "buildNumber": "1",
       "infoPlist": {
         "NSCameraUsageDescription": "用于在应用内完成人脸实名认证，或拍摄头像和日程/待办附件照片。",
         "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。"
@@ -85,7 +85,7 @@
     },
     "android": {
       "package": "com.chronocloud.chronoflow",
-      "versionCode": 32,
+      "versionCode": 1,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",

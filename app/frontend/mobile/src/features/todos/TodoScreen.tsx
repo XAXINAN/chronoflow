@@ -89,8 +89,7 @@ export function TodoScreen({ todos, todoBulkSelecting, todoBulkDeleting, selecte
 
   return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]}>
     {todos.length === 0 ? <View style={styles.todoEmpty}>
-      <Text style={styles.todoEmptyTitle}>还没有待办</Text>
-      <Text style={styles.todoEmptyHint}>想做的事太多，那就一件一件来。</Text>
+      <Text style={styles.emptySub}>还没有待办</Text>
     </View> : null}
     {active.length > 0 && <>
       <View style={styles.listHeading}>

@@ -14,11 +14,11 @@ WORKDIR /app
 RUN groupadd --gid 10001 chronoflow \
     && useradd --uid 10001 --gid 10001 --home-dir /app --no-create-home \
         --shell /usr/sbin/nologin chronoflow
-COPY --from=build --chown=10001:10001 /workspace/target/chronoflow-business-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=build --chown=10001:10001 /workspace/target/chronoflow-business-1.0.0.jar app.jar
 COPY --from=build --chown=10001:10001 /workspace/healthcheck /app/healthcheck
 # Version metadata is injected by scripts/build-release-images.sh (review item 28).
 # Declared after the runtime files so the build stage stays cached.
-ARG APP_VERSION=dev
+ARG APP_VERSION=1.0.0
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="chronoflow-business" \
       org.opencontainers.image.version="${APP_VERSION}" \

@@ -80,7 +80,6 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpen
       <TextInput accessibilityLabel="初始密码" value={password} onChangeText={setPassword} placeholder="请输入初始密码" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.input} />
       <Pressable disabled={busy} onPress={() => void claim()} style={[styles.button, busy && { opacity: 0.5 }]}><Text style={styles.buttonText}>{busy ? '正在添加…' : '确认添加'}</Text></Pressable>
     </View>
-    <Text style={styles.formHint}>不知道账号信息？请联系你的组织管理员。</Text>
   </View>;
   return <View style={styles.section}>
     <View style={styles.sectionHeader}><Text style={styles.heading}>我的部门账号</Text><Pressable onPress={onOpenClaim} accessibilityRole="button" accessibilityLabel="添加部门账号" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>添加</Text></Pressable></View>

@@ -91,3 +91,15 @@ assert.equal(stack.history.length, depth, '重复进入同一页面不应增加�
 assert.equal(back(stack).current.profileSubpage, null, '一次返回即回到「我的」主页');
 
 console.log('navigation history tests passed');
+
+// 纪灵图片草稿为二级页面，返回时回到纪灵主页。
+let chat = navigate(initialNavigation, { tab: '纪灵' });
+chat = navigate(chat, { tab: '纪灵', chatSubpage: '图片草稿' });
+assert.equal(routeTitle(chat.current), '图片草稿');
+assert.equal(back(chat).current.chatSubpage ?? null, null);
+assert.equal(canNavigate(initialNavigation.current, { tab: '纪灵', chatSubpage: '图片草稿' }), false);
+
+// 首页图片识别草稿从日历主页进入，返回首页。
+let imageDraft = navigate(initialNavigation, { tab: '日历', calendarSubpage: '图片草稿' });
+assert.equal(routeTitle(imageDraft.current), '图片草稿');
+assert.equal(back(imageDraft).current.calendarSubpage, null);

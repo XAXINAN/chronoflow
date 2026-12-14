@@ -9,6 +9,7 @@ from ..config import settings
 
 class LlmProvider(Protocol):
     def create_chat_model(self) -> ChatOpenAI: ...
+    def create_vision_model(self) -> ChatOpenAI: ...
 class QwenOpenAIProvider:
     """OpenAI-compatible Qwen provider for Agent chat and memory."""
 
@@ -23,6 +24,9 @@ class QwenOpenAIProvider:
             timeout=settings.qwen_timeout_seconds,
             max_retries=settings.qwen_max_retries,
         )
+
+    def create_vision_model(self) -> ChatOpenAI:
+        return self.create_chat_model().model_copy(update={"model_name": (settings.qwen_vision_model or settings.qwen_model), "extra_body": {"enable_thinking": False}})
 
     async def check_readiness(self) -> dict[str, object]:
         try:

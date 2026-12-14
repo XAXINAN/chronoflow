@@ -100,7 +100,6 @@ export function ChatScreen({ enabled, messages: chatMessages, draft: chatDraft, 
       <View style={styles.comingSoonBadge}><Text style={styles.comingSoonBadgeText}>即将上线</Text></View>
       <Text style={styles.comingSoonTitle}>敬请期待</Text>
       <Text style={styles.comingSoonText}>纪灵正在准备中，稍后与你见面。</Text>
-      <Text style={styles.comingSoonHint}>在此之前，你可以继续使用日程和待办。</Text>
     </View>;
   }
 

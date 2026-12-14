@@ -27,17 +27,18 @@ def create_app(ai_enabled: bool | None = None) -> FastAPI:
     enabled = settings.ai_chat_enabled if ai_enabled is None else ai_enabled
     app = FastAPI(
         title="ChronoFlow AI API",
-        version="2.0.0",
+        version="1.0.0",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
     )
     app.include_router(system.router)
     if enabled:
-        from .routers import agent, chat
+        from .routers import agent, chat, image_draft
 
         app.include_router(chat.router)
         app.include_router(agent.router)
+        app.include_router(image_draft.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

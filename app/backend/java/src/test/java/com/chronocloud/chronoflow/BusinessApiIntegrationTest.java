@@ -2277,17 +2277,27 @@ class BusinessApiIntegrationTest {
                 Long.class,tenant,root,account,user,reference);
         jdbc.update("INSERT INTO department_audits(actor_user_id,tenant_id,department_id,action,result,created_at) VALUES (?,?,?,?, 'success', ?)",
                 user,tenant,root,"retention.recent",reference);
+        OffsetDateTime platformCutoff=reference.minusMonths(12);
+        for(int i=0;i<5;i++) {
+            jdbc.update("INSERT INTO audit_logs(actor_kind,action,target_type,result,created_at) VALUES ('platform_admin','retention.platform.expired','test','success',?)",
+                    platformCutoff.minusSeconds(60+i));
+        }
+        jdbc.update("INSERT INTO audit_logs(actor_kind,action,target_type,result,created_at) VALUES ('platform_admin','retention.platform.boundary','test','success',?)",platformCutoff);
+        jdbc.update("INSERT INTO audit_logs(actor_kind,action,target_type,result,created_at) VALUES ('platform_admin','retention.platform.recent','test','success',?)",reference);
 
         var deleted=retentionService.purgeOnce(reference);
 
         assertEquals(5,deleted.get("feedback"),"5 条过期反馈应分批删除");
         assertEquals(5,deleted.get("department_audits"),"5 条过期审计应分批删除");
+        assertEquals(5,deleted.get("platform_audits"),"5 条过期平台审计应分批删除");
         assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE tenant_id=?",Integer.class,tenant));
         assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM department_audits WHERE tenant_id=?",Integer.class,tenant));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE id=?",Integer.class,boundaryFeedback),
                 "创建时间恰好等于保留期边界不得删除");
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM department_audits WHERE id=?",Integer.class,boundaryAudit));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM organization_feedback WHERE id=?",Integer.class,recentFeedback));
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'retention.platform.%'",Integer.class),
+                "平台审计保留期边界和近期记录不得删除");
     }
 
     private ResponseEntity<String> postOnce(String path, Object body) throws Exception {

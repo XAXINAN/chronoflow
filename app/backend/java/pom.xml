@@ -10,7 +10,7 @@
   </parent>
   <groupId>com.chronocloud.chronoflow</groupId>
   <artifactId>chronoflow-business</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>1.0.0</version>
   <name>ChronoFlow Java Business Service</name>
   <description>Incremental Java business API for ChronoFlow</description>
   <properties>

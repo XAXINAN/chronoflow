@@ -155,3 +155,23 @@ export async function apiPage<T>(
   const limit = fallback.limit ?? DEFAULT_PAGE_LIMIT;
   return { data, page: parsePageMeta(response.headers, { count, offset, limit }) };
 }
+
+/** 地图搜索只发送用户输入到已配置的高德安全代理，不携带账户令牌。 */
+export async function searchMapPlaces(keyword: string, signal: AbortSignal): Promise<Array<{ name: string; address: string; latitude: number; longitude: number }>> {
+  const host = (process.env.EXPO_PUBLIC_AMAP_SERVICE_HOST || '').trim().replace(/\/$/, '');
+  const key = (process.env.EXPO_PUBLIC_AMAP_KEY || '').trim();
+  if (!host.startsWith('https://') || !key) throw new Error('地图搜索暂不可用');
+  const query = new URLSearchParams({ platform: 'JS', s: 'rsv3', key, keywords: keyword, city: '全国', offset: '8', page: '1' });
+  const response = await fetch(`${host}/v3/place/text?${query.toString()}`, { signal });
+  if (!response.ok) throw new Error('地图搜索暂不可用');
+  const data = await response.json() as { status?: string; pois?: Array<{ name?: unknown; address?: unknown; cityname?: unknown; location?: unknown }> };
+  if (data.status !== '1' || !Array.isArray(data.pois)) throw new Error('地图搜索暂不可用');
+  return data.pois.flatMap(poi => {
+    if (typeof poi.location !== 'string' || typeof poi.name !== 'string') return [];
+    const parts = poi.location.split(',');
+    if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return [];
+    const [longitude, latitude] = parts.map(Number);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
+    return [{ name: poi.name, address: typeof poi.address === 'string' ? poi.address : typeof poi.cityname === 'string' ? poi.cityname : '', latitude, longitude }];
+  });
+}

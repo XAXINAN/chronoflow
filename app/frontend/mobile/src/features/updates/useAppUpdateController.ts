@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdateModule';
 import { boundDownloadStatus, canInstall } from './updateBinding';
@@ -66,7 +66,13 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
 
   async function checkAppUpdate(automatic = false) {
     if (appUpdateBusy) return;
-    if (!updateSupported) { if (!automatic) Alert.alert('暂不支持', '此安装包不支持 Android 安装包更新。'); return; }
+    if (!updateSupported) {
+      if (!automatic) {
+        if (Platform.OS === 'ios') Alert.alert('请前往 App Store 更新', 'iOS 版本由 App Store 负责更新。');
+        else Alert.alert('请通过应用商店更新', '当前安装包由应用商店负责更新，请前往应用商店获取新版本。');
+      }
+      return;
+    }
     setAppUpdateBusy(true);
     try {
       const info = await getUpdateInfo();

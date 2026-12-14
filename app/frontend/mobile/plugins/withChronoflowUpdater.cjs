@@ -3,6 +3,10 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function withChronoflowUpdater(config) {
+  // 应用商店包由商店负责更新；自更新安装器和 REQUEST_INSTALL_PACKAGES
+  // 会触发商店审核风险，因此商店构建不注入任何更新原生代码或权限。
+  if (process.env.CHRONOFLOW_STORE_BUILD === '1') return config;
+
   config = withAndroidManifest(config, mod => {
     const manifest = mod.modResults.manifest;
     for (const name of ['android.permission.INTERNET', 'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.REQUEST_INSTALL_PACKAGES']) {

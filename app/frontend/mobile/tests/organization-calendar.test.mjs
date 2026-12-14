@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calendarOrganizations, organizationCalendarEvents } from '../src/features/organizations/organizationCalendar.ts';
+import { calendarOrganizations, organizationCalendarEvents, visibleOrganizationContent } from '../src/features/organizations/organizationCalendar.ts';
 const items = [
   { id: 1, tenantId: 12, organizationName: '甲', kind: 'event', title: '会议', notes: null, scheduledAt: '2026-12-10T09:00:00Z', completed: false },
   { id: 2, tenantId: 12, organizationName: '甲', kind: 'todo', title: '待办', notes: null, scheduledAt: null, completed: false },
@@ -11,4 +11,5 @@ assert.equal(visible.length, 1);
 assert.equal(visible[0].id, -1);
 assert.equal(visible[0].organization_name, '甲');
 assert.equal(organizationCalendarEvents(items, new Set([12])).length, 0);
+assert.deepEqual(visibleOrganizationContent(items, new Set([12])).map(item => item.id), [3]);
 console.log('organization calendar tests passed');

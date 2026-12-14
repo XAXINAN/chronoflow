@@ -1,6 +1,8 @@
 # 依赖
 node_modules/
 .pnpm-store/
+# 本地开发时 mobile 下可能是指向另一份依赖的软链接，dir-only 规则不会匹配它。
+/app/frontend/mobile/node_modules
 
 # 构建产物
 dist/

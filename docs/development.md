@@ -88,6 +88,8 @@ Vite 开发与预览服务默认仅监听 `127.0.0.1`，开发代理将 `/api` �
 
 端侧 OCR 使用 `rn-mlkit-ocr`（Google ML Kit），已在 `app.json` 配置插件并打包中文模型；它含原生代码，需要 dev client 或 `expo prebuild`，Expo Go 不可用。首次接入需在 dev client / release 包中验证中文模型可正常加载（含 R8/混淆环境）。
 
+语音识别使用 `expo-audio`（App 内录音，含原生模块）与 `expo-document-picker`（选语音条）；ASR 由 Python 侧 DashScope paraformer 实时接口完成，音频转码依赖镜像内的 ffmpeg（见 `app/backend/python/Dockerfile`）。`requirements.txt` 新增 `websockets` 直接依赖，发布前需按 [Python 依赖锁](#python-依赖锁) 重新生成 `requirements.lock`。
+
 有两种运行方式，**用途不同，不要混用**：
 
 | 方式 | 命令 | 适用场景 | 说明 |

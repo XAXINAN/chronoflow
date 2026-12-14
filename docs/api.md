@@ -31,11 +31,13 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 - 用户资料：`/auth/me`、`/auth/profile/*`、`/auth/realname*`、`/auth/phone-change/*`、`/auth/email/*` 和 `DELETE /auth/account`。
 - 用户租户申请：`/me/tenants`、`/me/tenants/lookup`、`/me/tenants/join`、`/me/tenants/requests`。
 - 管理：`/platform/tenants`、`/platform/accounts`、`/platform/admins`、`/platform/audit`，以及 `/tenant/orgs`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。
-- AI：会话列表和创建、消息列表、删除会话、`POST /ai/chat`、`POST /ai/chat/stream`、`POST /ai/schedule/parse` 和工具审计。AI 关闭时这些路由不注册。
+- AI：会话列表和创建、消息列表、删除会话、`POST /ai/chat`、`POST /ai/chat/stream`、`POST /ai/schedule/parse`、`POST /ai/voice/recognize` 和工具审计。AI 关闭时这些路由不注册。
 
 AI 路由的正常响应及已处理的错误响应设置 `Cache-Control: no-store`。AI SSE 事件包括 `content.delta`、`reasoning.delta`、`tool.call`、`memory.compacted`、`complete` 和 `error`。同一既有会话并发生成返回 409；客户端应等待当前生成结束后重试。
 
 `POST /ai/schedule/parse` 接收 `{"ocr_text": "…"}`，用通义千问把移动端本地 OCR 出的文字解析为日程数组 `[{title, event_date, event_time, location, remark}]`（`location`/`remark` 可为 null）。识别由移动端 `rn-mlkit-ocr` 在设备本地完成；该接口与其它 AI 路由一起受 `AI_CHAT_ENABLED` 开关控制，未配置模型时返回 503。
+
+`POST /ai/voice/recognize` 以 multipart 上传音频 `file`（支持 amr/mp3/wav/m4a/aac/flac/ogg/opus，上限 10MB），服务端用 DashScope paraformer 实时 ASR 转文字后复用同一套日程解析，返回与 `/ai/schedule/parse` 相同的日程数组；压缩音频由服务端 ffmpeg 转为 wav。
 
 等待模型回复期间，服务端应周期性发送 SSE 注释帧（以 `:` 开头的行，例如 `: heartbeat`）保活；此类帧不是事件，客户端解析器必须忽略。超时预算（模型单次 120s、最多 2 次重试、Nginx 读超时 400s、移动端空闲超时 150s）见[部署与运维](deployment.md#ai-流式超时预算)。客户端在空闲超时或用户取消时应中断连接，服务端应取消上游模型请求并释放会话租约。
 

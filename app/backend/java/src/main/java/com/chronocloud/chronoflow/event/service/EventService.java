@@ -219,8 +219,8 @@ public class EventService {
     private String trimPlace(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
-        if (trimmed.isEmpty()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "不能为空");
-        return trimmed;
+        // 地点不再是必填：识别导入的纯提醒类日程允许无地点（先保存、之后补充）。
+        return trimmed.isEmpty() ? null : trimmed;
     }
     private ResponseStatusException notFound() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"); }
 

@@ -1243,10 +1243,11 @@ class BusinessApiIntegrationTest {
 
         assertEquals(404, send(HttpMethod.PUT, "/events/" + eventId, eventBody, secondToken).getStatusCode().value());
         assertEquals(404, send(HttpMethod.DELETE, "/events/" + eventId, null, secondToken).getStatusCode().value());
-        Map<String, Object> blankPlace = Map.of("title", "bad place", "start_at", "2026-12-08T01:30:00Z", "place_name", "   ");
-        ResponseEntity<String> invalidPlace = send(HttpMethod.POST, "/events", blankPlace, firstToken);
-        assertEquals(422, invalidPlace.getStatusCode().value());
-        assertTrue(json(invalidPlace).path("detail").isArray());
+        // 地点已改为可选：空白地点归一化为 null，允许保存无地点的纯提醒类日程。
+        Map<String, Object> blankPlace = Map.of("title", "no place", "start_at", "2026-12-08T01:30:00Z", "place_name", "   ");
+        ResponseEntity<String> noPlace = send(HttpMethod.POST, "/events", blankPlace, firstToken);
+        assertEquals(200, noPlace.getStatusCode().value(), noPlace.getBody());
+        assertTrue(json(noPlace).path("place_name").isNull());
         assertEquals(200, send(HttpMethod.PUT, "/events/" + eventId,
                 Map.of("title", "updated", "start_at", "2026-12-08T01:30:00Z", "place_name", "office", "latitude", 30.25, "longitude", 120.17), firstToken).getStatusCode().value());
         assertEquals(200, send(HttpMethod.DELETE, "/events/" + eventId, null, firstToken).getStatusCode().value());

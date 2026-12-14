@@ -1079,6 +1079,33 @@ class AiServiceTests(unittest.TestCase):
             agent_stream_heartbeat_seconds=15, ai_stream_timeout_budget_seconds=400, _env_file=None,
         )
 
+    def test_schedule_parse_requires_auth_and_key(self):
+        token = self.token(self.user_id)
+        self.assertEqual(self.ai_client.post("/ai/schedule/parse", json={"ocr_text": "明天开会"}).status_code, 401)
+        # 测试环境未配置 DASHSCOPE_API_KEY，认证通过后返回 503。
+        resp = self.ai_client.post("/ai/schedule/parse", json={"ocr_text": "明天开会"}, headers=self.headers(token))
+        self.assertEqual(resp.status_code, 503)
+
+    def test_schedule_parse_rejects_blank_text(self):
+        token = self.token(self.user_id)
+        with patch.object(settings, "dashscope_api_key", "test-key"):
+            resp = self.ai_client.post("/ai/schedule/parse", json={"ocr_text": "   "}, headers=self.headers(token))
+            self.assertEqual(resp.status_code, 400)
+
+    def test_schedule_parse_mocks_model_and_returns_schedules(self):
+        from app.services import schedule_parse as sp
+
+        token = self.token(self.user_id)
+        item = sp.ScheduleParseItem(title="会议", event_date="2026-12-15", event_time="15:00", location="会议室", remark=None)
+        with patch.object(settings, "dashscope_api_key", "test-key"), \
+             patch.object(sp, "parse_schedule_ocr", new=AsyncMock(return_value=[item])):
+            resp = self.ai_client.post("/ai/schedule/parse", json={"ocr_text": "12月15日下午3点会议室开会"}, headers=self.headers(token))
+            self.assertEqual(resp.status_code, 200)
+            data = resp.json()
+            self.assertEqual(len(data), 1)
+            self.assertEqual(data[0]["title"], "会议")
+            self.assertEqual(data[0]["event_date"], "2026-12-15")
+            self.assertEqual(data[0]["event_time"], "15:00")
 
 
 if __name__ == "__main__":

@@ -34,3 +34,19 @@ class ChatMessageOut(BaseModel):
     content: str
     metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+
+
+class ScheduleParseInput(BaseModel):
+    ocr_text: str = Field(min_length=1, max_length=20000)
+
+
+class ScheduleParseItem(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    event_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$", description="YYYY-MM-DD")
+    event_time: str = Field(pattern=r"^\d{2}:\d{2}$", description="HH:mm")
+    location: str | None = Field(default=None, max_length=200)
+    remark: str | None = Field(default=None, max_length=4000)
+
+
+class ScheduleParseOutput(BaseModel):
+    schedules: list[ScheduleParseItem] = Field(default_factory=list)

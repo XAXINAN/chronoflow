@@ -40,6 +40,12 @@
           "ocrModels": ["chinese"],
           "ocrUseBundled": true
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "用于录制语音并识别为日程。"
+        }
       ]
     ],
     "ios": {

@@ -5,6 +5,8 @@ import { api } from '../../shared/services/api';
 import { recognizeImageText } from './recognitionOcr';
 import { parsedToDraft, toEventBody } from './recognition';
 import type { ParsedSchedule, Place, RecognitionDraft } from './recognition';
+import { uploadVoice } from './voice';
+import type { PickedVoice } from './voice';
 
 export type RecognitionSource = 'camera' | 'library';
 
@@ -45,6 +47,28 @@ export function useRecognitionController(token: string | null, load: (token: str
       });
       const mapped = parsed.map(parsedToDraft);
       if (!mapped.length) { Alert.alert('没有识别到日程', '请换一张包含日程信息的图片重试。'); setOpen(false); return; }
+      setDrafts(mapped);
+      setPlaces(new Array(mapped.length).fill(null));
+      setSelected(new Set(mapped.map((_, index) => index)));
+      setPhase('confirm');
+    } catch (error) {
+      setOpen(false);
+      Alert.alert('识别失败', error instanceof Error ? error.message : '请稍后重试');
+    }
+  }
+
+  async function startVoice(voice: PickedVoice) {
+    if (!token || open) return;
+    setOpen(true);
+    setPhase('recognizing');
+    setDrafts([]);
+    setPlaces([]);
+    setPickIndex(null);
+    setSelected(new Set());
+    try {
+      const parsed = await uploadVoice(voice, token);
+      const mapped = parsed.map(parsedToDraft);
+      if (!mapped.length) { Alert.alert('没有识别到日程', '请重新录制或换一段语音。'); setOpen(false); return; }
       setDrafts(mapped);
       setPlaces(new Array(mapped.length).fill(null));
       setSelected(new Set(mapped.map((_, index) => index)));
@@ -98,7 +122,7 @@ export function useRecognitionController(token: string | null, load: (token: str
     setSelected(new Set());
   }
 
-  return { open, phase, drafts, places, pickIndex, selected, saving, start, toggle, saveSelected, cancel, openPicker, closePicker, setPlace };
+  return { open, phase, drafts, places, pickIndex, selected, saving, start, startVoice, toggle, saveSelected, cancel, openPicker, closePicker, setPlace };
 }
 
 async function pickImages(source: RecognitionSource): Promise<string[]> {

@@ -14,12 +14,13 @@ type Props = {
   openEditor: (event?: EventItem) => void; openOrganizationEvent: (event: EventItem) => void;
   organizationLoadError: boolean; retryOrganizations: () => void;
   recognitionEnabled: boolean; onRecognize: (source: 'camera' | 'library') => void;
+  onRecordVoice: () => void; onPickVoice: () => void;
 };
 
 export function CalendarScreen({ events, currentItems, eventSearchResults, todoSearchResults, searchText,
   month, selected, selectedEventIds, bulkSelecting, bulkDeleting, setSelected, setMonth,
   startEventSelection, toggleEventSelection, openEditor, openOrganizationEvent, organizationLoadError, retryOrganizations,
-  recognitionEnabled, onRecognize }: Props) {
+  recognitionEnabled, onRecognize, onRecordVoice, onPickVoice }: Props) {
   // 6 周 × 7 天：固定 42 格，保证月视图高度稳定。
   const DAY_CELLS = 42;
   const days = useMemo(() => {
@@ -64,6 +65,16 @@ export function CalendarScreen({ events, currentItems, eventSearchResults, todoS
         <Pressable onPress={() => onRecognize('library')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10, backgroundColor: '#f2f2f0', borderWidth: 1, borderColor: '#e7e7e5' }} accessibilityRole="button" accessibilityLabel="从相册识别日程">
           <MaterialDesignIcons name="image-multiple-outline" size={17} color="#242424" />
           <Text style={{ fontSize: 14, color: '#242424', fontWeight: '500' }}>相册识别</Text>
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+        <Pressable onPress={onRecordVoice} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10, backgroundColor: '#f2f2f0', borderWidth: 1, borderColor: '#e7e7e5' }} accessibilityRole="button" accessibilityLabel="录音识别日程">
+          <MaterialDesignIcons name="microphone-outline" size={17} color="#242424" />
+          <Text style={{ fontSize: 14, color: '#242424', fontWeight: '500' }}>录音识别</Text>
+        </Pressable>
+        <Pressable onPress={onPickVoice} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 10, backgroundColor: '#f2f2f0', borderWidth: 1, borderColor: '#e7e7e5' }} accessibilityRole="button" accessibilityLabel="选择语音条识别日程">
+          <MaterialDesignIcons name="file-music-outline" size={17} color="#242424" />
+          <Text style={{ fontSize: 14, color: '#242424', fontWeight: '500' }}>语音条</Text>
         </Pressable>
       </View>}
       {currentItems.length === 0 ? <View style={styles.calendarEmpty}><Text style={styles.emptySub}>还没安排，就留给还没发生的事。</Text></View> : currentItems.map(item => <Pressable key={item.id} onLongPress={() => { if (!bulkSelecting && item.organization_name == null) startEventSelection(item); }} onPress={() => item.organization_name != null ? (!bulkSelecting && openOrganizationEvent(item)) : bulkSelecting ? toggleEventSelection(item.id) : openEditor(item)} disabled={bulkDeleting || (bulkSelecting && item.organization_name != null)} accessibilityRole={bulkSelecting && item.organization_name == null ? "checkbox" : "button"} accessibilityState={bulkSelecting && item.organization_name == null ? { checked: selectedEventIds.has(item.id) } : undefined} style={[styles.eventCard, item.organization_name != null && styles.organizationEventCard]}>{bulkSelecting && item.organization_name == null && <View style={[styles.checkbox, { marginRight: 12 }, selectedEventIds.has(item.id) && styles.checked]}>{selectedEventIds.has(item.id) && <MaterialDesignIcons name="check" size={15} color="#ffffff" />}</View>}<View style={[styles.eventRail, item.organization_name != null && styles.organizationEventRail]} /><View style={styles.eventBody}><View style={styles.eventTop}><Text style={[styles.eventTime, item.organization_name != null && styles.organizationEventTime]}>{new Date(item.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>{item.organization_name != null ? organizationBadge(item.organization_name) : <Text style={styles.eventTag}>{item.recurrence ? '重复日程' : '日程'}</Text>}</View><Text style={styles.eventTitle}>{item.title}</Text>{item.notes ? <Text style={styles.eventPlace} numberOfLines={1}>{item.notes}</Text> : null}{item.place_name ? <Text style={styles.eventPlace}>地点：{item.place_name}</Text> : null}{item.address ? <Text style={styles.eventPlace}>详细地址：{item.address}</Text> : null}{item.recurrence ? <Text style={styles.eventPlace}><MaterialDesignIcons name="repeat" size={13} color="#888888" />  每{item.recurrence.interval}{({ day: '天', week: '周', month: '月', year: '年' } as const)[item.recurrence.unit]}</Text> : null}</View></Pressable>)}

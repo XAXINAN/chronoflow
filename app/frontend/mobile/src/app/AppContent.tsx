@@ -53,6 +53,8 @@ import { TodoScreen } from '../features/todos/TodoScreen';
 import { CalendarScreen } from '../features/calendar/CalendarScreen';
 import { RecognitionConfirmScreen } from '../features/calendar/RecognitionConfirmScreen';
 import { useRecognitionController } from '../features/calendar/useRecognitionController';
+import { VoiceRecordModal } from '../features/calendar/VoiceRecordModal';
+import { pickVoiceFile } from '../features/calendar/voice';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import type { LegalPage } from '../features/auth/LoginScreen';
 import { addDays, addPeriod, dateFromKey, dateKey, getOccurrences, isOccurrence } from '../features/calendar/schedule';
@@ -137,6 +139,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const mapConsent = useMapConsent();
   const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
   const [recognitionPickIndex, setRecognitionPickIndex] = useState<number | null>(null);
+  const [voiceRecordOpen, setVoiceRecordOpen] = useState(false);
   const { phone, setPhone, code, setCode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
   const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
@@ -458,6 +461,23 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     setConsentPrompt('map');
   }
 
+  function openVoiceRecord() { setVoiceRecordOpen(true); }
+  function closeVoiceRecord() { setVoiceRecordOpen(false); }
+  function handleVoiceRecorded(uri: string, name: string, type: string) {
+    setVoiceRecordOpen(false);
+    void recognition.startVoice({ uri, name, type });
+  }
+  function pickVoiceMessage() {
+    void (async () => {
+      try {
+        const voice = await pickVoiceFile();
+        if (voice) await recognition.startVoice(voice);
+      } catch (error) {
+        Alert.alert('选择失败', error instanceof Error ? error.message : '请稍后重试');
+      }
+    })();
+  }
+
   function requestAccountDeletion() {
     setDeletePromptVisible(true);
   }
@@ -572,7 +592,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
       selectedEventIds={selectedEventIds} bulkSelecting={bulkSelecting} bulkDeleting={bulkDeleting}
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
-      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} recognitionEnabled={AI_CHAT_ENABLED} onRecognize={recognition.start} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
+      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} recognitionEnabled={AI_CHAT_ENABLED} onRecognize={recognition.start} onRecordVoice={openVoiceRecord} onPickVoice={pickVoiceMessage} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
       openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
       sending={chatSending} error={chatError} contextUsagePercent={contextUsagePercent}
@@ -823,6 +843,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     {todoMapOpen && <MapPicker visible onClose={() => { setTodoMapOpen(false); setTimeout(() => todoInputRef.current?.focus(), 80); }} onPick={value => setTodoPlace(value)} />}
     {mapVisible && <MapPicker visible onClose={() => setMapVisible(false)} onPick={value => { setPlace(value); setPlaceText(value.name); setPlaceSearchOpen(false); setPlaceSearching(false); setPlaceSearchComplete(false); }} />}
     {recognition.pickIndex !== null && <MapPicker visible onClose={recognition.closePicker} onPick={place => { if (recognition.pickIndex !== null) recognition.setPlace(recognition.pickIndex, place); }} />}
+    <VoiceRecordModal visible={voiceRecordOpen} busy={false} onClose={closeVoiceRecord} onDone={handleVoiceRecorded} />
     <Modal visible={legalPage !== null} animationType="none" statusBarTranslucent={Platform.OS === 'android'} onRequestClose={closeLegalPage}>
       <SafeAreaView style={[styles.legalWebSafe, { paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 24 : 0 }]}>
         <View style={styles.legalWebHeader}><Pressable onPress={closeLegalPage} hitSlop={10} style={styles.legalWebBack}><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.legalWebTitle}>{legalPage ? LEGAL_PAGE_TITLES[legalPage] : ''}</Text><View style={styles.legalWebBack} /></View>

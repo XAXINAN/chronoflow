@@ -17,6 +17,11 @@ export function organizationCalendarEvents(items: OrganizationContent[], hidden:
     recurrence: null, skipped_dates: [], organization_name: item.organizationName,
   }));
 }
+
+/** 任务条与日历共用同一套隐藏组织偏好。 */
+export function visibleOrganizationContent(items: OrganizationContent[], hidden: ReadonlySet<number>): OrganizationContent[] {
+  return items.filter(item => !hidden.has(item.tenantId));
+}
 export const hiddenOrganizationsKey = (userId: number) => `chronoflow-calendar-hidden-organizations-v1-${userId}`;
 
 /** 组织待办（与个人待办 TodoItem 完全分离，避免两个数据源混用）。 */

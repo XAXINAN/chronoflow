@@ -4,6 +4,7 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { PlaceResult } from '../../shared/components/PlaceSearch';
 import { addDays, dateFromKey, dateKey, localInput, toLocalOffsetString } from './schedule';
+import { removeSystemCalendarEvent, syncEventToSystemCalendar } from './systemCalendar';
 import type { AttachmentItem, EventItem, Recurrence } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { EVENT_NOTES_MAX_LENGTH } from '../../shared/domain/limits';
@@ -153,8 +154,13 @@ export function useEventController(token: string | null, events: EventItem[], se
     eventSavePending.current = true;
     setEventSaving(true);
     try {
-      try { if (editing) await api(`/events/${editing.id}`, token, { method: 'PUT', body: JSON.stringify(body) }); else await api('/events', token, { method: 'POST', body: JSON.stringify(body) }); }
-      catch (e) { Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+      let saved: EventItem;
+      try {
+        saved = editing
+          ? await api<EventItem>(`/events/${editing.id}`, token, { method: 'PUT', body: JSON.stringify(body) })
+          : await api<EventItem>('/events', token, { method: 'POST', body: JSON.stringify(body) });
+      } catch (e) { Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+      await syncEventToSystemCalendar(saved);
       setEditor(false);
       if (reminderOn) {
         try {
@@ -187,12 +193,14 @@ export function useEventController(token: string | null, events: EventItem[], se
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         setBulkDeleting(true);
         const failed: number[] = [];
+        const deleted: number[] = [];
         for (let index = 0; index < ids.length; index += 4) {
           await Promise.all(ids.slice(index, index + 4).map(async id => {
-            try { await api(`/events/${id}`, token, { method: 'DELETE' }); }
-            catch (error) { if (!(error instanceof ApiError && error.status === 404)) failed.push(id); }
+            try { await api(`/events/${id}`, token, { method: 'DELETE' }); deleted.push(id); }
+            catch (error) { if (error instanceof ApiError && error.status === 404) deleted.push(id); else failed.push(id); }
           }));
         }
+        for (const id of deleted) await removeSystemCalendarEvent(id);
         let refreshed = true;
         try { await load(token); } catch { refreshed = false; }
         setSelectedEventIds(new Set(failed));
@@ -210,6 +218,7 @@ export function useEventController(token: string | null, events: EventItem[], se
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         try { await api(`/events/${editing.id}`, token, { method: 'DELETE' }); }
         catch (error) { Alert.alert('删除失败', error instanceof Error ? error.message : '请稍后重试'); return; }
+        await removeSystemCalendarEvent(editing.id);
         setEditor(false);
         try { await load(token); } catch { Alert.alert('日程已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
       })(); } },

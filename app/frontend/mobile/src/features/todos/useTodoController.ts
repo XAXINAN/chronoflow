@@ -5,6 +5,7 @@ import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { AttachmentItem, TodoItem } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { toLocalOffsetString } from '../calendar/schedule';
+import { removeSystemCalendarTask, syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import { summarizeBulkComplete } from './bulkComplete';
 import {
   ATTACHMENT_MAX_COUNT,
@@ -116,14 +117,16 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
       longitude: todoPlace?.longitude ?? null,
       attachment_ids: attachmentIds(attachments),
     };
+    let saved: TodoItem;
     try {
-      if (editingTodo) await api(`/todos/${editingTodo.id}`, token, { method: 'PATCH', body: JSON.stringify(payload) });
-      else await api('/todos', token, { method: 'POST', body: JSON.stringify({ ...payload, completed: false }) });
+      if (editingTodo) saved = await api<TodoItem>(`/todos/${editingTodo.id}`, token, { method: 'PATCH', body: JSON.stringify(payload) });
+      else saved = await api<TodoItem>('/todos', token, { method: 'POST', body: JSON.stringify({ ...payload, completed: false }) });
     } catch (e) {
       Alert.alert(editingTodo ? '保存失败' : '添加失败', e instanceof Error ? e.message : '请稍后重试');
       setTodoAdding(false);
       return;
     }
+    await syncTaskToSystemCalendar(saved);
     closeTodoComposer();
     try { await load(token); } catch { Alert.alert('待办已保存', '列表暂未刷新，请稍后重新打开应用查看。'); }
     finally { setTodoAdding(false); }
@@ -199,8 +202,10 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   }
   async function toggleTodo(todo: TodoItem) {
     if (!token) return;
-    try { await api(`/todos/${todo.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: !todo.completed }) }); }
+    const nextCompleted = !todo.completed;
+    try { await api(`/todos/${todo.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: nextCompleted }) }); }
     catch (e) { Alert.alert('更新失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+    await syncTaskToSystemCalendar({ ...todo, completed: nextCompleted });
     try { await load(token); } catch { Alert.alert('待办已更新', '列表暂未刷新，请稍后重新打开应用查看。'); }
   }
   function deleteTodo(todo: TodoItem) {
@@ -210,6 +215,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         try { await api(`/todos/${todo.id}`, token, { method: 'DELETE' }); }
         catch (e) { Alert.alert('删除失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+        await removeSystemCalendarTask(todo.id);
         try { await load(token); } catch { Alert.alert('待办已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
       })(); } },
     ]);
@@ -245,12 +251,14 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         setTodoBulkDeleting(true);
         const failed: number[] = [];
+        const deleted: number[] = [];
         for (let index = 0; index < ids.length; index += 4) {
           await Promise.all(ids.slice(index, index + 4).map(async id => {
-            try { await api(`/todos/${id}`, token, { method: 'DELETE' }); }
-            catch (error) { if (!(error instanceof ApiError && error.status === 404)) failed.push(id); }
+            try { await api(`/todos/${id}`, token, { method: 'DELETE' }); deleted.push(id); }
+            catch (error) { if (error instanceof ApiError && error.status === 404) deleted.push(id); else failed.push(id); }
           }));
         }
+        for (const id of deleted) await removeSystemCalendarTask(id);
         try { await load(token); } catch { /* 列表刷新失败不阻断后续处理 */ }
         setSelectedTodoIds(new Set(failed));
         if (!failed.length) setTodoBulkSelecting(false);
@@ -275,6 +283,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
             catch (error) { if (error instanceof ApiError && error.status === 404) gone.push(id); else failed.push(id); }
           }));
         }
+        for (const id of [...completed, ...gone]) await removeSystemCalendarTask(id);
         let refreshed = true;
         try { await load(token); } catch { refreshed = false; }
         const report = summarizeBulkComplete({ attempted: ids.length, completed, gone, failed, refreshed });

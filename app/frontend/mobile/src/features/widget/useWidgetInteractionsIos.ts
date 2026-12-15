@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api, ApiError } from '../../shared/services/api';
+import { removeSystemCalendarTask } from '../calendar/systemCalendar';
 import ChronoWidget from './ChronoWidget.ios';
 import { latestPendingSync } from './widgetData';
 
@@ -36,9 +37,11 @@ export function useIosWidgetInteractions(
               method: 'PATCH',
               body: JSON.stringify({ completed: true }),
             });
+            await removeSystemCalendarTask(item.id);
           } catch (error) {
             // 已被其他设备删除的待办视为已完成，其余错误保留队列下次重试。
             if (!(error instanceof ApiError && error.status === 404)) throw error;
+            await removeSystemCalendarTask(item.id);
           }
         }
         if (cancelled) return;

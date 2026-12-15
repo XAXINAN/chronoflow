@@ -145,7 +145,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [deleteBusy, setDeleteBusy] = useState(false);
   const { events, todos, account, setAccount, load, clear } = useUserData(token);
   useWidgetInteractions(token, account?.id ?? null, load);
-  const systemCalendar = useSystemCalendar(events, account?.id ?? null);
+  const systemCalendar = useSystemCalendar(events, todos, account?.id ?? null);
   const organizationCalendar = useOrganizationCalendar(token, account?.id);
   const taskBarOrganizationItems = useMemo(
     () => visibleOrganizationContent(organizationCalendar.items, new Set(organizationCalendar.hidden)),
@@ -662,17 +662,19 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
       </>}
       {profileSubpage === '设置' && <>
-        <Text style={styles.profileSectionTitle}>日历</Text>
-        <View style={styles.profileCard}>
-          <NavRow
-            icon="calendar-sync-outline"
-            label="同步到系统日历"
-            value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'}
-            onPress={() => { void systemCalendar.toggle(); }}
-            last
-          />
-        </View>
-        <Text style={styles.profileHint}>开启后，个人日程会写入系统「时纪流」日历，范围为最近 30 天至未来 180 天；关闭或退出登录会删除已同步日程。</Text>
+        {systemCalendar.available && <>
+          <Text style={styles.profileSectionTitle}>日历</Text>
+          <View style={styles.profileCard}>
+            <NavRow
+              icon="calendar-sync-outline"
+              label="同步到系统日历"
+              value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'}
+              onPress={() => { void systemCalendar.toggle(); }}
+              last
+            />
+          </View>
+          <Text style={styles.profileHint}>开启后，日程和未完成待办会单向写入手机自带日历（待办按截止日全天显示）；关闭或退出登录会移除由时纪流写入的条目。</Text>
+        </>}
 
         {Platform.OS === 'android' && <>
           <Text style={styles.profileSectionTitle}>桌面</Text>

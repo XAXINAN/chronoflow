@@ -1,0 +1,73 @@
+# 依赖
+node_modules/
+.pnpm-store/
+# 本地开发时 mobile 下可能是指向另一份依赖的软链接，dir-only 规则不会匹配它。
+/app/frontend/mobile/node_modules
+
+# 构建产物
+dist/
+build/
+*.tsbuildinfo
+app/frontend/mobile/android/
+app/frontend/mobile/.expo/
+.expo/
+
+# 环境变量：只保留示例文件
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.production.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# 数据库与其他二进制
+*.db
+*.db-*
+*.sqlite*
+*.log
+coverage/
+backups/
+
+# 证书与密钥
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Java 构建输出
+app/backend/java/target/
+
+# 公开技术文档纳入版本控制；内部评审、交接和发布记录仅保留在本地。
+!docs/
+!docs/**
+
+# 仅本地的内部资料，不进入远端仓库
+/docs/handoff.md
+/docs/full-review.md
+/docs/mobile-release.md
+/docs/organization-acceptance.md
+/docs/archive/
+
+# 临时调试脚本（根目录与 app 下的 _xxx.sh 是调试残留）
+app/frontend/mobile/_*.sh
+/_*.sh
+
+# 禁止任何北京服务器相关文件进入版本库
+*beijing*
+**/beijing.*
+
+# 本地调试截图可能包含账号信息
+/.av*.png
+/.state.png

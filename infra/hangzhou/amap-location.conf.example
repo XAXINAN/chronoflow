@@ -1,0 +1,22 @@
+# Copy to a root-readable server-side file and replace the placeholder locally.
+# Include the file inside the HTTPS server block after reviewing access and quota controls.
+# Do not commit the resulting file or log the upstream URI/query string.
+location ^~ /_AMapService/ {
+    # Upstream errors may contain the security code in the request URL.
+    error_log /dev/null crit;
+    limit_except GET HEAD { deny all; }
+    set $args "$args&jscode=REPLACE_WITH_SERVER_SIDE_SECURITY_CODE";
+    # Set the resolver to the server's trusted DNS resolver.
+    resolver 127.0.0.53 valid=300s ipv6=off;
+    set $amap_upstream restapi.amap.com;
+    rewrite ^/_AMapService/(.*)$ /$1 break;
+    proxy_pass https://$amap_upstream$uri$is_args$args;
+    proxy_ssl_server_name on;
+    proxy_ssl_name restapi.amap.com;
+    proxy_ssl_verify on;
+    proxy_ssl_verify_depth 3;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_set_header Host restapi.amap.com;
+    proxy_connect_timeout 10s;
+    proxy_read_timeout 30s;
+}

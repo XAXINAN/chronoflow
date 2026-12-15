@@ -1,0 +1,26 @@
+// 系统分享图片的载荷校验：只接受本地 file:// 图片，拒绝外部 URI 与非图片。
+import assert from 'node:assert/strict';
+import { parseSharedImagePayload } from '../src/shared/domain/sharedImage.ts';
+
+const valid = {
+  uri: 'file:///data/user/0/com.chronocloud.chronoflow/cache/shared/shot.png',
+  name: 'Screenshot_2026-12-13.png',
+  mimeType: 'image/png',
+  size: 123456,
+};
+assert.deepEqual(parseSharedImagePayload(JSON.stringify(valid)), valid);
+
+assert.equal(parseSharedImagePayload(null), null);
+assert.equal(parseSharedImagePayload(''), null);
+assert.equal(parseSharedImagePayload('not json'), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, uri: 'content://x/y' })), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, uri: 'https://x/y.png' })), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, mimeType: 'application/pdf' })), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, name: '   ' })), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, size: 0 })), null);
+assert.equal(parseSharedImagePayload(JSON.stringify({ ...valid, size: 1.5 })), null);
+assert.deepEqual(
+  parseSharedImagePayload(JSON.stringify({ ...valid, name: '  shot.png  ' })),
+  { ...valid, name: 'shot.png' },
+);
+console.log('shared image tests passed');

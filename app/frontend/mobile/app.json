@@ -23,7 +23,7 @@
         "expo-camera",
         {
           "cameraPermission": "用于人脸实名认证和拍照识别日程。",
-          "recordAudioAndroid": false,
+          "recordAudioAndroid": true,
           "barcodeScannerEnabled": false
         }
       ],
@@ -37,7 +37,7 @@
       [
         "rn-mlkit-ocr",
         {
-          "ocrModels": ["chinese"],
+          "ocrModels": ["latin", "chinese"],
           "ocrUseBundled": true
         }
       ],

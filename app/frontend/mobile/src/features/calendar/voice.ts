@@ -17,9 +17,10 @@ export async function pickVoiceFile(): Promise<PickedVoice | null> {
 
 /** 上传音频到 `/ai/voice/recognize`，返回解析出的日程列表。 */
 export async function uploadVoice(voice: PickedVoice, token: string): Promise<ParsedSchedule[]> {
+  // 先把本地文件读成 Blob，再作为 multipart 上传（比直接传 { uri } 文件对象更稳）。
+  const blob = await (await fetch(voice.uri)).blob();
   const form = new FormData();
-  // React Native 的 FormData 支持 { uri, name, type } 文件对象；此处仅为满足 TS 类型。
-  form.append('file', { uri: voice.uri, name: voice.name, type: voice.type } as unknown as Blob);
+  form.append('file', blob, voice.name);
   return api<ParsedSchedule[]>('/ai/voice/recognize', token, {
     method: 'POST',
     body: form,

@@ -8,8 +8,8 @@ public interface DepartmentTreeMapper {
     boolean isDescendant(@Param("tenant") long tenant,@Param("id") long id,@Param("target") long target);
     @Select("SELECT EXISTS(SELECT 1 FROM organizations WHERE tenant_id=#{tenant} AND parent_id=#{id} AND deleted_at IS NULL)")
     boolean hasChildren(@Param("tenant") long tenant,@Param("id") long id);
-    @Update("UPDATE organizations SET parent_id=#{parent},updated_at=now() WHERE tenant_id=#{tenant} AND id=#{id}")
-    void move(@Param("tenant") long tenant,@Param("id") long id,@Param("parent") long parent);
+    @Update("UPDATE organizations SET parent_id=#{parent,jdbcType=BIGINT},updated_at=now() WHERE tenant_id=#{tenant} AND id=#{id}")
+    void move(@Param("tenant") long tenant,@Param("id") long id,@Param("parent") Long parent);
     @Update("UPDATE organizations SET disabled=true,deleted_at=now(),updated_at=now() WHERE tenant_id=#{tenant} AND id=#{id}")
     void delete(@Param("tenant") long tenant,@Param("id") long id);
     @Update("UPDATE organization_content SET deleted=true,updated_at=now() WHERE tenant_id=#{tenant} AND NOT deleted AND id IN (SELECT content_id FROM organization_content_audiences WHERE tenant_id=#{tenant} AND department_id=#{id}) AND NOT EXISTS(SELECT 1 FROM organization_content_audiences a WHERE a.content_id=organization_content.id AND a.department_id<>#{id})")

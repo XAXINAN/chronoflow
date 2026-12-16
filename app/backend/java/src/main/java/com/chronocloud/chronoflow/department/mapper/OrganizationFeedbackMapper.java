@@ -15,6 +15,7 @@ public interface OrganizationFeedbackMapper {
           SELECT a.department_id FROM department_accounts a JOIN tenant_persons p ON p.id=a.person_id AND NOT p.disabled
           JOIN organizations d ON d.id=a.department_id AND NOT d.disabled JOIN tenants t ON t.id=a.tenant_id AND NOT t.disabled
           WHERE a.tenant_id=#{tenant} AND a.user_id=#{user} AND a.status='active' AND a.role IN ('admin','primary')
+          UNION SELECT d.id FROM tenant_administrator_identities ta JOIN tenants tt ON tt.id=ta.tenant_id JOIN tenant_persons tp ON tp.id=ta.person_id JOIN organizations d ON d.tenant_id=ta.tenant_id WHERE ta.tenant_id=#{tenant} AND ta.user_id=#{user} AND ta.status='active' AND NOT tt.disabled AND tt.cancelled_at IS NULL AND NOT tp.disabled AND NOT d.disabled AND d.deleted_at IS NULL
           UNION SELECT d.id FROM organizations d JOIN managed m ON d.parent_id=m.id WHERE d.tenant_id=#{tenant} AND NOT d.disabled
         )
         SELECT f.id,f.tenant_id,f.department_id,d.name AS department_name,

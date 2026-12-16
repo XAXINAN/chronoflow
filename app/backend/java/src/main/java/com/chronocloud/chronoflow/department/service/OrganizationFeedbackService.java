@@ -10,9 +10,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OrganizationFeedbackService {
     private final OrganizationFeedbackMapper feedback;
+    private final TenantAdministratorMapper tenantAdministrators;
     private final DepartmentManagementMapper departments;
     private final DepartmentManagementService access;
-    public OrganizationFeedbackService(OrganizationFeedbackMapper feedback,DepartmentManagementMapper departments,DepartmentManagementService access) { this.feedback=feedback;this.departments=departments;this.access=access; }
+    public OrganizationFeedbackService(OrganizationFeedbackMapper feedback,DepartmentManagementMapper departments,DepartmentManagementService access,TenantAdministratorMapper tenantAdministrators) { this.tenantAdministrators=tenantAdministrators;this.feedback=feedback;this.departments=departments;this.access=access; }
     @Transactional
     public long create(long user,long account,String message) {
         var first=feedback.ownedScope(user,account);
@@ -24,7 +25,7 @@ public class OrganizationFeedbackService {
     public List<DepartmentResponses.Feedback> list(long user,long tenant) { return list(user,tenant,DepartmentPage.first()); }
     public List<DepartmentResponses.Feedback> list(long user,long tenant,DepartmentPage page) {
         var scope=departments.managedDepartments(user).stream().filter(d -> d.tenantId()==tenant).map(DepartmentManagementMapper.ManagedDepartment::id).collect(java.util.stream.Collectors.toSet());
-        if (scope.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
+        if (scope.isEmpty() && !tenantAdministrators.manages(user,tenant)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
         return feedback.list(tenant,user,page.before(),page.limit()).stream().map(OrganizationFeedbackService::out).toList();
     }
     @Transactional

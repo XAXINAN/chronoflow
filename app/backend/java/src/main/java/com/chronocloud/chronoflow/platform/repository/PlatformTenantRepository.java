@@ -65,7 +65,7 @@ public class PlatformTenantRepository {
     }
     private Map<String,Object> tenantRow(PlatformTenantMapper.Tenant tenant) {
         Map<String,Object> out=new LinkedHashMap<>(); out.put("id",tenant.id()); out.put("code",tenant.code()); out.put("name",tenant.name());
-        out.put("disabled",tenant.disabled()); out.put("created_at",tenant.createdAt()); out.put("person_count",tenant.personCount());
+        out.put("disabled",tenant.disabled()); out.put("department_model",tenant.departmentModel()); out.put("created_at",tenant.createdAt()); out.put("person_count",tenant.personCount());
         out.put("organization_count",tenant.organizationCount()); out.put("primary_admin_username",tenant.primaryAdminUsername()); return out;
     }
     private Map<String,Object> adminOut(PlatformTenantMapper.Admin admin) {

@@ -162,3 +162,7 @@ AI 对话、流式请求、数据库就绪检查及租约释放失败仅记录�
 ## 高德地图代理
 
 移动端地图 JS API 需要服务端安全代理。参考 `infra/hangzhou/amap-location.conf.example`，在服务器创建 `/etc/nginx/chronoflow-amap.conf` 并将安全密钥保存在该文件中，限制文件权限为 root 可读；不要将实际密钥提交到仓库。根据服务器 DNS 配置调整 resolver，并确认上游 TLS 校验、访问限制与日志不会泄露密钥。配置完成后执行 `nginx -t` 并平滑重载。客户端将 `EXPO_PUBLIC_AMAP_SERVICE_HOST` 设置为 HTTPS 域名加 `/_AMapService`，`EXPO_PUBLIC_AMAP_KEY` 设置为 Web 端 JS API Key；安全密钥不得放入客户端。
+
+### 租户管理员身份迁移
+
+部署支持个人账号申领租户管理员身份的后端前，对已有数据库执行 `database/migrations/20261216_tenant_administrator_identities.sql`，然后重新运行 `database/scripts/provision-app-role.sql` 使业务账号获得新表与序列权限。迁移只新增身份表，不会自动转换或提升已有的租户、部门或成员；已有旧模式租户继续沿用原有账号模式。升级后原先创建组织时传入的一级部门和主管理员参数不再创建部门，管理端须同步改为先建空租户、创建待申领的租户管理员身份，再由申领后的管理员创建一级部门。

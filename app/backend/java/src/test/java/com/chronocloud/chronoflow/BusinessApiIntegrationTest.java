@@ -95,6 +95,7 @@ class BusinessApiIntegrationTest {
     @BeforeEach
     void clearRows() {
         jdbc.update("DELETE FROM tenant_admin_persons");
+        jdbc.update("DELETE FROM tenant_administrator_identities");
         jdbc.update("DELETE FROM sms_outbox");
         jdbc.update("DELETE FROM claim_rate_limits");
         jdbc.update("DELETE FROM organization_notifications");
@@ -171,7 +172,7 @@ class BusinessApiIntegrationTest {
     void concurrentClaimsForSameOrganizationNumberHaveOnlyOneOwner() throws Exception {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139791"), first=createUser("13800139792"), second=createUser("13800139793");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Concurrent org","Root","ROOT","password");
+        var org=createLegacyOrganization(platform,"Concurrent org","Root","ROOT","password");
         long tenant=((Number)org.get("tenant_id")).longValue(),root=((Number)org.get("department_key")).longValue();String code=(String)org.get("organization_id");
         claim(manager,code,root,"ROOT","password");
         long child=((Number)departmentManagement.createDepartment(manager,tenant,root,"Child","OTHER","password").get("department_key")).longValue();
@@ -192,8 +193,8 @@ class BusinessApiIntegrationTest {
     void independentDepartmentClaimsSupportMultipleOrganizationsAndPreserveOtherIdentity() {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139781"), member=createUser("13800139782"), other=createUser("13800139783");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var a=departmentManagement.createOrganization(platform,"Identity A","Root","ROOT","password");
-        var b=departmentManagement.createOrganization(platform,"Identity B","Root","ROOT","password");
+        var a=createLegacyOrganization(platform,"Identity A","Root","ROOT","password");
+        var b=createLegacyOrganization(platform,"Identity B","Root","ROOT","password");
         long ta=((Number)a.get("tenant_id")).longValue(),tb=((Number)b.get("tenant_id")).longValue(),da=((Number)a.get("department_key")).longValue(),db=((Number)b.get("department_key")).longValue();
         String ca=(String)a.get("organization_id"),cb=(String)b.get("organization_id");
         claim(manager,ca,da,"ROOT","password");claim(manager,cb,db,"ROOT","password");
@@ -217,7 +218,7 @@ class BusinessApiIntegrationTest {
         long adminId = jdbc.queryForObject("INSERT INTO admin_accounts(username,password_hash,role,disabled) VALUES ('platform-dept-test','hash','super_admin',false) RETURNING id",Long.class);
         var platform = new com.chronocloud.chronoflow.auth.security.AdminPrincipal(adminId,null,"super_admin","platform-dept-test");
         long primaryUser = createUser("13800139871"), otherUser = createUser("13800139872");
-        var created = departmentManagement.createOrganization(platform,"Example organization","Root","P1","password");
+        var created = createLegacyOrganization(platform,"Example organization","Root","P1","password");
         long tenant = ((Number) created.get("tenant_id")).longValue(), root = ((Number) created.get("department_key")).longValue();
         String code = (String) created.get("organization_id");
         claim(primaryUser,code,root,"P1","password");
@@ -263,7 +264,7 @@ class BusinessApiIntegrationTest {
     void organizationContentRequiresAllAudiencePermissionsAndTracksIndividualCompletion() throws Exception {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139851"), member=createUser("13800139852"), outsider=createUser("13800139853");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Content org","Root","M","password");
+        var org=createLegacyOrganization(platform,"Content org","Root","M","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();
         String code=(String)org.get("organization_id");
         claim(manager,code,root,"M","password");
@@ -323,7 +324,7 @@ class BusinessApiIntegrationTest {
     void excelImportCreatesValidRowsWithoutExposingPasswords() throws Exception {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139841"), outsider=createUser("13800139842");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Import org","Root","MANAGER","password");
+        var org=createLegacyOrganization(platform,"Import org","Root","MANAGER","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();
         String code=(String)org.get("organization_id");
         claim(manager,code,root,"MANAGER","password");
@@ -351,7 +352,7 @@ class BusinessApiIntegrationTest {
     void departmentPasswordLoginRequiresSmsSetupAndLocksRepeatedFailures() throws Exception {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139831"), member=createUser("13800139832");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Password org","Root","P","password");
+        var org=createLegacyOrganization(platform,"Password org","Root","P","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();
         claim(manager,(String)org.get("organization_id"),root,"P","password");
         personalPassword.requestCode(manager,"127.0.0.7");
@@ -372,7 +373,7 @@ class BusinessApiIntegrationTest {
     void departmentRecoveryAndTreeChangesEnforceAuthorityAndPreserveHistory() {
         long platformId=createAdmin("super_admin",null), rootUser=createUser("13800139821"), childAdmin=createUser("13800139822"), member=createUser("13800139823");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Tree org","Root","ROOT","password");
+        var org=createLegacyOrganization(platform,"Tree org","Root","ROOT","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue(); String code=(String)org.get("organization_id");
         claim(rootUser,code,root,"ROOT","password");
         long child=((Number)departmentManagement.createDepartment(rootUser,tenant,root,"Child","PRIMARY","password").get("department_key")).longValue();
@@ -410,7 +411,7 @@ class BusinessApiIntegrationTest {
     void platformCanRecoverRootOnlyAfterSuccessorClaims() {
         long platformId=createAdmin("super_admin",null), successorUser=createUser("13800139811");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Recovery org","Root","OLD","password");
+        var org=createLegacyOrganization(platform,"Recovery org","Root","OLD","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();String code=(String)org.get("organization_id");
         assertNotNull(departmentRecovery.rootDetails(platform,code).get("root"));
         long successor=departmentRecovery.createRootAdministrator(platform,tenant,root,"NEW","password","原主管理员无法登录",true);
@@ -428,8 +429,8 @@ class BusinessApiIntegrationTest {
     void accountRevocationAndOrganizationCancellationDoNotAffectOtherIdentities() {
         long platformId=createAdmin("super_admin",null), manager=createUser("13800139801"), member=createUser("13800139802");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var a=departmentManagement.createOrganization(platform,"Cancel A","Root A","ROOT","password");
-        var b=departmentManagement.createOrganization(platform,"Cancel B","Root B","ROOT","password");
+        var a=createLegacyOrganization(platform,"Cancel A","Root A","ROOT","password");
+        var b=createLegacyOrganization(platform,"Cancel B","Root B","ROOT","password");
         long tenantA=((Number)a.get("tenant_id")).longValue(),rootA=((Number)a.get("department_key")).longValue(),rootB=((Number)b.get("department_key")).longValue();
         claim(manager,(String)a.get("organization_id"),rootA,"ROOT","password");
         claim(manager,(String)b.get("organization_id"),rootB,"ROOT","password");
@@ -462,32 +463,161 @@ class BusinessApiIntegrationTest {
     }
 
     @Test
-    void organizationWorkflowUsesPublicDepartmentIdsAcrossHttpEndpoints() throws Exception {
-        long platformId=createAdmin("super_admin",null), managerId=createUser("13800139771"), memberId=createUser("13800139772");
-        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true),manager=token(managerId,null,Instant.now().plusSeconds(3600),true),member=token(memberId,null,Instant.now().plusSeconds(3600),true);
-        var org=postAs("/platform/organizations",Map.of("name","HTTP organization","department_name","Root","personnel_number","ROOT","initial_password","initial"),platform);
-        assertEquals(HttpStatus.OK,org.getStatusCode());var created=json(org);
-        String publicOrg=created.get("organization_id").asText();long tenant=created.get("tenant_id").asLong(),rootKey=created.get("department_key").asLong(),rootPublic=created.get("department_id").asLong();
-        assertEquals(HttpStatus.OK,postAs("/me/department-accounts/claim",Map.of("organization_id",publicOrg,"department_id",rootPublic,"personnel_number","ROOT","password","initial"),manager).getStatusCode());
-        var departments=get("/department-admin/departments",manager);
-        assertEquals(rootPublic,json(departments).get(0).get("publicDepartmentId").asLong());
-        var child=postAs("/department-admin/organizations/"+tenant+"/departments/"+rootKey+"/children",Map.of("name","Child","personnel_number","CHIEF","initial_password","initial"),manager);
-        assertEquals(HttpStatus.OK,child.getStatusCode());long childKey=json(child).get("department_key").asLong(),childPublic=json(child).get("department_id").asLong();
-        String base="/department-admin/organizations/"+tenant+"/departments/"+childKey;
-        assertEquals(HttpStatus.OK,postAs(base+"/accounts",Map.of("personnel_number","M1","initial_password","member-password","administrator",false),manager).getStatusCode());
-        assertEquals(HttpStatus.OK,postAs("/me/department-accounts/claim",Map.of("organization_id",publicOrg,"department_id",childPublic,"personnel_number","M1","password","member-password"),member).getStatusCode());
-        var identities=get("/me/department-accounts",member);assertEquals(childPublic,json(identities).get(0).get("departmentId").asLong());
-        var createdContent=postAs("/department-admin/organizations/"+tenant+"/content",Map.of("kind","todo","title","HTTP task","department_ids",List.of(childKey)),manager);
-        assertEquals(HttpStatus.OK,createdContent.getStatusCode());
-        var visible=get("/me/organization-content",member);assertEquals(1,json(visible).size());assertEquals("HTTP task",json(visible).get(0).get("title").asText());
-        assertEquals(HttpStatus.FORBIDDEN,postAs(base+"/accounts",Map.of("personnel_number","M2","initial_password","password","administrator",false),member).getStatusCode());
+    void tenantAdministratorClaimsIdentityAndManagesOnlyTheirTenant() throws Exception {
+        long platformId=createAdmin("super_admin",null), managerId=createUser("13800139771"), departmentAdminId=createUser("13800139772"), outsiderId=createUser("13800139773");
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true), manager=token(managerId,null,Instant.now().plusSeconds(3600),true), departmentAdmin=token(departmentAdminId,null,Instant.now().plusSeconds(3600),true), outsider=token(outsiderId,null,Instant.now().plusSeconds(3600),true);
+        var created=postAs("/platform/tenants",Map.of("name","HTTP tenant"),platform);
+        assertEquals(HttpStatus.OK,created.getStatusCode(),created.getBody());
+        long tenant=json(created).path("id").asLong(); String code=json(created).path("code").asText();
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM organizations WHERE tenant_id=?",Integer.class,tenant));
+        assertTrue(json(created).path("department_model").asBoolean());
+        String rootPath="/department-admin/organizations/"+tenant+"/departments";
+        assertEquals(HttpStatus.FORBIDDEN,postAs(rootPath,Map.of("name","first","personnel_number","D1","initial_password","initial"),manager).getStatusCode());
+        var createdAdmin=postAs("/platform/tenants/"+tenant+"/claimable-administrators",Map.of("personnel_number","TA","initial_password","initial"),platform);
+        assertEquals(HttpStatus.OK,createdAdmin.getStatusCode(),createdAdmin.getBody());
+        long adminId=json(createdAdmin).path("id").asLong();
+        Map<String,Object> claim=Map.of("tenant_code",code,"personnel_number","TA","password","initial");
+        assertEquals(HttpStatus.OK,postAs("/me/tenant-administrators/claim",claim,manager).getStatusCode());
+        assertEquals(1,json(get("/me/tenant-administrators",manager)).size());
+        assertEquals(0,json(get("/department-admin/departments",manager)).size());
+        assertEquals(200,get("/department-admin/organizations/"+tenant+"/content",manager).getStatusCode().value());
+        assertEquals(200,get("/department-admin/organizations/"+tenant+"/feedback",manager).getStatusCode().value());
+        assertEquals(200,get("/department-admin/organizations/"+tenant+"/audit",manager).getStatusCode().value());
+        assertEquals(200,post("/auth/department-admin/request-code",Map.of("phone","13800139771")).getStatusCode().value());
+        assertEquals(200,post("/auth/department-admin/verify",Map.of("phone","13800139771","code","123456")).getStatusCode().value());
+        assertEquals(HttpStatus.UNAUTHORIZED,postAs("/me/tenant-administrators/claim",claim,outsider).getStatusCode());
+        var first=postAs(rootPath,Map.of("name","first","personnel_number","D1","initial_password","initial"),manager);
+        var second=postAs(rootPath,Map.of("name","second","personnel_number","D2","initial_password","initial"),manager);
+        assertEquals(HttpStatus.OK,first.getStatusCode(),first.getBody()); assertEquals(HttpStatus.OK,second.getStatusCode(),second.getBody());
+        long firstKey=json(first).path("department_key").asLong(), publicId=json(first).path("department_id").asLong(),secondKey=json(second).path("department_key").asLong();
+        assertEquals(2,json(get("/department-admin/departments",manager)).size());
+        assertEquals(403,get("/platform/organization-recovery/"+code,platform).getStatusCode().value());
+        assertEquals(403,postAs("/platform/organizations/"+tenant+"/departments/"+firstKey+"/recovery-admin",Map.of("personnel_number","X","initial_password","initial","reason","恢复","confirmed",true),platform).getStatusCode().value());
+        assertEquals(HttpStatus.OK,postAs("/me/department-accounts/claim",Map.of("organization_id",code,"department_id",publicId,"personnel_number","D1","password","initial"),departmentAdmin).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,get("/department-admin/organizations/"+tenant+"/departments/"+secondKey+"/accounts",departmentAdmin).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,postAs(rootPath,Map.of("name","third","personnel_number","D3","initial_password","initial"),departmentAdmin).getStatusCode());
+        assertEquals(HttpStatus.OK,get("/department-admin/organizations/"+tenant+"/departments/"+firstKey+"/accounts",departmentAdmin).getStatusCode());
+        String contentPath="/department-admin/organizations/"+tenant+"/content";
+        var content=postAs(contentPath,Map.of("kind","todo","title","whole tenant","department_ids",List.of(firstKey,secondKey)),manager);
+        assertEquals(200,content.getStatusCode().value(),content.getBody());
+        assertEquals(1,json(get(contentPath,manager)).size());
+        assertEquals(0,json(get(contentPath,departmentAdmin)).size());
+        String moveFirst="/department-admin/organizations/"+tenant+"/departments/"+firstKey+"/move";
+        assertEquals(200,postAs(moveFirst,Map.of("parent_id",secondKey,"confirmed",true),manager).getStatusCode().value());
+        assertEquals(409,postAs(moveFirst,Map.of("parent_id",0,"confirmed",true),departmentAdmin).getStatusCode().value());
+        assertEquals(200,postAs(moveFirst,Map.of("parent_id",0,"confirmed",true),manager).getStatusCode().value());
+        assertNull(jdbc.queryForObject("SELECT parent_id FROM organizations WHERE id=?",Long.class,firstKey));
+        String deleteSecond="/department-admin/organizations/"+tenant+"/departments/"+secondKey+"/delete";
+        assertEquals(403,postAs(deleteSecond,Map.of("confirmed",true),departmentAdmin).getStatusCode().value());
+        assertEquals(200,postAs(deleteSecond,Map.of("confirmed",true),manager).getStatusCode().value());
+        assertTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT disabled FROM organizations WHERE id=?",Boolean.class,secondKey)));
+        var other=postAs("/platform/tenants",Map.of("name","Other tenant"),platform); long otherTenant=json(other).path("id").asLong();
+        assertEquals(HttpStatus.FORBIDDEN,postAs("/department-admin/organizations/"+otherTenant+"/departments",Map.of("name","other","personnel_number","X","initial_password","initial"),manager).getStatusCode());
+        String otherCode=json(other).path("code").asText();
+        assertEquals(200,postAs("/platform/tenants/"+otherTenant+"/claimable-administrators",Map.of("personnel_number","TA2","initial_password","initial"),platform).getStatusCode().value());
+        assertEquals(200,postAs("/me/tenant-administrators/claim",Map.of("tenant_code",otherCode,"personnel_number","TA2","password","initial"),manager).getStatusCode().value());
+        assertEquals(2,json(get("/me/tenant-administrators",manager)).size());
+        var revoked=postAs("/platform/tenants/"+tenant+"/claimable-administrators/"+adminId+"/revoke",Map.of("reason","管理权收回"),platform);
+        assertEquals(HttpStatus.OK,revoked.getStatusCode(),revoked.getBody());
+        assertEquals(HttpStatus.FORBIDDEN,postAs(rootPath,Map.of("name","third","personnel_number","D3","initial_password","initial"),manager).getStatusCode());
+        assertEquals(1,json(get("/me/tenant-administrators",manager)).size());
+        assertEquals(200,postAs("/department-admin/organizations/"+otherTenant+"/departments",Map.of("name","other","personnel_number","X","initial_password","initial"),manager).getStatusCode().value());
+    }
+
+    @Test
+    void tenantAdministratorClaimLocksAndEnforcesExistingDepartmentOwnership() throws Exception {
+        long platformId=createAdmin("super_admin",null), firstId=createUser("13800139781"), secondId=createUser("13800139782");
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true), first=token(firstId,null,Instant.now().plusSeconds(3600),true), second=token(secondId,null,Instant.now().plusSeconds(3600),true);
+        var created=postAs("/platform/tenants",Map.of("name","Claim test"),platform);
+        long tenant=json(created).path("id").asLong();String code=json(created).path("code").asText();
+        var pending=postAs("/platform/tenants/"+tenant+"/claimable-administrators",Map.of("personnel_number","P1","initial_password","secret"),platform);
+        long id=json(pending).path("id").asLong();
+        for(int i=0;i<5;i++) {
+            var response=postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","P1","password","wrong"),first);
+            assertEquals(i==4?429:401,response.getStatusCode().value(),response.getBody());
+        }
+        assertEquals(429,postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","P1","password","secret"),first).getStatusCode().value());
+        jdbc.update("UPDATE tenant_administrator_identities SET locked_until=now()-interval '1 second' WHERE id=?",id);
+        long person=jdbc.queryForObject("SELECT person_id FROM tenant_administrator_identities WHERE id=?",Long.class,id);
+        long dept=jdbc.queryForObject("INSERT INTO organizations(tenant_id,name) VALUES (?, 'existing') RETURNING id",Long.class,tenant);
+        jdbc.update("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,status,role) VALUES (?,?,?,?,'active','member')",tenant,dept,person,secondId);
+        var body=Map.of("tenant_code",code,"personnel_number","P1","password","secret");
+        assertEquals(409,postAs("/me/tenant-administrators/claim",body,first).getStatusCode().value());
+        assertEquals(200,postAs("/me/tenant-administrators/claim",body,second).getStatusCode().value());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM tenant_administrator_identities WHERE id=? AND password_hash IS NOT NULL",Integer.class,id));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE tenant_id=? AND action='tenant_administrator.claim' AND result='success'",Integer.class,tenant));
+    }
+
+    @Test
+    void competingTenantAndDepartmentClaimsCannotBindTheSamePersonToDifferentUsers() throws Exception {
+        long platformId=createAdmin("super_admin",null), firstId=createUser("13800139783"), secondId=createUser("13800139784");
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true), first=token(firstId,null,Instant.now().plusSeconds(3600),true), second=token(secondId,null,Instant.now().plusSeconds(3600),true);
+        var created=postAs("/platform/tenants",Map.of("name","Concurrent claim tenant"),platform);
+        long tenant=json(created).path("id").asLong(); String code=json(created).path("code").asText();
+        assertEquals(200,postAs("/platform/tenants/"+tenant+"/claimable-administrators",Map.of("personnel_number","SHARED","initial_password","secret"),platform).getStatusCode().value());
+        long person=jdbc.queryForObject("SELECT person_id FROM tenant_administrator_identities WHERE tenant_id=?",Long.class,tenant);
+        long dept=jdbc.queryForObject("INSERT INTO organizations(tenant_id,name,public_department_id) VALUES (?, 'existing',1) RETURNING id",Long.class,tenant);
+        String hash=new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("secret");
+        jdbc.update("INSERT INTO department_accounts(tenant_id,department_id,person_id,password_hash,password_expires_at) VALUES (?,?,?,?,now()+interval '7 days')",tenant,dept,person,hash);
+        var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
+        try(var executor=Executors.newFixedThreadPool(2)) {
+            var a=executor.submit(()->{ready.countDown();start.await();return postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","SHARED","password","secret"),first).getStatusCode().value();});
+            var b=executor.submit(()->{ready.countDown();start.await();return postAs("/me/department-accounts/claim",Map.of("organization_id",code,"department_id",1,"personnel_number","SHARED","password","secret"),second).getStatusCode().value();});
+            assertTrue(ready.await(5,TimeUnit.SECONDS));start.countDown();
+            int one=a.get(15,TimeUnit.SECONDS),two=b.get(15,TimeUnit.SECONDS);
+            assertTrue((one==200 && two==409)||(one==409 && two==200),one+", "+two);
+        }
+        assertEquals(1,jdbc.queryForObject("SELECT (SELECT count(*) FROM tenant_administrator_identities WHERE tenant_id=? AND status='active') + (SELECT count(*) FROM department_accounts WHERE tenant_id=? AND status='active')",Integer.class,tenant,tenant));
+    }
+
+    @Test
+    void emptyTenantCanBeDisabledRestoredAndCancelledWithoutLeavingManagerAccess() throws Exception {
+        long platformId=createAdmin("super_admin",null), managerId=createUser("13800139785");
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true), manager=token(managerId,null,Instant.now().plusSeconds(3600),true);
+        var created=postAs("/platform/tenants",Map.of("name","Empty lifecycle"),platform);
+        long tenant=json(created).path("id").asLong();String code=json(created).path("code").asText();
+        assertEquals(200,postAs("/platform/tenants/"+tenant+"/claimable-administrators",Map.of("personnel_number","P1","initial_password","secret"),platform).getStatusCode().value());
+        assertEquals(200,postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","P1","password","secret"),manager).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/tenants/"+tenant+"/status",Map.of("disabled",true,"reason","暂停使用"),platform).getStatusCode().value());
+        assertEquals(0,json(get("/me/tenant-administrators",manager)).size());
+        assertEquals(403,postAs("/department-admin/organizations/"+tenant+"/departments",Map.of("name","first","personnel_number","D1","initial_password","secret"),manager).getStatusCode().value());
+        assertEquals(200,send(HttpMethod.PATCH,"/platform/tenants/"+tenant+"/status",Map.of("disabled",false,"reason","恢复使用"),platform).getStatusCode().value());
+        assertEquals(1,json(get("/me/tenant-administrators",manager)).size());
+        assertEquals(200,postAs("/platform/organization-recovery/"+code+"/cancel",Map.of("reason","停止运营","confirmed",true),platform).getStatusCode().value());
+        assertEquals(0,json(get("/me/tenant-administrators",manager)).size());
+        assertEquals("revoked",jdbc.queryForObject("SELECT status FROM tenant_administrator_identities WHERE tenant_id=?",String.class,tenant));
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE tenant_id=? AND action='organization.cancel'",Integer.class,tenant));
+    }
+
+    @Test
+    void legacyCombinedOrganizationCreationIsRejectedInsteadOfSilentlyDroppingItsFields() throws Exception {
+        long platformId=createAdmin("super_admin",null);String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
+        var response=postAs("/platform/organizations",Map.of("name","old client","department_name","root","personnel_number","admin","initial_password","secret"),platform);
+        assertEquals(400,response.getStatusCode().value());
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM tenants WHERE name='old client'",Integer.class));
+    }
+
+    @Test
+    void platformCanReissueExpiredTenantAdministratorClaim() throws Exception {
+        long platformId=createAdmin("super_admin",null), managerId=createUser("13800139786");
+        String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true), manager=token(managerId,null,Instant.now().plusSeconds(3600),true);
+        var tenantResponse=postAs("/platform/tenants",Map.of("name","Expired claim"),platform);
+        long tenant=json(tenantResponse).path("id").asLong();String code=json(tenantResponse).path("code").asText();
+        String endpoint="/platform/tenants/"+tenant+"/claimable-administrators";
+        var issued=postAs(endpoint,Map.of("personnel_number","P1","initial_password","old"),platform);long id=json(issued).path("id").asLong();
+        jdbc.update("UPDATE tenant_administrator_identities SET password_expires_at=now()-interval '1 second' WHERE id=?",id);
+        assertEquals(401,postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","P1","password","old"),manager).getStatusCode().value());
+        assertEquals(200,postAs(endpoint+"/"+id+"/revoke",Map.of("reason","凭据过期"),platform).getStatusCode().value());
+        var reissued=postAs(endpoint,Map.of("personnel_number","P1","initial_password","new"),platform);
+        assertEquals(200,reissued.getStatusCode().value(),reissued.getBody());assertEquals(id,json(reissued).path("id").asLong());
+        assertEquals(200,postAs("/me/tenant-administrators/claim",Map.of("tenant_code",code,"personnel_number","P1","password","new"),manager).getStatusCode().value());
     }
 
     @Test
     void onlyPrimaryAdministratorsCanMintAdministratorAccounts() throws Exception {
         long platformId=createAdmin("super_admin",null), primaryUser=createUser("13800139691"), secondaryUser=createUser("13800139692");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Escalation org","Root","MAIN","password");
+        var org=createLegacyOrganization(platform,"Escalation org","Root","MAIN","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();
         String code=(String)org.get("organization_id");
         claim(primaryUser,code,root,"MAIN","password");
@@ -516,7 +646,7 @@ class BusinessApiIntegrationTest {
     void postAddedAdministratorsMustHandOverPrimaryBeforeSelfUnbindAndLoginErrorsAreDistinct() throws Exception {
         long platformId=createAdmin("super_admin",null), primaryUser=createUser("13800139681"), secondaryUser=createUser("13800139682"), outsider=createUser("13800139683");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Unbind org","Root","MAIN","password");
+        var org=createLegacyOrganization(platform,"Unbind org","Root","MAIN","password");
         long tenant=((Number)org.get("tenant_id")).longValue(), root=((Number)org.get("department_key")).longValue();
         String code=(String)org.get("organization_id");
         claim(primaryUser,code,root,"MAIN","password");
@@ -546,7 +676,7 @@ class BusinessApiIntegrationTest {
     void paginationFiltersScopeBeforeLimitingAndUsesStableCursors() throws Exception {
         long platformId=createAdmin("super_admin",null), rootUser=createUser("13800139761"), childUser=createUser("13800139762");
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(platformId,null,"super_admin","platform");
-        var org=departmentManagement.createOrganization(platform,"Page org","Root","ROOT","password");
+        var org=createLegacyOrganization(platform,"Page org","Root","ROOT","password");
         long tenant=((Number)org.get("tenant_id")).longValue(),root=((Number)org.get("department_key")).longValue();String code=(String)org.get("organization_id");
         claim(rootUser,code,root,"ROOT","password");
         long child=((Number)departmentManagement.createDepartment(rootUser,tenant,root,"Child","CHILD","password").get("department_key")).longValue();
@@ -585,7 +715,7 @@ class BusinessApiIntegrationTest {
         var platform=new com.chronocloud.chronoflow.auth.security.AdminPrincipal(adminId,null,"super_admin","platform");
         long manager=createUser("13800139861");
         createUser("13800139862");
-        var org=departmentManagement.createOrganization(platform,"Login organization","Root","M1","password");
+        var org=createLegacyOrganization(platform,"Login organization","Root","M1","password");
         long root=((Number)org.get("department_key")).longValue();
         claim(manager,(String)org.get("organization_id"),root,"M1","password");
         assertEquals(HttpStatus.OK,postOnce("/auth/department-admin/request-code",Map.of("phone","13800139861")).getStatusCode());
@@ -872,6 +1002,8 @@ class BusinessApiIntegrationTest {
         JsonNode tenant=json(created); long tenantId=tenant.path("id").asLong();
         assertTrue(tenant.path("code").asText().matches("T[A-Z0-9]{7}"));
         assertEquals(1,json(get("/platform/tenants",platform)).path("items").size());
+        // Exercise pre-existing legacy tenants without permitting new legacy-mode creation.
+        jdbc.update("UPDATE tenants SET department_model=false WHERE id=?", tenantId);
         ResponseEntity<String> assigned=postAs("/platform/tenants/"+tenantId+"/admin",Map.of(
                 "new_username","tenant-migration-admin","initial_password","tenant-password-123"),platform);
         assertEquals(200,assigned.getStatusCode().value(),assigned.getBody());
@@ -2326,6 +2458,17 @@ class BusinessApiIntegrationTest {
     private void claim(long user,String organization,long internalDepartment,String number,String password) {
         Long publicId=jdbc.queryForObject("SELECT COALESCE(public_department_id,id) FROM organizations WHERE id=?",Long.class,internalDepartment);
         departmentClaims.claim(user,organization,publicId,number,password);
+    }
+
+    /** Historical department-root fixtures used to verify compatibility with existing tenants. */
+    private Map<String,Object> createLegacyOrganization(com.chronocloud.chronoflow.auth.security.AdminPrincipal actor,String name,String rootName,String number,String password) {
+        var created=departmentManagement.createEmptyTenant(actor,name);
+        long tenant=((Number)created.get("tenant_id")).longValue();
+        long root=jdbc.queryForObject("INSERT INTO organizations(tenant_id,name,public_department_id) VALUES (?,?,1) RETURNING id",Long.class,tenant,rootName);
+        long person=jdbc.queryForObject("INSERT INTO tenant_persons(tenant_id,personnel_number,name) VALUES (?,?,?) RETURNING id",Long.class,tenant,number,number);
+        long account=jdbc.queryForObject("INSERT INTO department_accounts(tenant_id,department_id,person_id,role,password_hash,password_expires_at) VALUES (?,?,?,'primary',?,now()+interval '7 days') RETURNING id",Long.class,tenant,root,person,new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password));
+        jdbc.update("INSERT INTO department_audits(actor_admin_id,tenant_id,department_id,action,target_id,result) VALUES (?,?,?,'organization.create',?,'success')",actor.id(),tenant,root,account);
+        return Map.of("tenant_id",tenant,"organization_id",created.get("organization_id"),"department_key",root,"department_id",1L,"account_id",account);
     }
 
     private long createUser(String phone) {

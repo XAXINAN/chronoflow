@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.*;
 public class DepartmentTreeController {
     private final DepartmentTreeService service;
     public DepartmentTreeController(DepartmentTreeService service){this.service=service;}
-    @PostMapping("/move") public Map<String,Boolean> move(@AuthenticationPrincipal Long user,@PathVariable long tenant,@PathVariable long department,@Valid @RequestBody Move body){service.move(user,tenant,department,body.parent_id(),body.confirmed());return Map.of("moved",true);}
+    @PostMapping("/move") public Map<String,Boolean> move(@AuthenticationPrincipal Long user,@PathVariable long tenant,@PathVariable long department,@Valid @RequestBody Move body){service.move(user,tenant,department,body.parent_id()==0 ? null : body.parent_id(),body.confirmed());return Map.of("moved",true);}
     @PostMapping("/delete") public Map<String,Boolean> delete(@AuthenticationPrincipal Long user,@PathVariable long tenant,@PathVariable long department,@Valid @RequestBody Confirm body){service.delete(user,tenant,department,body.confirmed());return Map.of("deleted",true);}
-    public record Move(@Positive long parent_id,@NotNull Boolean confirmed) {}
+    public record Move(@NotNull @PositiveOrZero Long parent_id,@NotNull Boolean confirmed) {}
     public record Confirm(@NotNull Boolean confirmed) {}
 }

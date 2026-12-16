@@ -5,11 +5,15 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface DepartmentManagementMapper {
+    @Select("SELECT count(*) FROM tenants WHERE name=#{name} AND NOT is_legacy") int tenantNameCount(@Param("name") String name);
     @Options(flushCache=Options.FlushCachePolicy.TRUE, useCache=false)
     @Select(value="INSERT INTO tenants(name,slug,code,disabled,is_legacy,department_model,created_at) VALUES(#{name},#{slug},#{code},false,false,true,now()) RETURNING id", affectData=true)
     long createOrganization(@Param("name") String name, @Param("slug") String slug, @Param("code") String code);
 
-    @Select("SELECT id FROM tenants WHERE id=#{tenant} AND NOT disabled AND NOT is_legacy FOR UPDATE")
+    @Insert("INSERT INTO audit_logs(actor_admin_id,actor_kind,tenant_id,action,target_type,target_id,result,created_at) VALUES(#{actor},'platform_admin',#{tenant},'tenant.create','tenant',CAST(#{tenant} AS text),'success',now())")
+    void auditTenantCreate(@Param("actor") long actor,@Param("tenant") long tenant);
+
+    @Select("SELECT id FROM tenants WHERE id=#{tenant} AND NOT disabled AND NOT is_legacy AND cancelled_at IS NULL FOR UPDATE")
     Long lockOrganization(@Param("tenant") long tenant);
 
     @Options(flushCache=Options.FlushCachePolicy.TRUE, useCache=false)
@@ -38,7 +42,7 @@ public interface DepartmentManagementMapper {
           UNION
           SELECT d.id FROM organizations d JOIN managed m ON d.parent_id=m.id
           WHERE d.tenant_id=#{tenant} AND NOT d.disabled
-        ) SELECT EXISTS(SELECT 1 FROM managed WHERE id=#{department})
+        ) SELECT EXISTS(SELECT 1 FROM managed WHERE id=#{department}) OR EXISTS(SELECT 1 FROM tenant_administrator_identities a JOIN tenants t ON t.id=a.tenant_id JOIN tenant_persons p ON p.id=a.person_id JOIN organizations d ON d.tenant_id=t.id WHERE a.tenant_id=#{tenant} AND a.user_id=#{user} AND a.status='active' AND NOT t.disabled AND t.cancelled_at IS NULL AND NOT p.disabled AND d.id=#{department} AND NOT d.disabled AND d.deleted_at IS NULL)
         """)
     boolean manages(@Param("user") long user, @Param("tenant") long tenant, @Param("department") long department, @Param("highRisk") boolean highRisk);
 
@@ -50,12 +54,14 @@ public interface DepartmentManagementMapper {
           JOIN tenants t ON t.id=a.tenant_id AND NOT t.disabled AND NOT t.is_legacy
           WHERE a.user_id=#{user} AND a.status='active' AND a.role IN ('admin','primary')
           UNION
+          SELECT d.id,d.tenant_id FROM tenant_administrator_identities a JOIN tenants t ON t.id=a.tenant_id JOIN tenant_persons p ON p.id=a.person_id JOIN organizations d ON d.tenant_id=t.id WHERE a.user_id=#{user} AND a.status='active' AND NOT t.disabled AND t.cancelled_at IS NULL AND NOT p.disabled AND NOT d.disabled AND d.deleted_at IS NULL
+          UNION
           SELECT d.id,d.tenant_id FROM organizations d JOIN managed m ON d.parent_id=m.id AND d.tenant_id=m.tenant_id WHERE NOT d.disabled
         )
         SELECT d.tenant_id,t.code AS organization_code,t.name AS organization_name,d.id,d.parent_id,d.name,COALESCE(d.public_department_id,d.id) AS public_department_id,
           EXISTS(SELECT 1 FROM department_accounts a JOIN tenant_persons p ON p.id=a.person_id AND NOT p.disabled WHERE a.user_id=#{user} AND a.tenant_id=d.tenant_id AND a.status='active' AND a.role='primary' AND a.department_id IN (
             WITH RECURSIVE ancestors(id,parent_id) AS (SELECT d.id,d.parent_id UNION ALL SELECT p.id,p.parent_id FROM organizations p JOIN ancestors x ON p.id=x.parent_id WHERE p.tenant_id=d.tenant_id AND NOT p.disabled) SELECT id FROM ancestors
-          )) AS high_risk
+          )) OR EXISTS(SELECT 1 FROM tenant_administrator_identities a JOIN tenant_persons p ON p.id=a.person_id AND NOT p.disabled WHERE a.tenant_id=d.tenant_id AND a.user_id=#{user} AND a.status='active') AS high_risk
         FROM managed m JOIN organizations d ON d.id=m.id JOIN tenants t ON t.id=d.tenant_id ORDER BY t.name,d.id
         """)
     List<ManagedDepartment> managedDepartments(@Param("user") long user);

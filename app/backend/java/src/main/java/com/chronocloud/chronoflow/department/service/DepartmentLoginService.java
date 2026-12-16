@@ -21,13 +21,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class DepartmentLoginService {
     private final AuthMapper users;
     private final DepartmentManagementMapper departments;
+    private final com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
     private final SmsOutboxService outbox;
     private final UserTokenVersions tokenVersions;
     private final JwtEncoder encoder;
-    public DepartmentLoginService(AuthMapper users, DepartmentManagementMapper departments, VerificationChallengeService challenges, SmsDeliveryService sms, SmsOutboxService outbox, UserTokenVersions tokenVersions, JwtEncoder encoder) {
-        this.users=users; this.departments=departments; this.challenges=challenges; this.sms=sms; this.outbox=outbox; this.tokenVersions=tokenVersions; this.encoder=encoder;
+    public DepartmentLoginService(AuthMapper users, DepartmentManagementMapper departments, com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators, VerificationChallengeService challenges, SmsDeliveryService sms, SmsOutboxService outbox, UserTokenVersions tokenVersions, JwtEncoder encoder) {
+        this.users=users; this.departments=departments; this.tenantAdministrators=tenantAdministrators; this.challenges=challenges; this.sms=sms; this.outbox=outbox; this.tokenVersions=tokenVersions; this.encoder=encoder;
     }
     @Transactional
     public Map<String,String> requestCode(String phone, String ip) {
@@ -45,12 +46,12 @@ public class DepartmentLoginService {
         var user=users.findByPhone(number);
         if (user==null || user.disabled())
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"手机号或验证码不正确");
-        if (departments.managedDepartments(user.id()).isEmpty())
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该账号没有部门管理权限");
+        if (departments.managedDepartments(user.id()).isEmpty() && !tenantAdministrators.managesAny(user.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该账号没有租户或部门管理权限");
         return issueForUser(user.id());
     }
     public Map<String,Object> issueForUser(long userId) {
-        if (departments.managedDepartments(userId).isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该账号没有部门管理权限");
+        if (departments.managedDepartments(userId).isEmpty() && !tenantAdministrators.managesAny(userId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该账号没有租户或部门管理权限");
         Instant now=Instant.now();
         JwtClaimsSet claims=JwtClaimsSet.builder().subject(Long.toString(userId)).claim("type","user")
                 .claim("ver",tokenVersions.currentVersion(userId)).id(UUID.randomUUID().toString()).issuedAt(now).expiresAt(now.plus(8,ChronoUnit.HOURS)).build();

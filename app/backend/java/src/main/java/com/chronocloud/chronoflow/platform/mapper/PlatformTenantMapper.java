@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface PlatformTenantMapper {
-    String TENANT_SELECT = "SELECT t.id,t.code,t.name,t.disabled,t.created_at,"
+    String TENANT_SELECT = "SELECT t.id,t.code,t.name,t.disabled,t.created_at,t.department_model,"
         + "(SELECT COUNT(*) FROM tenant_persons p WHERE p.tenant_id=t.id) AS person_count,"
         + "(SELECT COUNT(*) FROM organizations o WHERE o.tenant_id=t.id) AS organization_count,"
         + "(SELECT a.username FROM admin_accounts a WHERE a.tenant_id=t.id AND a.role='tenant_admin' ORDER BY a.id LIMIT 1) AS primary_admin_username "
@@ -33,7 +33,7 @@ public interface PlatformTenantMapper {
 
     @Select("SELECT COUNT(*) FROM tenants WHERE name=#{name} AND is_legacy=false") int tenantNameCount(@Param("name") String name);
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-    @Select(value="INSERT INTO tenants(name,slug,code,disabled,is_legacy,created_at) VALUES (#{name},#{slug},#{code},false,false,now()) RETURNING id", affectData=true)
+    @Select(value="INSERT INTO tenants(name,slug,code,disabled,is_legacy,department_model,created_at) VALUES (#{name},#{slug},#{code},false,false,true,now()) RETURNING id", affectData=true)
     long createTenant(@Param("name") String name, @Param("slug") String slug, @Param("code") String code);
     @Select("SELECT id,username,role,tenant_id,disabled FROM admin_accounts WHERE tenant_id=#{id} ORDER BY id") List<Admin> tenantAdmins(@Param("id") long id);
     @Select("SELECT COUNT(*) FROM join_requests WHERE tenant_id=#{id} AND status='pending'") int pendingRequests(@Param("id") long id);
@@ -80,7 +80,7 @@ public interface PlatformTenantMapper {
     @Insert("INSERT INTO tenant_person_roles(tenant_id,person_id,role) VALUES (#{tenant},#{person},'tenant_admin') ON CONFLICT (tenant_id,person_id,role) DO NOTHING")
     void addRole(@Param("tenant") long tenant, @Param("person") long person);
 
-    record Tenant(long id,String code,String name,boolean disabled,OffsetDateTime createdAt,long personCount,long organizationCount,String primaryAdminUsername) {}
+    record Tenant(long id,String code,String name,boolean disabled,OffsetDateTime createdAt,boolean departmentModel,long personCount,long organizationCount,String primaryAdminUsername) {}
     record Admin(long id,String username,String role,Long tenantId,boolean disabled) {}
     record LockedAdminByName(long id,String username,boolean disabled,Long tenantId,String role) {}
     record LockedAdmin(String username,String role,Long tenantId,boolean disabled) {}

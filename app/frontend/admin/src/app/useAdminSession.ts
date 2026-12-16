@@ -93,7 +93,11 @@ export function useAdminSession() {
     } catch (err) { setError(err instanceof Error ? err.message : '登录失败'); }
     finally { loginPending.current = false; setLoading(false); }
   }
+  function acceptPersonalToken(value: string) {
+    sessionStorage.setItem(TOKEN_KEY, value); sessionStorage.setItem(KIND_KEY, 'department');
+    setTokenProvider(() => sessionStorage.getItem(TOKEN_KEY) || ''); setKind('department'); setError(''); setToken(value);
+  }
   function retryProfile() { setError(''); setProfileAttempt(value => value + 1); }
   function selectKind(value: Kind) { setKind(value); setPassword(''); setError(''); }
-  return { token, me, kind, selectKind, departmentLogin, setDepartmentLogin, username, setUsername, password, setPassword, showPassword, setShowPassword, loading, error, logout, login, requestCode, retryProfile };
+  return { token, me, kind, selectKind, departmentLogin, setDepartmentLogin, username, setUsername, password, setPassword, showPassword, setShowPassword, loading, error, logout, login, requestCode, retryProfile, acceptPersonalToken };
 }

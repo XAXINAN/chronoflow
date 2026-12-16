@@ -14,22 +14,37 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DepartmentManagementService {
     private final DepartmentManagementMapper mapper;
+    private final com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
-    public DepartmentManagementService(DepartmentManagementMapper mapper) { this.mapper = mapper; }
+    public DepartmentManagementService(DepartmentManagementMapper mapper, com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators) { this.mapper = mapper; this.tenantAdministrators = tenantAdministrators; }
 
     @Transactional
-    public Map<String,Object> createOrganization(AdminPrincipal actor, String name, String departmentName, String number, String password) {
+    public Map<String,Object> createEmptyTenant(AdminPrincipal actor, String name) {
         if (actor == null || !"super_admin".equals(actor.role())) throw forbidden();
-        String organizationName = clean(name), rootName = clean(departmentName), personnelNumber = clean(number);
-        String hash = hash(password);
+        String tenantName=clean(name);
+        if(tenantName.length()<2 || tenantName.length()>80) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"租户名称长度须为 2 到 80 个字符");
+        if(mapper.tenantNameCount(tenantName)>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"租户名称已存在");
         String random = UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
         String code = random.substring(0, 12);
-        long tenant = mapper.createOrganization(organizationName, "org-" + random.toLowerCase(Locale.ROOT), code);
-        long department = mapper.createDepartment(tenant, null, rootName);
-        long person = mapper.ensurePerson(tenant, personnelNumber);
-        long account = mapper.createAccount(tenant, department, person, "primary", hash);
-        mapper.audit(null, actor.id(), tenant, department, "organization.create", account);
-        return Map.of("organization_id", code, "tenant_id", tenant, "department_id", mapper.publicDepartmentId(tenant,department), "department_key", department, "account_id", account);
+        long tenant;
+        try { tenant = mapper.createOrganization(tenantName, "org-" + random.toLowerCase(Locale.ROOT), code); }
+        catch (DataIntegrityViolationException e) { throw new ResponseStatusException(HttpStatus.CONFLICT,"租户名称或 ID 冲突，请重试"); }
+        mapper.auditTenantCreate(actor.id(),tenant);
+        return Map.of("organization_id", code, "tenant_id", tenant);
+    }
+
+    @Transactional
+    public Map<String,Object> createRootDepartment(long user, long tenant, String name, String number, String password) {
+        String departmentName=clean(name), personnelNumber=clean(number);
+        if (mapper.lockOrganization(tenant)==null) throw forbidden();
+        if (!tenantAdministrators.manages(user,tenant)) throw forbidden();
+        String hashed=hash(password);
+        long department=mapper.createDepartment(tenant,null,departmentName);
+        long person=mapper.ensurePerson(tenant,personnelNumber);
+        Long account=mapper.createAccount(tenant,department,person,"primary",hashed);
+        if (account==null) throw new ResponseStatusException(HttpStatus.CONFLICT,"该人员已有部门身份");
+        mapper.audit(user,null,tenant,department,"department.create",account);
+        return Map.of("department_id",mapper.publicDepartmentId(tenant,department),"department_key",department,"account_id",account);
     }
 
     public List<DepartmentManagementMapper.ManagedDepartment> managed(long user) { return mapper.managedDepartments(user); }

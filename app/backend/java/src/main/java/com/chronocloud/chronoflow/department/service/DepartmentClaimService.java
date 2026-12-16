@@ -20,12 +20,14 @@ public class DepartmentClaimService {
     private static final String FAILURE_MESSAGE = "申领失败，请检查凭证或联系管理员";
     private static final String LIMITED_MESSAGE = "尝试次数过多，请稍后重试";
     private final DepartmentClaimMapper mapper;
+    private final com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators;
     private final VerificationChallengeService challenges;
     private final TransactionTemplate transactions;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder();
 
-    public DepartmentClaimService(DepartmentClaimMapper mapper, VerificationChallengeService challenges, PlatformTransactionManager manager) {
+    public DepartmentClaimService(DepartmentClaimMapper mapper, com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators, VerificationChallengeService challenges, PlatformTransactionManager manager) {
         this.mapper = mapper;
+        this.tenantAdministrators = tenantAdministrators;
         this.challenges = challenges;
         this.transactions = new TransactionTemplate(manager);
     }
@@ -68,7 +70,7 @@ public class DepartmentClaimService {
                 mapper.auditClaim(user, account.tenantId(), account.departmentId(), account.id(), "failure");
                 return failures >= 5 ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.UNAUTHORIZED;
             }
-            if ((person.userId() != null && person.userId() != user) || mapper.conflictingBindings(person.id(), user) > 0) return HttpStatus.CONFLICT;
+            if ((person.userId() != null && person.userId() != user) || mapper.conflictingBindings(person.id(), user) > 0 || tenantAdministrators.conflictingBindings(person.id(), user) > 0) return HttpStatus.CONFLICT;
             mapper.claim(account.id(), user);
             mapper.auditClaim(user, account.tenantId(), account.departmentId(), account.id(), "success");
             return HttpStatus.OK;

@@ -12,12 +12,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DepartmentAuditService {
-    private final DepartmentAuditMapper audits;private final DepartmentManagementMapper departments;private final PlatformRecoveryMapper platform;
-    public DepartmentAuditService(DepartmentAuditMapper audits,DepartmentManagementMapper departments,PlatformRecoveryMapper platform){this.audits=audits;this.departments=departments;this.platform=platform;}
+    private final com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators;private final DepartmentAuditMapper audits;private final DepartmentManagementMapper departments;private final PlatformRecoveryMapper platform;
+    public DepartmentAuditService(DepartmentAuditMapper audits,DepartmentManagementMapper departments,PlatformRecoveryMapper platform,com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators){this.tenantAdministrators=tenantAdministrators;this.audits=audits;this.departments=departments;this.platform=platform;}
     public List<DepartmentResponses.Audit> forManager(long user,long tenant){return forManager(user,tenant,DepartmentPage.first());}
     public List<DepartmentResponses.Audit> forManager(long user,long tenant,DepartmentPage page){
         var scope=departments.managedDepartments(user).stream().filter(d->d.tenantId()==tenant).map(DepartmentManagementMapper.ManagedDepartment::id).collect(java.util.stream.Collectors.toSet());
-        if(scope.isEmpty())throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
+        if(scope.isEmpty() && !tenantAdministrators.manages(user,tenant))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
         return audits.forManager(tenant,user,page.before(),page.limit()).stream().map(DepartmentAuditService::out).toList();
     }
     public List<DepartmentResponses.Audit> forPlatform(AdminPrincipal admin,String code){return forPlatform(admin,code,DepartmentPage.first());}

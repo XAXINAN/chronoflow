@@ -19,15 +19,17 @@ public class OrganizationCancellationService {
         var organization=mapper.lock(code.strip().toUpperCase(Locale.ROOT));
         if(organization==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"组织不存在");
         if(organization.cancelled())throw new ResponseStatusException(HttpStatus.CONFLICT,"组织已注销");
-        Long root=mapper.root(organization.id());if(root==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"一级部门不存在");
+        Long root=mapper.root(organization.id());
         // 需求 6、7.3：注销组织由平台管理员执行，撤销组织下全部部门身份并保留历史审计；
         // 组织内容随之失效，相关管理员收到站内通知，其他组织身份与个人账号不受影响。
         var managers=mapper.managerUsers(organization.id());
         mapper.hideContent(organization.id());mapper.removeAudiences(organization.id());
-        mapper.revokeAccounts(organization.id());mapper.cancel(organization.id());
+        mapper.revokeAccounts(organization.id());mapper.revokeTenantAdministrators(organization.id());mapper.cancel(organization.id());
         // 注销即停用租户：同一事务内撤销该组织全部管理员令牌，避免重新启用后旧会话复活。
         adminTokenVersions.invalidateAllForTenant(organization.id());
-        managers.forEach(user -> mapper.notify(user,organization.id(),root,"组织“"+organization.name()+"”已由平台管理员注销，你的部门身份已失效。"));
-        mapper.audit(admin.id(),organization.id(),root,reason.strip());
+        if(root!=null) {
+            managers.forEach(user -> mapper.notify(user,organization.id(),root,"组织“"+organization.name()+"”已由平台管理员注销，你的部门身份已失效。"));
+            mapper.audit(admin.id(),organization.id(),root,reason.strip());
+        } else mapper.auditWithoutRoot(admin.id(),organization.id(),reason.strip());
     }
 }

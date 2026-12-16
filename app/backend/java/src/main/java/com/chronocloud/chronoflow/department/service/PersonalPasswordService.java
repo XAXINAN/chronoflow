@@ -62,7 +62,7 @@ public class PersonalPasswordService {
             mapper.failures(user.id(),0,null);return new LoginResult(user.id(),HttpStatus.OK);
         });
         if(result.status()!=HttpStatus.OK)throw new ResponseStatusException(result.status(),result.status()==HttpStatus.TOO_MANY_REQUESTS?"尝试过于频繁，请稍后再试":"手机号或密码错误");
-        // issueForUser 会对没有管理员身份的用户返回 403“该账号没有部门管理权限”。
+        // issueForUser 会对没有管理员身份的用户返回 403“该账号没有租户或部门管理权限”。
         return login.issueForUser(result.user());
     }
     private void lock(String key){try{mapper.advisoryLock(ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8))).getLong());}catch(NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}}

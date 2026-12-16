@@ -23,6 +23,7 @@ export type PlatformAccountDetail = {
 };
 
 export type PlatformTenant = {
+  department_model: boolean;
   id: number;
   code: string | null;
   name: string;

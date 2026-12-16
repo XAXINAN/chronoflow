@@ -64,6 +64,27 @@ class DepartmentMigrationTest {
         }
     }
 
+    @Test void tenantAdministratorMigrationPreservesExistingDepartmentAndTenantAccounts() throws Exception {
+        String schema=resource("schema.sql");
+        String marker="-- Tenant administrators are claimed by personal accounts independently of departments.";
+        assertTrue(schema.contains(marker));
+        String migration=resource("migrations/20261216_tenant_administrator_identities.sql");
+        try (var connection=DriverManager.getConnection(DB.getJdbcUrl(),DB.getUsername(),DB.getPassword());var sql=connection.createStatement()) {
+            sql.execute("DROP SCHEMA public CASCADE"); sql.execute("CREATE SCHEMA public");
+            sql.execute(schema.substring(0,schema.indexOf(marker)));
+            sql.execute("SET search_path TO public");
+            sql.execute("INSERT INTO users(id,phone,disabled,created_at) VALUES(3001,'13800000300',false,now())");
+            sql.execute("INSERT INTO tenants(id,name,slug,code,department_model) VALUES(3001,'existing','existing','EXISTING',true)");
+            sql.execute("INSERT INTO organizations(id,tenant_id,name,public_department_id) VALUES(3001,3001,'root',1)");
+            sql.execute("INSERT INTO tenant_persons(id,tenant_id,personnel_number,name) VALUES(3001,3001,'A1','member')");
+            sql.execute("INSERT INTO department_accounts(tenant_id,department_id,person_id,user_id,role,status) VALUES(3001,3001,3001,3001,'primary','active')");
+            sql.execute(migration);
+            try(var rows=sql.executeQuery("SELECT (SELECT count(*) FROM tenant_administrator_identities),(SELECT count(*) FROM department_accounts WHERE user_id=3001 AND status='active'),(SELECT count(*) FROM organizations WHERE tenant_id=3001)")) {
+                assertTrue(rows.next()); assertEquals(0,rows.getInt(1)); assertEquals(1,rows.getInt(2)); assertEquals(1,rows.getInt(3));
+            }
+        }
+    }
+
     private static String resource(String path) throws Exception {
         try(var input=DepartmentMigrationTest.class.getClassLoader().getResourceAsStream(path)){assertNotNull(input,path);return new String(input.readAllBytes(),StandardCharsets.UTF_8);}
     }

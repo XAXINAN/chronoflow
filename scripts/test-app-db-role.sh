@@ -33,6 +33,7 @@ docker exec -e 'APP_DB_PASSWORD=isolated@role:#password' "$container_id" \
 "${app[@]}" -c "INSERT INTO tenants(name,slug,code) VALUES('角色测试','role-test','ROLETEST')" >/dev/null
 "${app[@]}" -c "INSERT INTO organizations(tenant_id,name) VALUES((SELECT id FROM tenants LIMIT 1),'测试部门')" >/dev/null
 "${app[@]}" -c "INSERT INTO tenant_persons(tenant_id,personnel_number,name,user_id) VALUES((SELECT id FROM tenants LIMIT 1),'T-1','成员',(SELECT id FROM users LIMIT 1))" >/dev/null
+"${app[@]}" -c "INSERT INTO tenant_administrator_identities(tenant_id,person_id,password_hash,password_expires_at) VALUES((SELECT id FROM tenants LIMIT 1),(SELECT id FROM tenant_persons LIMIT 1),'hash',now()+interval '7 days')" >/dev/null
 "${app[@]}" -c "INSERT INTO organization_memberships(tenant_id,organization_id,person_id,role) VALUES((SELECT id FROM tenants LIMIT 1),(SELECT id FROM organizations LIMIT 1),(SELECT id FROM tenant_persons LIMIT 1),'member')" >/dev/null
 "${app[@]}" -c "INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES((SELECT id FROM users LIMIT 1),'测试日程',now(),'[]',now(),now())" >/dev/null
 "${app[@]}" -c "INSERT INTO todos(user_id,title,completed,created_at) VALUES((SELECT id FROM users LIMIT 1),'测试待办',false,now())" >/dev/null

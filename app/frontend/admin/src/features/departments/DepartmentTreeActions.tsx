@@ -5,10 +5,11 @@ import { useConfirmDialog } from '../../shared/components/confirm';
 
 type Department = { id: number; tenantId: number; name: string; publicDepartmentId: number; parentId: number | null; highRisk: boolean };
 
-export function DepartmentTreeActions({ token, current, departments, onChanged }: {
+export function DepartmentTreeActions({ token, current, departments, tenantAdmin, onChanged }: {
   token: string;
   current: Department;
   departments: Department[];
+  tenantAdmin: boolean;
   onChanged: () => Promise<void>;
 }) {
   const [parent, setParent] = useState('');
@@ -17,7 +18,7 @@ export function DepartmentTreeActions({ token, current, departments, onChanged }
   const { confirm, confirmNode } = useConfirmDialog();
 
   // 顶层部门没有上级，移动无意义；非高危部门由服务端限制。
-  if (!current.highRisk || current.parentId === null) return null;
+  if (!current.highRisk || (current.parentId === null && !tenantAdmin)) return null;
 
   async function move() {
     if (!parent) return;
@@ -67,6 +68,7 @@ export function DepartmentTreeActions({ token, current, departments, onChanged }
     <div className="form-row">
       <select aria-label="新上级部门" value={parent} onChange={event => setParent(event.target.value)}>
         <option value="">选择新上级部门</option>
+        {tenantAdmin && current.parentId !== null && <option value="0">设为一级部门</option>}
         {parentOptions.map(department =>
           <option key={department.id} value={department.id}>{department.name}（{department.publicDepartmentId}）</option>)}
       </select>

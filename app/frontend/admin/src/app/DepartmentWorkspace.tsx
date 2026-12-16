@@ -1,3 +1,4 @@
+import { RootDepartments } from '../features/departments/RootDepartments';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, Building2, CalendarDays, MessageSquare, ScrollText, ShieldCheck } from 'lucide-react';
 import { OrganizationContent } from '../features/departments/OrganizationContent';
@@ -27,6 +28,7 @@ const TITLES: Record<Section, string> = { departments: '部门管理', content: 
 export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me: AdminMe; onLogout: () => void }) {
   const [section, setSection] = useState<Section>('departments');
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [tenantAdminIds, setTenantAdminIds] = useState<number[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [accountData, setAccountData] = useState<{ path: string; rows: Account[] }>({ path: '', rows: [] });
   const [error, setError] = useState('');
@@ -82,6 +84,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
     setRecovery(null); setRecoveryCode('');
   }, []);
 
+  useEffect(() => { let active = true; api.get<{tenantId:number}[]>('/me/tenant-administrators', token).then(rows => { if (active) setTenantAdminIds(rows.map(row => row.tenantId)); }).catch(err => { if (active) setError(err instanceof Error ? err.message : '加载租户身份失败'); }); return () => { active = false; }; }, [token]);
   useEffect(() => { void refresh().catch(err => setError(err instanceof Error ? err.message : '加载失败')); }, [refresh]);
   useEffect(() => {
     if (!accountsPath || section !== 'departments') return;
@@ -97,7 +100,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
     try {
       if (form === 'child') {
         const result = await api.post<{department_id:number}>(`${base}/children`, { name: childName.trim(), personnel_number: number.trim(), initial_password: password }, token);
-        setNotice(`部门创建成功，部门 ID：${result.department_id}。请通过安全渠道告知管理员组织 ID、部门 ID、工号及初始密码。`);
+        setNotice(`部门创建成功，部门 ID：${result.department_id}。请通过安全渠道告知管理员租户 ID、部门 ID、工号及初始密码。`);
         await refresh();
       } else {
         await api.post(`${base}/accounts`, { personnel_number: number.trim(), initial_password: password, administrator: form === 'admin' }, token);
@@ -241,7 +244,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
     finally { setBusy(false); }
   }
 
-  return <WorkspaceShell title={TITLES[section]} workspaceLabel="部门工作台" username={me.username} roleLabel="部门管理员"
+  return <WorkspaceShell title={TITLES[section]} workspaceLabel="管理工作台" username={me.username} roleLabel="租户 / 部门管理员"
     nav={[
       { id: 'departments', label: '部门管理', icon: <Building2 size={18} /> },
       { id: 'content', label: '组织日程与待办', icon: <CalendarDays size={18} /> },
@@ -252,6 +255,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
     ]} active={section} onNavigate={id => { clearForms(); setSection(id as Section); }} onLogout={onLogout}>
     <ErrorBar message={error} onClose={() => setError('')} />
     {notice && <div className="alert" role="status"><span>{notice}</span><button aria-label="关闭提示" onClick={() => setNotice('')}>×</button></div>}
+    {section === 'departments' && <RootDepartments token={token} onChanged={refresh} />}
     {section === 'password' && <PersonalPassword token={token} />}
     {section !== 'password' && section !== 'notifications' && <section className="panel">
       <div className="panel-head"><h2>选择部门</h2><p>可选择任一有权管理的部门；选择部门只是选择操作对象，不改变登录账号。</p></div>
@@ -269,7 +273,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
     {section === 'notifications' && <OrganizationNotifications controller={notifications} />}
     {current && section === 'content' && <OrganizationContent key={current.tenantId} token={token} tenant={current.tenantId} departments={departments} />}
     {current && section === 'departments' && <>
-      <DepartmentTreeActions key={current.id} token={token} current={current} departments={departments} onChanged={refresh} />
+      <DepartmentTreeActions key={current.id} token={token} current={current} departments={departments} tenantAdmin={tenantAdminIds.includes(current.tenantId)} onChanged={refresh} />
       <section className="panel" style={{ marginTop: 16 }}>
         <div className="panel-head"><h2>创建部门或账号</h2></div>
         <div className="form-row" style={{ padding: '16px 22px 0' }}>
@@ -297,6 +301,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
               <td>{a.passwordExpiresAt ? new Date(a.passwordExpiresAt).toLocaleString('zh-CN') : '—'}</td>
               <td className="actions">
                 {allowedActions(a, { highRisk: current.highRisk, isPrimaryHere }).map(action => renderRowAction(action, a))}
+                {a.role === 'admin' && a.status === 'active' && !isPrimaryHere && current.highRisk && (current.parentId !== null || tenantAdminIds.includes(current.tenantId)) && <button className="text-action" disabled={busy} onClick={() => void requestRecovery(a)}>恢复主管理员</button>}
               </td>
             </tr>;
           })}

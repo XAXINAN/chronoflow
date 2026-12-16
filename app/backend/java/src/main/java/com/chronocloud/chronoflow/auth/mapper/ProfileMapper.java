@@ -22,7 +22,7 @@ public interface ProfileMapper {
     List<String> organizations(@Param("personId") long personId);
     @Select("SELECT avatar_key FROM users WHERE id=#{userId} FOR UPDATE")
     List<String> lockAvatar(@Param("userId") long userId);
-    @Select("SELECT count(*) FROM department_accounts WHERE user_id=#{userId}")
+    @Select("SELECT (SELECT count(*) FROM department_accounts WHERE user_id=#{userId}) + (SELECT count(*) FROM tenant_administrator_identities WHERE user_id=#{userId} AND status='active')")
     int departmentAccountCount(@Param("userId") long userId);
     @Select("SELECT object_key,expires_at FROM avatar_upload_intents WHERE user_id=#{userId}")
     List<PendingAvatar> pendingAvatarKeys(@Param("userId") long userId);

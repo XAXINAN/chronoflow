@@ -11,9 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DepartmentRecoveryService {
-    private final DepartmentManagementMapper departments; private final DepartmentTreeMapper tree; private final DepartmentRoleMapper roles; private final DepartmentManagementService access;
+    private final TenantAdministratorMapper tenantAdministrators; private final DepartmentManagementMapper departments; private final DepartmentTreeMapper tree; private final DepartmentRoleMapper roles; private final DepartmentManagementService access;
     private final PlatformRecoveryMapper platform; private final VerificationChallengeService challenges; private final SmsDeliveryService sms; private final SmsOutboxService outbox; private final ObjectMapper json;
-    public DepartmentRecoveryService(DepartmentManagementMapper departments,DepartmentTreeMapper tree,DepartmentRoleMapper roles,DepartmentManagementService access,PlatformRecoveryMapper platform,VerificationChallengeService challenges,SmsDeliveryService sms,SmsOutboxService outbox,ObjectMapper json){this.departments=departments;this.tree=tree;this.roles=roles;this.access=access;this.platform=platform;this.challenges=challenges;this.sms=sms;this.outbox=outbox;this.json=json;}
+    public DepartmentRecoveryService(DepartmentManagementMapper departments,DepartmentTreeMapper tree,DepartmentRoleMapper roles,DepartmentManagementService access,PlatformRecoveryMapper platform,VerificationChallengeService challenges,SmsDeliveryService sms,SmsOutboxService outbox,ObjectMapper json,TenantAdministratorMapper tenantAdministrators){this.tenantAdministrators=tenantAdministrators;this.departments=departments;this.tree=tree;this.roles=roles;this.access=access;this.platform=platform;this.challenges=challenges;this.sms=sms;this.outbox=outbox;this.json=json;}
     @Transactional
     public Map<String,String> request(long user,long tenant,long department,long successor,String reason,String ip){
         validateReason(reason);validateUpper(user,tenant,department,successor);
@@ -32,7 +32,7 @@ public class DepartmentRecoveryService {
         apply(user,null,tenant,department,pair,reason);
     }
     public Map<String,Object> rootDetails(AdminPrincipal actor,String code){
-        requirePlatform(actor); var root=platform.root(code.strip().toUpperCase(Locale.ROOT)); if(root==null)throw missing();
+        requirePlatform(actor); String normalized=code.strip().toUpperCase(Locale.ROOT); Long tenant=platform.tenantId(normalized); if(tenant!=null && tenantAdministrators.hasAny(tenant))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该租户的部门由租户管理员管理"); if(platform.rootCount(normalized)>1)throw conflict("该租户拥有多个一级部门，请由租户管理员处理部门恢复"); var root=platform.root(normalized); if(root==null)throw missing();
         return Map.of("root",root,"accounts",departments.accounts(root.tenantId(),root.departmentId()));
     }
     @Transactional
@@ -40,6 +40,7 @@ public class DepartmentRecoveryService {
         requirePlatform(actor);validateReason(reason);if(!confirmed)throw bad("请确认创建恢复用管理员账号");
         if(number==null || number.isBlank() || number.strip().length()>40 || password==null || password.isBlank() || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)throw bad("工号或初始密码无效");
         if(departments.lockOrganization(tenant)==null)throw missing();
+        if(tenantAdministrators.hasAny(tenant))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该租户的部门由租户管理员管理");
         var node=tree.lock(tenant,department);if(node==null || node.parentId()!=null)throw missing();
         long person=departments.ensurePerson(tenant,number.strip());
         Long account;
@@ -55,6 +56,7 @@ public class DepartmentRecoveryService {
         validateReason(reason);if(!confirmed)throw bad("请确认主管理员恢复");
         requirePlatform(actor);
         if(departments.lockOrganization(tenant)==null)throw missing();
+        if(tenantAdministrators.hasAny(tenant))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"该租户的部门由租户管理员管理");
         var node=tree.lock(tenant,department);if(node==null)throw missing();
         if(node.parentId()!=null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"平台恢复仅适用于一级部门");
         apply(null,actor.id(),tenant,department,validatePair(tenant,department,successor),reason);
@@ -62,8 +64,8 @@ public class DepartmentRecoveryService {
     private Pair validateUpper(long user,long tenant,long department,long successor){
         if(departments.lockOrganization(tenant)==null)throw missing();
         var node=tree.lock(tenant,department);if(node==null)throw missing();
-        if(node.parentId()==null)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"一级部门由平台管理员恢复");
-        access.requireScope(user,tenant,node.parentId(),true);
+        if(node.parentId()==null) { if(!tenantAdministrators.manages(user,tenant)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"一级部门由租户管理员恢复"); }
+        else access.requireScope(user,tenant,node.parentId(),true);
         return validatePair(tenant,department,successor);
     }
     private Pair validatePair(long tenant,long department,long successor){

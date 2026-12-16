@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { TenantClaim } from '../features/departments/TenantClaim';
 import { CircleUserRound, Eye, EyeOff, KeyRound, ShieldAlert } from 'lucide-react';
 import { PlatformWorkspace } from './PlatformWorkspace';
 import { TenantWorkspace } from './TenantWorkspace';
@@ -5,7 +7,10 @@ import { DepartmentWorkspace } from './DepartmentWorkspace';
 import { useAdminSession } from './useAdminSession';
 
 export default function App() {
-  const { token, me, kind, selectKind, departmentLogin, setDepartmentLogin, requestCode, username, setUsername, password, setPassword, showPassword, setShowPassword, loading, error, logout, login, retryProfile } = useAdminSession();
+  const { token, me, kind, selectKind, departmentLogin, setDepartmentLogin, requestCode, username, setUsername, password, setPassword, showPassword, setShowPassword, loading, error, logout, login, retryProfile, acceptPersonalToken } = useAdminSession();
+  const [claiming, setClaiming] = useState(false);
+
+  if (claiming && !token) return <main className="login-page"><div className="login-card"><TenantClaim onComplete={value => { acceptPersonalToken(value); setClaiming(false); }} onBack={() => setClaiming(false)} /></div></main>;
 
   if (!token || !me) {
     return <main className="login-page"><div className="login-card">
@@ -13,7 +18,7 @@ export default function App() {
       <h1>时纪流·管理后台</h1>
       <div className="form-row" role="group" aria-label="登录方式">
         <button type="button" className={`button ${kind === 'platform' ? 'primary' : 'ghost'}`} disabled={!!token || loading} onClick={() => selectKind('platform')}>平台管理员</button>
-        <button type="button" className={`button ${kind === 'department' ? 'primary' : 'ghost'}`} disabled={!!token || loading} onClick={() => selectKind('department')}>部门管理员</button>
+        <button type="button" className={`button ${kind === 'department' ? 'primary' : 'ghost'}`} disabled={!!token || loading} onClick={() => selectKind('department')}>租户 / 部门管理员</button>
       </div>
       {kind === 'department' && <div className="form-row" role="group" aria-label="部门登录方式"><button type="button" disabled={loading} className={`button ${departmentLogin === 'sms' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('sms'); setPassword(''); }}>短信验证码</button><button type="button" disabled={loading} className={`button ${departmentLogin === 'password' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('password'); setPassword(''); }}>个人账号密码</button></div>}
       {token && !me ? <div>
@@ -29,6 +34,7 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         <button className="button primary wide" disabled={loading}>{loading ? '验证中…' : '进入工作台'}<span>→</span></button>
       </form>}
+      {!token && <button type="button" className="button ghost wide" onClick={() => setClaiming(true)}>申领租户管理员身份</button>}
     </div></main>;
   }
 

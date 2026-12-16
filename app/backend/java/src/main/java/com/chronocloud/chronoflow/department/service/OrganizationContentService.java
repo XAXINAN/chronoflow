@@ -13,9 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OrganizationContentService {
     private final OrganizationContentMapper content;
+    private final com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators;
     private final DepartmentManagementMapper departments;
     private final DepartmentManagementService access;
-    public OrganizationContentService(OrganizationContentMapper content,DepartmentManagementMapper departments,DepartmentManagementService access) {
+    public OrganizationContentService(OrganizationContentMapper content,DepartmentManagementMapper departments,DepartmentManagementService access,com.chronocloud.chronoflow.department.mapper.TenantAdministratorMapper tenantAdministrators) {
+        this.tenantAdministrators=tenantAdministrators;
         this.content=content; this.departments=departments; this.access=access;
     }
     public record Draft(String kind,String title,String notes,OffsetDateTime scheduledAt,List<Long> departmentIds) {}
@@ -55,7 +57,7 @@ public class OrganizationContentService {
     public List<DepartmentResponses.Managed> managed(long user,long tenant) { return managed(user,tenant,DepartmentPage.first()); }
     public List<DepartmentResponses.Managed> managed(long user,long tenant,DepartmentPage page) {
         var scope=departments.managedDepartments(user).stream().filter(d -> d.tenantId()==tenant).map(DepartmentManagementMapper.ManagedDepartment::id).collect(java.util.stream.Collectors.toSet());
-        if (scope.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
+        if (scope.isEmpty() && !tenantAdministrators.manages(user,tenant)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"没有该组织的管理权限");
         List<DepartmentResponses.Managed> result=new ArrayList<>();
         for (var row:content.byScope(tenant,user,page.before(),page.limit())) {
             var ids=content.audience(tenant,row.id());

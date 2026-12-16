@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../shared/services/api';
 import { ErrorBar } from '../../shared/components/shell';
 import { useConfirmDialog } from '../../shared/components/confirm';
@@ -8,8 +8,8 @@ type Root = { tenantId: number; departmentId: number; publicDepartmentId: number
 type Account = { id: number; personnelNumber: string; role: string; status: string };
 type Details = { root: Root; accounts: Account[] };
 
-export function PlatformRecovery({ token }: { token: string }) {
-  const [code, setCode] = useState('');
+export function PlatformRecovery({ token, initialCode = '' }: { token: string; initialCode?: string }) {
+  const [code, setCode] = useState(initialCode);
   const [data, setData] = useState<Details | null>(null);
   const [number, setNumber] = useState('');
   const [password, setPassword] = useState('');
@@ -23,6 +23,15 @@ export function PlatformRecovery({ token }: { token: string }) {
     const result = await api.get<Details>(`/platform/organization-recovery/${encodeURIComponent(value.trim())}`, token);
     setData(result);
   }
+
+  useEffect(() => {
+    if (!initialCode) return;
+    let active = true;
+    setBusy(true); setError('');
+    api.get<Details>(`/platform/organization-recovery/${encodeURIComponent(initialCode.trim())}`, token)
+      .then(result => { if (active) setData(result); }).catch(err => { if (active) setError(err instanceof Error ? err.message : '查询失败'); }).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [initialCode, token]);
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
@@ -119,7 +128,7 @@ export function PlatformRecovery({ token }: { token: string }) {
       <ErrorBar message={error} onClose={() => setError('')} />
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={event => void search(event)} className="form-row">
-        <input required value={code} onChange={event => setCode(event.target.value)} placeholder="组织 ID" aria-label="组织 ID" />
+        <input required value={code} onChange={event => setCode(event.target.value)} placeholder="租户 ID" aria-label="租户 ID" />
         <button type="submit" className="button ghost" disabled={busy}>查询</button>
       </form>
       {data && <>

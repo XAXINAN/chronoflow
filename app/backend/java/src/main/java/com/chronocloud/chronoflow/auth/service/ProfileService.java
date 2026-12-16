@@ -60,7 +60,7 @@ public class ProfileService {
     public Map<String, Boolean> deleteAccount(long userId) {
         var rows = repository.lockAvatar(userId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
-        if (repository.departmentAccountCount(userId) > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "请先解绑全部部门账号；主管理员需先完成交接");
+        if (repository.departmentAccountCount(userId) > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "请先处理全部租户管理员和部门身份；主管理员需先完成交接");
         OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
         queueAvatarDelete(rows.getFirst(), now);
         // Pending staging keys are still writable through their presigned PUT URL

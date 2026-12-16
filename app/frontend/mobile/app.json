@@ -37,7 +37,7 @@
       [
         "rn-mlkit-ocr",
         {
-          "ocrModels": ["chinese"],
+          "ocrModels": ["latin", "chinese"],
           "ocrUseBundled": true
         }
       ]

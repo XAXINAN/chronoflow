@@ -10,8 +10,8 @@ export function CreateOrganization({ token, onCreated }: { token: string; onCrea
   } catch (err) { setError(err instanceof Error ? err.message : '创建失败'); } finally { setBusy(false); } }
   return <><ErrorBar message={error} onClose={() => setError('')} />
     {created && <section className="panel" role="status"><div className="form-row">租户已创建，租户 ID：<code>{created.code}</code>。请在列表中指定租户管理员。</div></section>}
-    <section className="panel"><div className="panel-head"><h2>创建租户</h2></div><form className="organization-create-form" onSubmit={e => void create(e)}>
+    <section className="panel"><div className="panel-head"><div><h2>创建租户</h2><p>为学校或其他单位开通独立的管理空间。</p></div></div><form className="tenant-create-inline" onSubmit={e => void create(e)}>
       <label>租户名称<input placeholder="例如：杭州第一中学" required minLength={2} maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
-      <div className="organization-create-actions"><button className="button primary" disabled={busy}>{busy ? '创建中…' : '创建租户'}</button></div>
+      <div><button className="button primary" disabled={busy}>{busy ? '创建中…' : '创建租户'}</button></div>
     </form></section></>;
 }

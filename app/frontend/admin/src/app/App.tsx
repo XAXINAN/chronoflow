@@ -16,11 +16,11 @@ export default function App() {
     return <main className="login-page"><div className="login-card">
       <img className="brand-mark" src={`${import.meta.env.BASE_URL}chronoflow-icon.png`} alt="时纪流" />
       <h1>时纪流·管理后台</h1>
-      <div className="form-row" role="group" aria-label="登录方式">
+      <div className="login-tabs" role="group" aria-label="登录方式">
         <button type="button" className={`button ${kind === 'platform' ? 'primary' : 'ghost'}`} disabled={!!token || loading} onClick={() => selectKind('platform')}>平台管理员</button>
         <button type="button" className={`button ${kind === 'department' ? 'primary' : 'ghost'}`} disabled={!!token || loading} onClick={() => selectKind('department')}>租户 / 部门管理员</button>
       </div>
-      {kind === 'department' && <div className="form-row" role="group" aria-label="部门登录方式"><button type="button" disabled={loading} className={`button ${departmentLogin === 'sms' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('sms'); setPassword(''); }}>短信验证码</button><button type="button" disabled={loading} className={`button ${departmentLogin === 'password' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('password'); setPassword(''); }}>个人账号密码</button></div>}
+      {kind === 'department' && <div className="login-methods" role="group" aria-label="管理员登录方式"><button type="button" disabled={loading} className={`button ${departmentLogin === 'sms' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('sms'); setPassword(''); }}>短信验证码</button><button type="button" disabled={loading} className={`button ${departmentLogin === 'password' ? 'primary' : 'ghost'}`} onClick={() => { setDepartmentLogin('password'); setPassword(''); }}>个人账号密码</button></div>}
       {token && !me ? <div>
         <p className="error">{error || '正在加载账号信息…'}</p>
         <button type="button" className="button primary wide" disabled={loading} onClick={retryProfile}>重试</button>
@@ -34,7 +34,7 @@ export default function App() {
         {error && <p className="error">{error}</p>}
         <button className="button primary wide" disabled={loading}>{loading ? '验证中…' : '进入工作台'}<span>→</span></button>
       </form>}
-      {!token && <button type="button" className="button ghost wide" onClick={() => setClaiming(true)}>申领租户管理员身份</button>}
+      {!token && <button type="button" className="claim-entry" onClick={() => setClaiming(true)}>首次使用？申领租户管理员身份 →</button>}
     </div></main>;
   }
 

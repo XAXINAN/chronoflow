@@ -1,9 +1,9 @@
 import { TenantAdministrators } from '../departments/TenantAdministrators';
-import { useEffect, useRef, useState } from 'react';
 import { CreateOrganization } from '../departments/CreateOrganization';
-import { PlatformRecovery } from '../departments/PlatformRecovery';
-import { useTenantAdminDialog } from '../administrators/useTenantAdminDialog';
 import { formatTime } from '../../shared/domain/presentation';
+import { api } from '../../shared/services/api';
+import { useConfirmDialog } from '../../shared/components/confirm';
+import { useState } from 'react';
 import { usePlatformTenants } from './usePlatformTenants';
 import type { PlatformTenant, PlatformTenantDetail } from '../../shared/models/api';
 import { Empty, ErrorBar, Metric, Pagination, StatusPill } from '../../shared/components/shell';
@@ -12,9 +12,6 @@ import { Empty, ErrorBar, Metric, Pagination, StatusPill } from '../../shared/co
 
 export function Tenants({ token }: { token: string }) {
   const { items, page, pageSize, total, setPage, query, setQuery, submittedQuery, submitSearch, loading, error, setError, detail, busy, opening, reload, open, setStatus, refreshDetail, closeDetail, confirmNode } = usePlatformTenants();
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const recoveryRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (recoveryCode) recoveryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [recoveryCode]);
 
   return <>
     <ErrorBar message={error} onClose={() => setError('')} />
@@ -33,12 +30,11 @@ export function Tenants({ token }: { token: string }) {
         </div>
       </div>
       {loading ? <div className="loading">加载中…</div> : <div className="table-wrap"><table>
-        <thead><tr><th>租户</th><th>租户 ID</th><th>管理模式</th><th>部门 / 人员</th><th>状态</th><th className="align-right">操作</th></tr></thead>
+        <thead><tr><th>租户</th><th>租户 ID</th><th>部门 / 人员</th><th>状态</th><th className="align-right">操作</th></tr></thead>
         <tbody>
           {items.map(tenant => <tr key={tenant.id}>
             <td><button className="row-link" disabled={busy || opening} onClick={() => void open(tenant)}>{tenant.name}</button><small className="table-sub">开通于 {formatTime(tenant.created_at)}</small></td>
             <td><code>{tenant.code || '—'}</code></td>
-            <td>{tenant.department_model ? '部门管理' : '租户管理员'}</td>
             <td>{tenant.organization_count} 个部门 · {tenant.person_count} 人</td>
             <td><StatusPill disabled={tenant.disabled} /></td>
             <td className="align-right">
@@ -52,30 +48,32 @@ export function Tenants({ token }: { token: string }) {
       <Pagination page={page} total={total} pageSize={pageSize} onChange={setPage} unit="个租户" />
     </section>
     {/* key 按租户隔离弹窗表单：连续打开不同租户时不会复用上一个租户的账号/密码输入。 */}
-    {detail && <TenantAdminDialog key={detail.id} token={token} tenant={detail} onClose={closeDetail} onChanged={refreshDetail} onRecovery={code => { closeDetail(); if (recoveryCode === code) recoveryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setRecoveryCode(code); }} />}
-    {recoveryCode && <div ref={recoveryRef}><PlatformRecovery key={recoveryCode} token={token} initialCode={recoveryCode} /></div>}
+    {detail && <TenantAdminDialog key={detail.id} token={token} tenant={detail} onClose={closeDetail} onChanged={refreshDetail} />}
     {confirmNode}
   </>;
 }
 
-function TenantAdminDialog({ token, tenant, onClose, onChanged, onRecovery }: { token: string; tenant: PlatformTenantDetail; onClose: () => void; onChanged: () => Promise<void>; onRecovery: (code: string) => void }) {
-  const { username, setUsername, password, setPassword, busy, error, setError, submit, existing } = useTenantAdminDialog({ tenant, onClose, onChanged });
-
+function TenantAdminDialog({ token, tenant, onClose, onChanged }: { token: string; tenant: PlatformTenantDetail; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { confirm, confirmNode } = useConfirmDialog();
+  async function cancelTenant() {
+    if (!tenant.code) return;
+    const answer = await confirm({ title: `注销租户「${tenant.name}」？`, body: <><p>该租户下所有身份将失效，租户内容的可见范围将被清除。</p><p>注销后无法恢复。</p></>, requireReason: true, reasonLabel: '注销原因', confirmText: '确认注销', danger: true, typedConfirmation: tenant.name });
+    if (!answer?.reason) return;
+    setBusy(true); setError('');
+    try { await api.post(`/platform/organization-recovery/${encodeURIComponent(tenant.code)}/cancel`, { reason: answer.reason, confirmed: true }, token); await onChanged(); onClose(); }
+    catch (err) { setError(err instanceof Error ? err.message : '注销失败'); }
+    finally { setBusy(false); }
+  }
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-    <div className="edit-modal">
-      <div className="modal-head"><div><p className="eyebrow">{tenant.code}</p><h2>{tenant.name}</h2></div><button className="icon-button" onClick={onClose}>×</button></div>
+    <div className="edit-modal tenant-detail-modal" role="dialog" aria-modal="true" aria-labelledby="tenant-detail-title">
+      {confirmNode}
+      <div className="modal-head"><div><p className="eyebrow">租户详情 · {tenant.code}</p><h2 id="tenant-detail-title">{tenant.name}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}>×</button></div>
       <ErrorBar message={error} onClose={() => setError('')} />
-      <div className="detail-grid">
-        <div><span>服务状态</span><StatusPill disabled={tenant.disabled} /></div>
-        <div><span>部门 / 人员</span>{tenant.organization_count} / {tenant.person_count}</div>
-        {!tenant.department_model && <><div><span>已绑定账号</span>{tenant.bound_persons}</div><div><span>待审核申请</span>{tenant.pending_requests}</div></>}
-      </div>
-      {tenant.department_model ? <><TenantAdministrators token={token} tenantId={tenant.id} code={tenant.code} disabled={tenant.disabled} /><div className="modal-actions"><button className="button ghost" disabled={!tenant.code || tenant.disabled} onClick={() => { if (tenant.code) onRecovery(tenant.code); }}>旧租户主管理员恢复</button></div></> : existing ? <p className="modal-hint">首位租户管理员：{existing.username}{existing.disabled ? '（已停用）' : ''}</p> : <>
-        <p className="modal-hint">该租户还没有租户管理员。创建后请通过安全渠道告知对方初始密码，首次使用后应尽快修改。</p>
-        <label>管理员账号<input value={username} onChange={e => setUsername(e.target.value)} placeholder="至少 3 个字符" autoComplete="off" /></label>
-        <label>初始密码<input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="至少 12 位" autoComplete="new-password" /></label>
-        <div className="modal-actions"><button className="button ghost" onClick={onClose}>取消</button><button className="button primary" disabled={busy} onClick={() => void submit()}>创建租户管理员</button></div>
-    </>}
+      <div className="detail-grid"><div><span>服务状态</span><StatusPill disabled={tenant.disabled} /></div><div><span>部门 / 人员</span>{tenant.organization_count} / {tenant.person_count}</div></div>
+      <TenantAdministrators token={token} tenantId={tenant.id} code={tenant.code} disabled={tenant.disabled} />
+      <div className="tenant-detail-footer"><button type="button" className="text-action danger-action" disabled={busy || tenant.disabled || !tenant.code} onClick={() => void cancelTenant()}>注销租户</button><button type="button" className="button ghost" onClick={onClose}>关闭</button></div>
     </div>
   </div>;
 }

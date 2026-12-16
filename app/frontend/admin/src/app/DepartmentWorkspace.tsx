@@ -281,7 +281,7 @@ export function DepartmentWorkspace({ token, me, onLogout }: { token: string; me
           {current.highRisk && <button className={`button ${form === 'admin' ? 'primary' : 'ghost'}`} onClick={() => setForm('admin')}>创建管理员</button>}
           <button className={`button ${form === 'child' ? 'primary' : 'ghost'}`} onClick={() => setForm('child')}>创建下级部门</button>
         </div>
-        <form onSubmit={e => void submit(e)} style={{ padding: '16px 22px 22px' }}>
+        <form className="department-create-form" onSubmit={e => void submit(e)}>
           {form === 'child' && <label>部门名称<input required maxLength={80} value={childName} onChange={e => setChildName(e.target.value)} /></label>}
           <label>{form === 'child' ? '初始主管理员工号 / 学号' : '工号 / 学号'}<input required maxLength={40} value={number} onChange={e => setNumber(e.target.value)} /></label>
           <label>初始密码<input required type="password" maxLength={72} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} /></label>

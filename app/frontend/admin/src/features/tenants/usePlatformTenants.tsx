@@ -17,7 +17,6 @@ export function usePlatformTenants() {
   const { confirm, confirmNode } = useConfirmDialog();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [creating, setCreating] = useState('');
   const [detail, setDetail] = useState<PlatformTenantDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -73,22 +72,6 @@ export function usePlatformTenants() {
     }
     setSubmittedQuery(next);
     setPage(1);
-  }
-
-  async function create() {
-    if (creating.trim().length < 2) { setError('租户名称至少 2 个字符'); return; }
-    setBusy(true); setError('');
-    try {
-      await api.post('/platform/tenants', { name: creating.trim() });
-      setCreating('');
-      // 列表按 id 倒序，新租户出现在第一页；当前不在第一页时切回第一页。
-      if (page === 1) await reload();
-      else setPage(1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '开通失败');
-    } finally {
-      setBusy(false);
-    }
   }
 
   async function open(tenant: PlatformTenant) {
@@ -164,7 +147,7 @@ export function usePlatformTenants() {
   return {
     items, page, setPage, pageSize: PAGE_SIZE, total,
     query, setQuery, submittedQuery, submitSearch,
-    loading, error, setError, creating, setCreating, detail, busy, opening,
-    reload, create, open, setStatus, refreshDetail, closeDetail, confirmNode,
+    loading, error, setError, detail, busy, opening,
+    reload, open, setStatus, refreshDetail, closeDetail, confirmNode,
   };
 }

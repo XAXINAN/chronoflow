@@ -8,7 +8,8 @@ import { styles } from '../../shared/styles/appStyles';
 
 export type LegalPage = 'privacy' | 'terms' | 'childPrivacy' | 'filing';
 type Props = {
-  policyAccepted: boolean; consentDeclined: boolean; phone: string; code: string;
+  policyAccepted: boolean; consentDeclined: boolean; phone: string; code: string; password: string; loginMode: 'code' | 'password';
+  setPassword: (value: string) => void; setLoginMode: (value: 'code' | 'password') => void;
   codeSending: boolean; codeCooldown: number; codeMessage: string; error: string;
   ageConfirmed: boolean; busy: boolean; permissionsBusy: boolean;
   legalPage: LegalPage | null; legalPageTitles: Record<LegalPage,string>; legalPageUrls: Record<LegalPage,string>;
@@ -19,7 +20,7 @@ type Props = {
   declinePrivacyConsent: () => void; acceptPrivacyConsent: () => void; closeLegalPage: () => void;
 };
 
-export function LoginScreen({ policyAccepted, consentDeclined, phone, code, codeSending, codeCooldown,
+export function LoginScreen({ policyAccepted, consentDeclined, phone, code, password, loginMode, setPassword, setLoginMode, codeSending, codeCooldown,
   codeMessage, error, ageConfirmed, busy, permissionsBusy, legalPage, legalPageTitles, legalPageUrls,
   setPhone, setCode, setError, setCodeMessage, setLegalPage, requestCode, signIn, toggleAgeConfirmation,
   declinePrivacyConsent, acceptPrivacyConsent, closeLegalPage }: Props) {
@@ -28,8 +29,9 @@ export function LoginScreen({ policyAccepted, consentDeclined, phone, code, code
     <View style={styles.brand}><Text style={styles.loginTitle}>时纪流</Text><Text style={styles.loginSub}>把时间，留给重要的事。</Text></View>
     {policyAccepted && !consentDeclined && <View style={styles.loginCard}>
       <Text style={styles.fieldLabel}>手机号</Text><TextInput value={phone} onChangeText={value => { setPhone(value); setError(''); setCodeMessage(''); }} placeholder="请输入手机号" keyboardType="phone-pad" style={styles.input} />
-      <Text style={[styles.fieldLabel, { marginTop: 16 }]}>短信验证码</Text><View style={styles.codeRow}><TextInput value={code} onChangeText={setCode} placeholder="输入验证码" keyboardType="number-pad" style={[styles.input, { flex: 1 }]} /><Pressable disabled={codeSending || codeCooldown > 0} style={[styles.codeButton, (codeSending || codeCooldown > 0) && styles.codeButtonDisabled]} onPress={requestCode}><Text style={styles.codeButtonText}>{codeSending ? '发送中…' : codeCooldown > 0 ? `${codeCooldown} 秒后重试` : '获取验证码'}</Text></Pressable></View>
-      {!!codeMessage && <Text style={styles.successHint}>{codeMessage}</Text>}{!!error && <Text style={styles.error}>{error}</Text>}
+      <Pressable accessibilityRole="button" onPress={() => { setLoginMode(loginMode === 'code' ? 'password' : 'code'); setError(''); setCodeMessage(''); setPassword(''); }} style={{ alignSelf: 'flex-end', marginTop: 12 }}><Text style={styles.legalConsentLink}>{loginMode === 'code' ? '使用密码登录' : '使用验证码登录'}</Text></Pressable>
+      {loginMode === 'code' ? <><Text style={[styles.fieldLabel, { marginTop: 8 }]}>短信验证码</Text><View style={styles.codeRow}><TextInput value={code} onChangeText={setCode} placeholder="输入验证码" keyboardType="number-pad" style={[styles.input, { flex: 1 }]} /><Pressable disabled={codeSending || codeCooldown > 0} style={[styles.codeButton, (codeSending || codeCooldown > 0) && styles.codeButtonDisabled]} onPress={requestCode}><Text style={styles.codeButtonText}>{codeSending ? '发送中…' : codeCooldown > 0 ? `${codeCooldown} 秒后重试` : '获取验证码'}</Text></Pressable></View>{!!codeMessage && <Text style={styles.successHint}>{codeMessage}</Text>}</> : <><Text style={[styles.fieldLabel, { marginTop: 8 }]}>密码</Text><TextInput accessibilityLabel="登录密码" value={password} onChangeText={setPassword} placeholder="请输入已设置的密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" style={styles.input} /><Text style={styles.legalAgeHint}>还没有密码？先使用验证码登录，再到“我的 → 设置 → 账号密码”设置。</Text></>}
+      {!!error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.ageConsentRow}>
         <Pressable onPress={() => void toggleAgeConfirmation()} accessibilityRole="checkbox" accessibilityState={{ checked: ageConfirmed }} hitSlop={6} style={styles.legalCheckboxTouch}>
           <View style={[styles.legalCheckbox, ageConfirmed && styles.legalCheckboxChecked]}>{ageConfirmed && <MaterialDesignIcons name="check" size={15} color="#ffffff" />}</View>
@@ -39,7 +41,7 @@ export function LoginScreen({ policyAccepted, consentDeclined, phone, code, code
         <Text style={styles.legalAgeHint}>时纪流适合 12 周岁及以上用户使用；未满 14 周岁的用户，需在监护人陪同下使用并取得监护人同意。</Text>
         </View>
       </View>
-      <Pressable style={[styles.primary, { marginTop: 14 }, busy && styles.profileActionDisabled]} onPress={signIn} disabled={busy}><Text style={styles.primaryText}>{busy ? '登录中…' : '登录 / 注册'}</Text></Pressable>
+      <Pressable style={[styles.primary, { marginTop: 14 }, busy && styles.profileActionDisabled]} onPress={signIn} disabled={busy}><Text style={styles.primaryText}>{busy ? '登录中…' : loginMode === 'password' ? '登录' : '登录 / 注册'}</Text></Pressable>
     </View>}
     </KeyboardAwareScrollView>
       <Modal visible={!policyAccepted && !consentDeclined} transparent animationType="fade" onRequestClose={declinePrivacyConsent}>

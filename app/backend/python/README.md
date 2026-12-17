@@ -1,6 +1,6 @@
 # Python AI 服务
 
-本模块提供可配置启用的 AI 对话、上下文、流式响应和工具审计；AI 默认关闭。用户身份和业务数据由 Java 服务管理。全项目首版数据库结构位于 `../../../database/schema.sql`，仅用于初始化新建空库。
+本模块提供快捷识别，以及可配置启用的 AI 对话、上下文、流式响应和工具审计；AI 对话默认关闭。用户身份和业务数据由 Java 服务管理。全项目首版数据库结构位于 `../../../database/schema.sql`，仅用于初始化新建空库。
 
 > 本文档引用仓库根目录的 `docs/`。导出或推送源码时必须同时包含 `docs/`、`scripts/` 与 `.github/`，否则以下链接在远端不可用；交付范围说明见 `docs/deployment.md` 的「文档交付范围」。
 
@@ -30,4 +30,6 @@ Python 认证读取 Java 用户 JWT 的 `ver` 声明（缺失按 0），并从�
 - `python -m unittest discover -s tests -v`：SQLite 单元/HTTP 测试。`tests/test_ai_service.py` 会在 `java` 可用时调用 `app/backend/java/scripts/GenerateUserJwt.java` 生成真实 Java 签名令牌并验证类型、过期和撤销语义；无 Java 时跳过该用例。也可手动执行 `java app/backend/java/scripts/GenerateUserJwt.java "$JWT_SECRET" 1 user 0 3600` 生成同类令牌。
 - `tests/check_postgres_chat.py`：需要本地 PostgreSQL 测试库（库名以 `_test` 结尾）及 `TEST_ADMIN_DATABASE_URL`，验证会话锁、连接中断、重试和 HTTP/SSE。CI 的 `python-postgres` job 使用 PostgreSQL 17 服务、初始化 `database/schema.sql`、通过 `database/scripts/provision-ai-role.sql` 创建受限角色后执行该脚本。
 
-图片识别草稿使用 `QWEN_VISION_MODEL`（留空时使用 `QWEN_MODEL`），需要对应模型具备视觉输入权限。图片仅用于本次模型请求；识别结果需要用户确认后由 Java 业务接口创建日程或待办。图片最大 750 KB，不会自动保存为附件。
+日程和待办编辑页使用 `/ai/quick-entry`，不受 `AI_CHAT_ENABLED` 对话开关控制；接口要求用户登录并配置 `DASHSCOPE_API_KEY`。文字和文件内容在一次模型请求中一起识别；包含图片时使用 `QWEN_VISION_MODEL`（留空时使用 `QWEN_MODEL`，须支持视觉输入）。用户确认后再填入表单。
+
+识别支持 JPEG、PNG、WebP、TXT、PDF、DOC/DOCX、XLS/XLSX 和 PPT/PPTX。文本优先提取文字；无可提取文字的 PDF 页面以及 PPT 幻灯片会转换成图片，不使用独立 OCR 服务。转换所需的 LibreOffice、Poppler 和中文字体包含在 Python 服务镜像中。每次最多 5 个文件、原始文件合计 7.5 MB；需要转成图片的文档最多 10 页，文件文字超过 100,000 字符时要求用户缩小范围。

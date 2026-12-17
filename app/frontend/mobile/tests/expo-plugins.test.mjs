@@ -10,8 +10,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
 const localPlugins = config.expo.plugins.map(entry => Array.isArray(entry) ? entry[0] : entry)
   .filter(entry => typeof entry === 'string' && entry.startsWith('./plugins/'));
-assert.equal(localPlugins.length, 6);
+assert.equal(localPlugins.length, 7);
 assert.equal(localPlugins.includes('./plugins/withTaskBarNotification'), true);
+assert.equal(localPlugins.includes('./plugins/withChronoflowCalendar.cjs'), true);
 for (const reference of localPlugins) {
   assert.equal(typeof resolveConfigPluginFunction(root, reference), 'function');
 }
@@ -117,3 +118,21 @@ try {
   if (previous === undefined) delete process.env.CHRONOFLOW_STORE_BUILD;
   else process.env.CHRONOFLOW_STORE_BUILD = previous;
 }
+
+// 系统日历：声明日历读写权限、注册原生包，重复执行保持幂等。
+const calendar = resolveConfigPluginFunction(root, './plugins/withChronoflowCalendar.cjs');
+const calendarMain = calendar({ name: 'test', slug: 'test' }).mods.android.mainApplication;
+const calendarRegistered = await calendarMain({
+  modRequest: {},
+  modResults: { contents: registered.modResults.contents },
+});
+assert.equal(calendarRegistered.modResults.contents.match(/ChronoflowCalendarPackage\(\)/g)?.length, 1);
+const calendarAgain = await calendarMain({ modRequest: {}, modResults: calendarRegistered.modResults });
+assert.equal(calendarAgain.modResults.contents.match(/ChronoflowCalendarPackage\(\)/g)?.length, 1);
+const calendarManifest = await calendar({ name: 'test', slug: 'test' }).mods.android.manifest({
+  modRequest: {},
+  modResults: { manifest: { application: [{ $: {} }], 'uses-permission': [] } },
+});
+const calendarPermissions = calendarManifest.modResults.manifest['uses-permission'].map(item => item.$['android:name']);
+assert.equal(calendarPermissions.includes('android.permission.READ_CALENDAR'), true);
+assert.equal(calendarPermissions.includes('android.permission.WRITE_CALENDAR'), true);

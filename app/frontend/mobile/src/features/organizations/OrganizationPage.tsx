@@ -20,10 +20,11 @@ type Props = {
   calendarReady: boolean;
   calendarTruncated: boolean;
   organizationTodos: { todos: OrganizationTodo[]; ready: boolean; error: boolean; truncated: boolean; busy: boolean };
+  focusedTodoId?: number | null;
   onToggleOrganizationTodo: (todo: OrganizationTodo, completed: boolean) => Promise<void>;
 };
 
-export function OrganizationPage({ token, page, onOpenPage, onBack, organizations, hiddenOrganizations, onToggleOrganization, refreshCalendar, calendarError, calendarReady, calendarTruncated, organizationTodos, onToggleOrganizationTodo }: Props) {
+export function OrganizationPage({ token, page, onOpenPage, onBack, organizations, hiddenOrganizations, onToggleOrganization, refreshCalendar, calendarError, calendarReady, calendarTruncated, organizationTodos, focusedTodoId = null, onToggleOrganizationTodo }: Props) {
   const dialog = useAppDialog();
   const [scopeBusy, setScopeBusy] = useState(false);
   const [claimType, setClaimType] = useState<'department' | 'tenant'>('department');
@@ -44,6 +45,7 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
     error={organizationTodos.error}
     truncated={organizationTodos.truncated}
     busy={organizationTodos.busy}
+    focusedTodoId={focusedTodoId}
     onToggle={onToggleOrganizationTodo}
     onRefresh={refreshCalendar}
   />;

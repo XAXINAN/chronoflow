@@ -1,25 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import type { AttachmentItem } from '../models/api';
 import {
   ATTACHMENT_MAX_COUNT,
+  attachmentDraftKey,
   attachmentKind,
   formatFileSize,
+  isPendingAttachment,
 } from '../domain/attachments';
+import type { DraftAttachment } from '../domain/attachments';
 import { openAttachmentDocument, refreshAttachmentUrl } from '../services/attachments';
 import { styles } from '../styles/appStyles';
 import { useAppDialog } from './AppDialog';
 
 type Props = {
   token: string | null;
-  attachments: AttachmentItem[];
+  attachments: DraftAttachment[];
   busy: boolean;
   progress: string | null;
   onAddImages: () => void;
   onTakePhoto: () => void;
   onAddFiles: () => void;
-  onRemove: (item: AttachmentItem) => void;
+  onRemove: (item: DraftAttachment) => void;
   /** 隐藏内置操作按钮，由调用方在别处（如待办 chip 行）渲染。 */
   hideActions?: boolean;
 };
@@ -53,7 +56,7 @@ function useAttachmentUrl(token: string | null, item: AttachmentItem) {
   return { url, failed, refresh };
 }
 
-function AttachmentThumb({ token, item }: { token: string | null; item: AttachmentItem }) {
+function RemoteAttachmentThumb({ token, item }: { token: string | null; item: AttachmentItem }) {
   const { url, failed, refresh } = useAttachmentUrl(token, item);
   if (item.image && url && !failed) {
     return <Image source={{ uri: url }} style={styles.attachmentThumb} onError={() => void refresh()} />;
@@ -67,10 +70,20 @@ function AttachmentThumb({ token, item }: { token: string | null; item: Attachme
   </View>;
 }
 
+function AttachmentThumb({ token, item }: { token: string | null; item: DraftAttachment }) {
+  if (!isPendingAttachment(item)) return <RemoteAttachmentThumb token={token} item={item} />;
+  if (item.image) {
+    return <Image source={{ uri: item.uri }} style={styles.attachmentThumb} />;
+  }
+  return <View style={styles.attachmentDocIcon}>
+    <MaterialDesignIcons name="file-document-outline" size={30} color="#8a8a8a" />
+  </View>;
+}
+
 export function AttachmentField({ token, attachments, busy, progress,
   onAddImages, onTakePhoto, onAddFiles, onRemove, hideActions = false }: Props) {
   const Alert = useAppDialog();
-  const [preview, setPreview] = useState<AttachmentItem | null>(null);
+  const [preview, setPreview] = useState<DraftAttachment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRefreshAttempted = useRef(false);
@@ -78,13 +91,17 @@ export function AttachmentField({ token, attachments, busy, progress,
   const disabled = busy || full;
 
   useEffect(() => {
-    setPreviewUrl(preview?.url ?? null);
+    setPreviewUrl(preview == null ? null : isPendingAttachment(preview) ? preview.uri : preview.url);
     previewRefreshAttempted.current = false;
-  }, [preview?.id, preview?.url]);
+  }, [preview]);
 
-  async function openItem(item: AttachmentItem) {
+  async function openItem(item: DraftAttachment) {
     setError(null);
     if (attachmentKind(item.content_type) === 'image') {
+      if (isPendingAttachment(item)) {
+        setPreview(item);
+        return;
+      }
       if (!item.url && token) {
         try {
           setPreview({ ...item, url: await refreshAttachmentUrl(token, item.id) });
@@ -96,6 +113,14 @@ export function AttachmentField({ token, attachments, busy, progress,
       setPreview(item);
       return;
     }
+    if (isPendingAttachment(item)) {
+      try {
+        await Linking.openURL(item.uri);
+      } catch {
+        setError('本地文件暂时无法打开，请保存后再试。');
+      }
+      return;
+    }
     if (!token) return;
     try {
       await openAttachmentDocument(token, item);
@@ -105,7 +130,7 @@ export function AttachmentField({ token, attachments, busy, progress,
   }
 
   async function refreshPreview() {
-    if (!token || !preview || previewRefreshAttempted.current) return;
+    if (!token || !preview || isPendingAttachment(preview) || previewRefreshAttempted.current) return;
     previewRefreshAttempted.current = true;
     try {
       setPreviewUrl(await refreshAttachmentUrl(token, preview.id));
@@ -116,13 +141,14 @@ export function AttachmentField({ token, attachments, busy, progress,
 
   return <View>
     {attachments.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.attachmentList}>
-      {attachments.map(item => <View key={item.id} style={styles.attachmentChip}>
+      {attachments.map(item => <View key={attachmentDraftKey(item)} style={styles.attachmentChip}>
         <Pressable onPress={() => void openItem(item)} accessibilityRole="button"
           accessibilityLabel={`查看附件：${item.file_name}`} style={styles.attachmentChipMain}>
           <AttachmentThumb token={token} item={item} />
           <Text style={styles.attachmentName} numberOfLines={1}>{item.file_name}</Text>
           <Text style={styles.attachmentMeta}>
             {attachmentKind(item.content_type) === 'image' ? '图片' : '文件'} · {formatFileSize(item.size_bytes)}
+            {isPendingAttachment(item) ? ' · 待上传' : ''}
           </Text>
         </Pressable>
         <Pressable onPress={() => onRemove(item)} disabled={busy} hitSlop={8}

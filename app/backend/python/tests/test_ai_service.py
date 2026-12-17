@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import base64
+from types import SimpleNamespace
 from contextlib import closing
 import json
 import os
@@ -77,12 +79,32 @@ class AiServiceTests(unittest.TestCase):
         self.assertEqual(self.disabled_client.get("/health").status_code, 200)
         self.assertEqual(self.disabled_client.get("/ready").status_code, 200)
         self.assertEqual(self.disabled_client.get("/ai/conversations").status_code, 404)
+        self.assertEqual(self.disabled_client.post("/ai/quick-entry", json={}).status_code, 401)
         self.assertEqual(self.disabled_client.get("/auth/me").status_code, 404)
         paths = self.ai_client.app.openapi()["paths"]
         self.assertIn("/ai/chat/stream", paths)
         self.assertIn("/ai/conversations/{conversation_id}/tool-call-audits", paths)
         self.assertNotIn("/todos", paths)
         self.assertEqual(self.ai_client.get("/openapi.json").status_code, 404)
+
+    def test_quick_entry_accepts_text_and_image_when_chat_disabled(self):
+        calls = []
+        class Model:
+            async def ainvoke(self, messages):
+                calls.append(messages)
+                return SimpleNamespace(content='{"title":"开会"}')
+        body = {
+            "kind": "event", "text": "明天下午", "local_now": "2026-12-17T12:00:00+08:00",
+            "files": [{"name": "照片.png", "mime_type": "image/png", "data": base64.b64encode(b'\x89PNG\r\n\x1a\nexample').decode()}],
+        }
+        with patch('app.routers.quick_entry.llm_provider', return_value=SimpleNamespace(create_vision_model=lambda: Model())):
+            response = self.disabled_client.post('/ai/quick-entry', headers=self.headers(self.token(self.user_id)), json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['title'], '开会')
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([part['type'] for part in calls[0][0].content], ['text', 'image_url'])
+        self.assertIn('明天下午', calls[0][0].content[0]['text'])
 
     def test_mcp_configuration_rejects_invalid_entries(self):
         from app.agent.configuration import load_backend_mcp_servers

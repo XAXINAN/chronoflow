@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import appConfig from '../../app.json';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { LegalWebView } from '../shared/components/LegalWebView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,8 @@ import type { AccountProfile, EventItem, Recurrence, TodoItem } from '../shared/
 import { useUserData } from './useUserData';
 import { useChatController } from '../features/chat/useChatController';
 import { useAppNavigation } from './useAppNavigation';
+import { parseDeepLink } from './deepLink';
+import type { DeepLinkTarget } from './deepLink';
 import { useTodoController } from '../features/todos/useTodoController';
 import { useEventController } from '../features/calendar/useEventController';
 import { useSystemCalendar } from '../features/calendar/useSystemCalendar';
@@ -53,6 +55,7 @@ import { useOrganizationCalendar } from '../features/organizations/useOrganizati
 import { hiddenOrganizationsKey, visibleOrganizationContent } from '../features/organizations/organizationCalendar';
 import { useTaskBar } from '../features/taskbar/useTaskBar';
 import { TaskBarSettingsScreen } from '../features/taskbar/TaskBarSettingsScreen';
+import { TaskBarHelpScreen } from '../features/taskbar/TaskBarHelpScreen';
 import { useMapConsent } from '../features/maps/useMapConsent';
 import { MAP_CONSENT_KEY } from '../features/maps/mapConsent';
 import type { MapEntry } from '../features/maps/mapConsent';
@@ -60,17 +63,15 @@ import { EVENT_NOTES_MAX_LENGTH } from '../shared/domain/limits';
 import type { OrganizationTodo } from '../features/organizations/organizationCalendar';
 import { PersonalPasswordPage } from '../features/security/PersonalPasswordPage';
 import { ChatScreen } from '../features/chat/ChatScreen';
-import { ImageDraftScreen } from '../features/chat/ImageDraftScreen';
-import type { DraftKind } from '../features/chat/ImageDraftScreen';
-import { useImageRecognition } from '../features/chat/useImageRecognition';
-import { ImageDraftChoice } from '../features/chat/ImageDraftChoice';
+type DraftKind = 'event' | 'todo';
+import type { SharedImage } from '../shared/domain/sharedImage';
 import { TodoScreen } from '../features/todos/TodoScreen';
 import { CalendarScreen } from '../features/calendar/CalendarScreen';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import type { LegalPage } from '../features/auth/LoginScreen';
 import { addDays, addPeriod, dateFromKey, dateKey, formatChineseDate, getOccurrences, isOccurrence } from '../features/calendar/schedule';
 import { formatTodoDue } from '../features/todos/todo';
-import { accent, ink, success } from '../shared/styles/theme';
+import { accent, ink, muted, success } from '../shared/styles/theme';
 import { styles } from '../shared/styles/appStyles';
 
 /** 输入防抖：避免每次按键都对全量数据过滤排序。 */
@@ -116,6 +117,13 @@ function MapGlyph() {
   return <MaterialDesignIcons name="map-search-outline" size={26} color="#444444" />;
 }
 
+function RecognitionBanner() {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' }}>
+    <ActivityIndicator size="small" color={accent} />
+    <Text style={{ flex: 1, marginLeft: 8, color: muted, fontSize: 12, lineHeight: 18 }}>正在识别截图内容，完成后会自动预填，请核对后保存</Text>
+  </View>;
+}
+
 function DeleteGlyph({ color = '#c93b32' }: { color?: string }) {
   return <MaterialDesignIcons name="delete-outline" size={23} color={color} />;
 }
@@ -147,7 +155,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [deleteBusy, setDeleteBusy] = useState(false);
   const { events, todos, account, setAccount, load, clear } = useUserData(token);
   useWidgetInteractions(token, account?.id ?? null, load);
-  const systemCalendar = useSystemCalendar(events, account?.id ?? null);
+  const systemCalendar = useSystemCalendar(events, todos, account?.id ?? null);
   const organizationCalendar = useOrganizationCalendar(token, account?.id);
   const taskBarOrganizationItems = useMemo(
     () => visibleOrganizationContent(organizationCalendar.items, new Set(organizationCalendar.hidden)),
@@ -172,29 +180,112 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 日历与待办的所有地图 / 搜索入口共用一个同意状态（见 features/maps）。
   const mapConsent = useMapConsent();
   const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
-  const { phone, setPhone, code, setCode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
-  const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments: todoAttachments, attachmentBusy: todoAttachmentBusy, attachmentProgress: todoAttachmentProgress, addAttachments: addTodoAttachments, addQuickAttachments: addTodoQuickAttachments, addSharedAttachment: addTodoSharedAttachment, removeAttachment: removeTodoAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
+  const { phone, setPhone, code, setCode, password, setPassword, loginMode, setLoginMode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn } = useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration });
+  const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments: todoAttachments, attachmentBusy: todoAttachmentBusy, attachmentProgress: todoAttachmentProgress, addAttachments: addTodoAttachments, addQuickAttachments: addTodoQuickAttachments, addSharedAttachment: addTodoSharedAttachment, removeAttachment: removeTodoAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openDraftTodo, applyDraftTodoRecognition, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
-  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addQuickAttachments: addEventQuickAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor } = useEventController(token, events, selected, load);
-  const { tab, profileSubpage, organizationSubpage, calendarSubpage, chatSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, goBack, resetNavigation } = useAppNavigation(
+  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addQuickAttachments: addEventQuickAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition } = useEventController(token, events, selected, load);
+  const { tab, profileSubpage, organizationSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, openDeepLink, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
+  function handleIncomingShare(kind: DraftKind, shared: SharedImage) {
+    if (!token) return;
+    navigateToRoute({ tab: kind === 'event' ? '日历' : '待办' });
+    if (kind === 'event') { openDraftEditor(); addEventSharedAttachment(shared); }
+    else { openDraftTodo(); addTodoSharedAttachment(shared); }
+  }
   useIncomingShare({
     token,
-    onEvent: shared => {
-      navigateToRoute({ tab: '日历' });
-      openEditor();
-      void addEventSharedAttachment(shared);
-    },
-    onTodo: shared => {
-      navigateToRoute({ tab: '待办' });
-      openNewTodoComposer();
-      void addTodoSharedAttachment(shared);
-    },
+    onEvent: shared => { void handleIncomingShare('event', shared); },
+    onTodo: shared => { void handleIncomingShare('todo', shared); },
   });
   useEffect(() => {
     if (token && account?.id != null && (tab === '日历' || tab === '组织')) void organizationCalendar.refresh();
   }, [tab, token, account?.id, organizationCalendar.refresh]);
+
+  // 任务条/通知通过 chronoflow:// 深链打开指定模块，不再沿用上一次停留的页面。
+  const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkTarget | null>(null);
+  const [focusedOrganizationTodoId, setFocusedOrganizationTodoId] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    const handleUrl = (url: string | null | undefined) => {
+      if (!active) return;
+      const target = parseDeepLink(url);
+      if (target) setPendingDeepLink(target);
+    };
+    void Linking.getInitialURL().then(handleUrl).catch(() => undefined);
+    const subscription = Linking.addEventListener('url', event => handleUrl(event.url));
+    return () => { active = false; subscription.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!pendingDeepLink || !token || account?.id == null) return;
+    const target = pendingDeepLink;
+    const focus = target.focus;
+    // 组织日程需要等组织分页数据回来后再按 id 定位，避免只跳到默认月份。
+    if (focus?.source === 'organization' && focus.kind === 'event' && !organizationCalendar.ready && !organizationCalendar.error) return;
+    setPendingDeepLink(null);
+    const applyDate = (value: string | Date | null) => {
+      const date = value instanceof Date ? value : value ? dateFromKey(value) : null;
+      if (!date || !Number.isFinite(date.getTime())) return;
+      if (typeof value === 'string' && dateKey(date) !== value) return;
+      setSelected(date);
+      setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+    };
+    applyDate(target.date);
+    setEditor(false);
+    setTodoComposerOpen(false);
+    setTodoBulkSelecting(false);
+    setSelectedTodoIds(new Set());
+    setBulkSelecting(false);
+    setSelectedEventIds(new Set());
+
+    if (focus?.kind === 'event') {
+      if (focus.source === 'personal') {
+        const event = events.find(item => item.id === focus.id);
+        if (event) {
+          applyDate(new Date(event.start_at));
+          openDeepLink({ tab: '日历' });
+          openEditor(event);
+          return;
+        }
+      } else {
+        const content = organizationCalendar.items.find(item => item.id === focus.id && item.kind === 'event');
+        if (content?.scheduledAt) {
+          applyDate(new Date(content.scheduledAt));
+          openDeepLink({ tab: '日历' });
+          openOrganizationEvent({
+            id: -content.id,
+            user_id: 0,
+            title: content.title,
+            start_at: content.scheduledAt,
+            notes: content.notes,
+            recurrence: null,
+            skipped_dates: [],
+            organization_name: content.organizationName,
+          });
+          return;
+        }
+      }
+    } else if (focus?.kind === 'todo') {
+      if (focus.source === 'personal') {
+        const todo = todos.find(item => item.id === focus.id);
+        openDeepLink({ tab: '待办' });
+        if (todo) openTodoEditor(todo);
+        return;
+      }
+      setFocusedOrganizationTodoId(focus.id);
+      openDeepLink({ tab: '组织', organizationSubpage: 'todos' });
+      return;
+    }
+
+    setFocusedOrganizationTodoId(null);
+    openDeepLink(target.route);
+  }, [pendingDeepLink, token, account?.id, events, todos, organizationCalendar.items, organizationCalendar.ready, organizationCalendar.error, openDeepLink, openEditor, openTodoEditor]);
+  useEffect(() => {
+    if (tab === '组织' && organizationSubpage === 'todos') return;
+    const waitingOrganizationTodo = pendingDeepLink?.focus?.source === 'organization'
+      && pendingDeepLink.focus.kind === 'todo';
+    if (!waitingOrganizationTodo) setFocusedOrganizationTodoId(null);
+  }, [tab, organizationSubpage, pendingDeepLink]);
   // 统一的页面身份：同一层级的所有页面共用同一套转场，不再各模块各写一份。
   const windowDimensions = useWindowDimensions();
   const screenWidth = windowDimensions.width;
@@ -203,17 +294,26 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 底部 tab 栏仅在这 5 个主页面显示；「统计」是从日历进入的独立页面，不算主页面。
   const PRIMARY_TABS: ReadonlyArray<string> = ['日历', '待办', '组织', '纪灵', '我的'];
   const isSubpageRoute = !PRIMARY_TABS.includes(tab)
-    || Boolean(profileSubpage || organizationSubpage || calendarSubpage || chatSubpage)
+    || Boolean(profileSubpage || organizationSubpage || calendarSubpage)
     || editor;
   const routeKey = [
     tab,
     profileSubpage ?? '',
     organizationSubpage ?? '',
     calendarSubpage ?? '',
-    chatSubpage ?? '',
     editor ? '日程编辑' : '',
   ].join('|');
   const profileController = useProfileController(token, account, setAccount, profileSubpage, handleCredentialChange);
+  const profileScrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
+  const lastProfileSubpage = useRef<string>('');
+  useEffect(() => {
+    const next = profileSubpage ?? '';
+    if (next === lastProfileSubpage.current) return;
+    lastProfileSubpage.current = next;
+    if (next) {
+      profileScrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [profileSubpage]);
   const { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, emailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, setEmailCodeSent, avatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, currentPhoneCooldown, newPhoneCooldown, realNameModal, setRealNameModal, setRealName, setIdNumber, setMetaInfo, realNameBusy, realNameWebVisible, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, refreshRealNameStatus } = profileController;
   function navigateProfileSubpage(nextPage: ProfileSubpage) {
     if (nextPage === '昵称修改') {
@@ -230,9 +330,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     navigateToRoute({ tab: '我的', profileSubpage: nextPage });
   }
   const [todoPickerStep, setTodoPickerStep] = useState<'date' | 'time'>('date');
-  const [imageChoiceVisible, setImageChoiceVisible] = useState(false);
-  const [imageDraftKind, setImageDraftKind] = useState<DraftKind>('event');
-  const imageRecognition = useImageRecognition(token);
   const [searchQuery, setSearchQuery] = useState('');
   const { chatMessages, chatDraft, setChatDraft, chatSending, chatError, chatConversations,
     activeConversationId, chatHistoryVisible, chatHistoryLoading, chatHistoryDrawerWidth,
@@ -552,7 +649,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { setBooting(true); void load(token).then(() => setLoadError(false)).catch(async error => { if (error instanceof ApiError && error.isUnauthorized) { await removeSessionToken(); setToken(null); setLoadError(false); } }).finally(() => setBooting(false)); }}><Text style={styles.primaryText}>重试</Text></Pressable>
   </SafeAreaView>;
   if (!token) return <LoginScreen policyAccepted={policyAccepted} consentDeclined={consentDeclined}
-    phone={phone} code={code} codeSending={codeSending} codeCooldown={codeCooldown} codeMessage={codeMessage}
+    phone={phone} code={code} password={password} loginMode={loginMode} setPassword={setPassword} setLoginMode={setLoginMode} codeSending={codeSending} codeCooldown={codeCooldown} codeMessage={codeMessage}
     error={error} ageConfirmed={ageConfirmed} busy={busy} permissionsBusy={permissionsBusy}
     legalPage={legalPage} legalPageTitles={LEGAL_PAGE_TITLES} legalPageUrls={LEGAL_PAGE_URLS}
     setPhone={setPhone} setCode={setCode} setError={setError} setCodeMessage={setCodeMessage} setLegalPage={setLegalPage}
@@ -567,7 +664,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const todoAttachmentDisabled = todoAttachmentBusy || todoAttachments.length >= ATTACHMENT_MAX_COUNT;
   // Android 状态栏高度：SafeAreaView 用 paddingTop 预留后，KAV 的 frame.y 会包含这段。
   const statusBarOffset = Platform.OS === 'android' ? (NativeStatusBar.currentHeight ?? 0) : 0;
-  return <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !chatSubpage && calendarSubpage !== '图片草稿' && !editor && <View style={styles.appHeader}>
+  return <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !editor && <View style={styles.appHeader}>
     {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color="#6b6b6b" /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput}/>{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color="#6b6b6b" /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color="#666666" /></Pressable></View>}
     {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
     {tab === '组织' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>组织</Text></View>}
@@ -576,7 +673,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color="#242424" /></Pressable>}
   </View>}
     <View style={{ flex: 1 }}>
-    {tab === '日历' ? (calendarSubpage === '图片草稿' ? <ImageDraftScreen token={sessionToken} kind={imageDraftKind} initialItems={imageRecognition.result?.items} onChooseAnother={() => { goBack(); imageRecognition.reset(); setImageChoiceVisible(true); }} onBack={goBack} onSaved={() => { imageRecognition.reset(); goBack(); Alert.alert('添加成功', imageDraftKind === 'event' ? '日程已添加。' : '待办已添加。'); }} reload={load} /> : editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onApply={draft => {
+    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onApply={draft => {
         if (draft.title) setTitle(draft.title);
         if (quickEntryDate(draft.time)) setStartAt(draft.time);
         if (draft.notes) setNotes(draft.notes);
@@ -634,13 +731,13 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
       selectedEventIds={selectedEventIds} bulkSelecting={bulkSelecting} bulkDeleting={bulkDeleting}
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
-      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} onImageDraft={AI_CHAT_ENABLED ? () => { if (imageRecognition.status === 'complete' && imageRecognition.result) { setImageDraftKind(imageRecognition.result.kind); navigateToRoute({ tab: '日历', calendarSubpage: '图片草稿' }); } else setImageChoiceVisible(true); } : undefined} recognition={{ status: imageRecognition.status, elapsed: imageRecognition.elapsed, error: imageRecognition.error, cancel: imageRecognition.reset }} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
+      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
-      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? chatSubpage ? <ImageDraftScreen token={sessionToken} kind={imageDraftKind} onBack={goBack} onSaved={() => { goBack(); Alert.alert('添加成功', imageDraftKind === 'event' ? '日程已添加。' : '待办已添加。'); }} reload={load} /> : <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
+      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} focusedTodoId={focusedOrganizationTodoId} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
       sending={chatSending} error={chatError} contextUsagePercent={contextUsagePercent}
       onDraftChange={setChatDraft} onSend={sendChat} /> : <>
       {profileSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}
-      <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+      <KeyboardAwareScrollView ref={profileScrollRef} contentContainerStyle={styles.content}>
       {!profileSubpage && <>
       <Pressable onPress={() => navigateProfileSubpage('个人资料')} style={styles.profileHero} accessibilityRole="button" accessibilityLabel="个人资料">
         <UserAvatar url={account?.avatar_url} size={48} boxSize={70} />
@@ -670,17 +767,13 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
       </>}
       {profileSubpage === '设置' && <>
-        <Text style={styles.profileSectionTitle}>日历</Text>
-        <View style={styles.profileCard}>
-          <NavRow
-            icon="calendar-sync-outline"
-            label="同步到系统日历"
-            value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'}
-            onPress={() => { void systemCalendar.toggle(); }}
-            last
-          />
-        </View>
-        <Text style={styles.profileHint}>开启后，个人日程会写入系统「时纪流」日历，范围为最近 30 天至未来 180 天；关闭或退出登录会删除已同步日程。</Text>
+        {systemCalendar.available && <>
+          <Text style={styles.profileSectionTitle}>日历</Text>
+          <View style={styles.profileCard}>
+            <NavRow icon="calendar-sync-outline" label="同步到系统日历" value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'} onPress={() => { void systemCalendar.toggle(); }} last />
+          </View>
+          <Text style={styles.profileHint}>开启后，日程和未完成待办会单向写入手机自带日历（待办按截止日全天显示）；关闭或退出登录会移除由时纪流写入的条目。</Text>
+        </>}
 
         {Platform.OS === 'android' && <>
           <Text style={styles.profileSectionTitle}>桌面</Text>
@@ -708,8 +801,12 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           <NavRow
             icon="view-dashboard-outline"
             label="顶部任务条"
-            value={taskBar.enabled ? (taskBar.running ? '已开启' : '等待授权') : '未开启'}
             onPress={() => navigateProfileSubpage('任务条')}
+          />
+          <NavRow
+            icon="help-circle-outline"
+            label="任务条困惑"
+            onPress={() => navigateProfileSubpage('任务条困惑')}
             last
           />
         </View>
@@ -733,17 +830,34 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       {profileSubpage === '账号密码' && !!sessionToken && <PersonalPasswordPage token={sessionToken} onChanged={() => void handleCredentialChange('password-change')} />}
       {profileSubpage === '任务条' && <TaskBarSettingsScreen
         available={taskBar.available}
-        enabled={taskBar.enabled}
+        desktopEnabled={taskBar.desktopEnabled}
+        statusEnabled={taskBar.statusEnabled}
         busy={taskBar.busy}
         running={taskBar.running}
         overlayPermission={taskBar.overlayPermission}
         usageAccess={taskBar.usageAccess}
         notificationsAllowed={taskBar.notificationsAllowed}
-        itemCount={taskBar.itemCount}
-        onToggle={taskBar.setEnabled}
+        lockScreenHideTitles={taskBar.lockScreenHideTitles}
+        pendingCount={taskBar.pendingCount}
+        onToggleDesktop={taskBar.setDesktopEnabled}
+        onToggleStatus={taskBar.setStatusEnabled}
         onRequestOverlay={taskBar.requestOverlayPermission}
         onRequestUsage={taskBar.requestUsagePermission}
         onRequestNotification={taskBar.requestNotificationPermission}
+        onRestart={taskBar.restart}
+        onToggleLockScreenPrivacy={taskBar.setLockScreenPrivacy}
+        onRetryPending={taskBar.retryPendingCompletions}
+        onOpenHelp={() => navigateProfileSubpage('任务条困惑')}
+      />}
+      {profileSubpage === '任务条困惑' && <TaskBarHelpScreen
+        enabled={taskBar.enabled}
+        desktopEnabled={taskBar.desktopEnabled}
+        statusEnabled={taskBar.statusEnabled}
+        running={taskBar.running}
+        overlayPermission={taskBar.overlayPermission}
+        usageAccess={taskBar.usageAccess}
+        notificationsAllowed={taskBar.notificationsAllowed}
+        itemCount={taskBar.itemCount}
       />}
       {profileSubpage === '加入租户' && !!sessionToken && <JoinTenantPage
         token={sessionToken}
@@ -928,7 +1042,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 <SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
     <DateTimePickerSheet target={pickerTarget} value={pickerValue} minimumDate={pickerTarget === 'recurrenceEnd' ? recurrenceEndMinimum : undefined} onChange={setPickerValue} onCancel={() => setPickerTarget(null)} onConfirm={() => { applyPickerValue(pickerValue); setPickerTarget(null); }} />
     <RealNameDialogs state={profileController} screenWidth={screenWidth} statusBarOffset={statusBarOffset} />
-    <ImageDraftChoice visible={imageChoiceVisible} onClose={() => setImageChoiceVisible(false)} onSelect={(kind, source) => { setTimeout(() => { void imageRecognition.start(kind, source); }, 350); }} />
     <DateTimePickerSheet
       title={todoPickerStep === 'date' ? '选择日期' : '选择时间'}
       target={todoDatePickerOpen ? (todoPickerStep === 'date' ? 'startDate' : 'startTime') : null}

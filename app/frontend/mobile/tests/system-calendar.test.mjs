@@ -1,108 +1,130 @@
-// 系统日历同步的纯函数规则：发生窗口、重复/跳过、差量增删改与状态解析。
+// 系统日历单向导出的纯函数规则：字段转换、RRULE、待办全天与回填窗口。
 import assert from 'node:assert/strict';
 import {
-  SYSTEM_CALENDAR_MAX_OCCURRENCES,
-  SYSTEM_CALENDAR_TITLE,
-  parseSystemCalendarState,
-  planSystemCalendarOccurrences,
-  planSystemCalendarSync,
-  systemCalendarLocation,
+  SYSTEM_CALENDAR_BACKFILL_DAYS_BACK,
+  SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD,
+  SYSTEM_CALENDAR_DURATION_MS,
+  SYSTEM_CALENDAR_TASK_DEFAULT_END_MS,
+  SYSTEM_CALENDAR_TIMEZONE,
+  buildSystemCalendarEvent,
+  buildSystemCalendarTask,
+  isSystemCalendarEventInBackfillRange,
+  isSystemCalendarTaskInBackfillRange,
+  recurrenceToRrule,
+  systemCalendarBackfillWindow,
 } from '../src/features/calendar/systemCalendarPlan.ts';
-import { addDays, dateKey } from '../src/features/calendar/schedule.ts';
 
-const now = new Date(2026, 11, 12, 9, 0, 0);
-const event = (overrides) => ({
-  id: 1,
+const event = (overrides = {}) => ({
+  id: 42,
   user_id: 1,
-  title: '会议',
-  start_at: new Date(2026, 11, 12, 10, 0, 0).toISOString(),
-  notes: null,
-  place_name: null,
-  address: null,
+  title: '项目例会',
+  start_at: '2026-11-09T10:00:00+08:00',
+  notes: '带上周报',
+  place_name: '教学楼 A',
+  address: '××路 1 号',
   recurrence: null,
   skipped_dates: [],
   ...overrides,
 });
 
-// 窗口：最近 30 天到未来 180 天。窗口外的单次日程不写入。
-const inside = event({ id: 1, title: '今天' });
-const recent = event({ id: 2, title: '上周', start_at: addDays(now, -10).toISOString() });
-const tooOld = event({ id: 3, title: '上个月', start_at: addDays(now, -40).toISOString() });
-const tooFar = event({ id: 4, title: '明年', start_at: addDays(now, 200).toISOString() });
-const plan = planSystemCalendarOccurrences([inside, recent, tooOld, tooFar], now);
-assert.deepEqual(plan.occurrences.map(item => item.eventId), [2, 1]);
-assert.equal(plan.truncated, false);
-
-// 日程按时间点写入，开始时间和结束时间相同；地点名称和详细地址合并；备注去除首尾空白。
-const detailed = event({
-  id: 5,
-  title: '评审',
-  place_name: ' 三号楼 ',
-  address: ' 三楼会议室 ',
-  notes: ' 带上文档 ',
+const todo = (overrides = {}) => ({
+  id: 7,
+  user_id: 1,
+  title: '交实验报告',
+  completed: false,
+  due_at: '2026-11-12T18:00:00+08:00',
+  place_name: '实验楼',
+  ...overrides,
 });
-const detailedPlan = planSystemCalendarOccurrences([detailed], now);
-const first = detailedPlan.occurrences[0];
-assert.equal(first.end.getTime(), first.start.getTime());
-assert.equal(first.location, '三号楼 · 三楼会议室');
-assert.equal(first.notes, '带上文档');
-assert.equal(systemCalendarLocation(event({ place_name: '', address: null })), null);
 
-// 重复日程按发生展开，跳过日期不写入；按次数结束的规则只产生指定次数。
-const recurring = event({
-  id: 6,
-  title: '站会',
-  start_at: new Date(2026, 11, 12, 10, 0, 0).toISOString(),
-  recurrence: { interval: 1, unit: 'day', end_type: 'count', end_value: 10 },
-  skipped_dates: [dateKey(addDays(now, 1))],
+// 日程转原生模块字段：默认 60 分钟、非全天、地点/备注原样带过去。
+const payload = buildSystemCalendarEvent(event());
+assert.equal(payload.eventId, 42);
+assert.equal(payload.title, '项目例会');
+assert.equal(payload.startMillis, Date.parse('2026-11-09T10:00:00+08:00'));
+assert.equal(payload.endMillis, payload.startMillis);
+assert.equal(SYSTEM_CALENDAR_DURATION_MS, 0);
+assert.equal(payload.allDay, false);
+assert.equal(payload.timezone, SYSTEM_CALENDAR_TIMEZONE);
+assert.equal(payload.rrule, '');
+assert.equal(payload.description, '带上周报');
+assert.equal(payload.locationName, '教学楼 A');
+assert.equal(payload.locationAddress, '××路 1 号');
+assert.throws(() => buildSystemCalendarEvent(event({ start_at: 'not-a-date' })));
+
+// 重复规则转 RFC 5545 RRULE（整条系列导出，而不是展开成几十条）。
+assert.equal(
+  recurrenceToRrule({ interval: 2, unit: 'day', end_type: 'count', end_value: 10 }),
+  'FREQ=DAILY;INTERVAL=2;COUNT=10',
+);
+assert.equal(
+  recurrenceToRrule({ interval: 1, unit: 'week', end_type: 'date', end_value: '2026-12-31' }),
+  'FREQ=WEEKLY;UNTIL=20261231',
+);
+assert.equal(
+  recurrenceToRrule({ interval: 1, unit: 'month', end_type: 'never' }),
+  'FREQ=MONTHLY',
+);
+assert.equal(
+  buildSystemCalendarEvent(event({
+    recurrence: { interval: 3, unit: 'year', end_type: 'count', end_value: 4 },
+  })).rrule,
+  'FREQ=YEARLY;INTERVAL=3;COUNT=4',
+);
+
+// 有截止时间的未完成待办按截止日整天导出。
+const dueTask = buildSystemCalendarTask(todo());
+assert.equal(dueTask?.eventId, -7);
+assert.equal(dueTask?.allDay, true);
+assert.equal(dueTask?.startMillis, Date.UTC(2026, 10, 12));
+assert.equal(dueTask?.endMillis - dueTask.startMillis, 24 * 60 * 60_000);
+assert.ok(dueTask?.description.includes('来自时纪流 · 待办（截止 2026-11-12 18:00）'));
+assert.equal(dueTask?.locationName, '实验楼');
+
+// 没有截止时间的待办从今天开始、持续显示一年。
+const ongoingNow = new Date('2026-11-18T09:30:00+08:00');
+const ongoing = buildSystemCalendarTask(todo({ due_at: null }), ongoingNow);
+assert.equal(ongoing?.startMillis, Date.UTC(2026, 10, 18));
+assert.equal(ongoing?.endMillis - ongoing.startMillis, SYSTEM_CALENDAR_TASK_DEFAULT_END_MS);
+assert.ok(ongoing?.description.includes('未设置截止时间，从今天起持续显示'));
+
+// 已完成、坏日期的待办不导出。
+assert.equal(buildSystemCalendarTask(todo({ completed: true })), null);
+assert.equal(buildSystemCalendarTask(todo({ due_at: 'not-a-date' })), null);
+
+// 回填窗口：往前 30 天零点到往后 365 天结束。
+assert.equal(SYSTEM_CALENDAR_BACKFILL_DAYS_BACK, 30);
+assert.equal(SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD, 365);
+const now = new Date(2026, 10, 9, 10, 0, 0);
+const window = systemCalendarBackfillWindow(now);
+assert.equal(window.start.getFullYear(), 2026);
+assert.equal(window.start.getMonth(), 9);
+assert.equal(window.start.getDate(), 10);
+assert.equal(window.start.getHours(), 0);
+assert.equal(window.end.getFullYear(), 2027);
+assert.equal(window.end.getMonth(), 10);
+assert.equal(window.end.getDate(), 9);
+assert.equal(window.end.getHours(), 23);
+
+// 回填范围内的日程：单次按开始时间过滤；重复日程只要窗口内有发生就导出；组织日程不写入。
+assert.equal(isSystemCalendarEventInBackfillRange(event({ start_at: new Date(2026, 10, 9, 10).toISOString() }), window.start, window.end), true);
+assert.equal(isSystemCalendarEventInBackfillRange(event({ start_at: new Date(2024, 0, 1, 10).toISOString() }), window.start, window.end), false);
+assert.equal(isSystemCalendarEventInBackfillRange(event({ organization_name: '某组织' }), window.start, window.end), false);
+const longRecurring = event({
+  start_at: new Date(2026, 0, 1, 10).toISOString(),
+  recurrence: { interval: 1, unit: 'day', end_type: 'count', end_value: 10000 },
 });
-const recurringPlan = planSystemCalendarOccurrences([recurring], now);
-assert.equal(recurringPlan.occurrences.length, 9);
-assert.equal(recurringPlan.occurrences.some(item => dateKey(item.start) === dateKey(addDays(now, 1))), false);
-assert.equal(recurringPlan.occurrences.some(item => item.eventId === 6 && item.title === '站会'), true);
-
-// 组织日程不写入个人系统日历。
-const organization = event({ id: 7, organization_name: '某组织' });
-assert.equal(planSystemCalendarOccurrences([organization], now).occurrences.length, 0);
-
-// 大量重复日程超过总量上限时截断并标记，避免一次写入数千条系统事件。
-const daily = Array.from({ length: 5 }, (_, index) => event({
-  id: 10 + index,
-  title: `每日${index}`,
-  recurrence: { interval: 1, unit: 'day', end_type: 'never' },
-}));
-const capped = planSystemCalendarOccurrences(daily, now);
-assert.equal(capped.occurrences.length, SYSTEM_CALENDAR_MAX_OCCURRENCES);
-assert.equal(capped.truncated, true);
-
-// 差量：相同键且指纹相同不动；标题变化更新；消失的发生删除；新增的发生创建。
-const base = planSystemCalendarOccurrences([detailed], now).occurrences[0];
-const entries = {
-  [base.key]: { systemId: 'sys-1', fingerprint: base.fingerprint },
-  'old:1': { systemId: 'sys-old', fingerprint: 'old' },
-};
-const unchanged = planSystemCalendarSync([base], entries);
-assert.deepEqual(unchanged, [{ type: 'delete', key: 'old:1', systemId: 'sys-old' }]);
-
-const renamed = planSystemCalendarOccurrences([{ ...detailed, title: '新评审' }], now).occurrences[0];
-const changed = planSystemCalendarSync([renamed], {
-  [base.key]: { systemId: 'sys-1', fingerprint: base.fingerprint },
+assert.equal(isSystemCalendarEventInBackfillRange(longRecurring, window.start, window.end), true);
+const endedRecurring = event({
+  start_at: new Date(2026, 0, 1, 10).toISOString(),
+  recurrence: { interval: 1, unit: 'week', end_type: 'date', end_value: '2026-09-01' },
 });
-assert.deepEqual(changed, [{ type: 'update', occurrence: renamed, systemId: 'sys-1' }]);
+assert.equal(isSystemCalendarEventInBackfillRange(endedRecurring, window.start, window.end), false);
 
-const added = planSystemCalendarSync([base], {});
-assert.deepEqual(added, [{ type: 'create', occurrence: base }]);
-
-// 状态解析：损坏/缺字段视为无效，合法结构可往返。
-const state = { calendarId: 'cal-1', accountId: 7, entries: { '1:2': { systemId: 'sys-1', fingerprint: 'f' } } };
-assert.deepEqual(parseSystemCalendarState(JSON.stringify(state)), state);
-assert.equal(parseSystemCalendarState('not json'), null);
-assert.equal(parseSystemCalendarState(JSON.stringify({ calendarId: 'c', accountId: 1, entries: [] })), null);
-assert.equal(parseSystemCalendarState(JSON.stringify({ calendarId: 'c', accountId: '1', entries: {} })), null);
-assert.equal(parseSystemCalendarState(JSON.stringify({ calendarId: '', accountId: 1, entries: {} })), null);
-assert.equal(parseSystemCalendarState(JSON.stringify({ calendarId: 'c', accountId: 1, entries: { a: { systemId: '' } } })), null);
-
-// 日历名称固定，避免用户误删其他日历。
-assert.equal(SYSTEM_CALENDAR_TITLE, '时纪流');
+// 回填范围内的待办：有截止时间看窗口，没有截止时间始终包含，已完成不包含。
+assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: new Date(2026, 10, 12, 18).toISOString() }), window.start, window.end), true);
+assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: new Date(2028, 0, 1, 9).toISOString() }), window.start, window.end), false);
+assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: null }), window.start, window.end), true);
+assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: null, completed: true }), window.start, window.end), false);
 
 console.log('system calendar tests passed');

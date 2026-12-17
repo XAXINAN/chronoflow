@@ -1,75 +1,76 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import type { EventItem } from '../../shared/models/api';
-import { SYSTEM_CALENDAR_WINDOW_LABEL } from './systemCalendarPlan';
+import type { EventItem, TodoItem } from '../../shared/models/api';
 import {
-  clearSystemCalendarData,
-  readSystemCalendarEnabled,
+  backfillSystemCalendar,
+  clearSystemCalendarEvents,
   requestSystemCalendarPermission,
-  syncSystemCalendar,
-  writeSystemCalendarEnabled,
-} from './systemCalendarSync';
+  setSystemCalendarEnabled,
+  systemCalendarAvailable,
+  systemCalendarEnabled,
+} from './systemCalendar';
 
 export type SystemCalendarController = {
+  available: boolean;
   enabled: boolean;
   busy: boolean;
   toggle: () => Promise<void>;
 };
 
 /**
- * 系统日历同步的界面状态。开关保存在本机；开启后数据加载/变化时
- * 自动做增量同步，关闭、退出登录或切换账号时删除专用日历。
+ * 系统日历同步的界面状态（旧版原生 CalendarSyncModule 模式）。
+ *
+ * 开关保存在本机；开启时申请日历权限并回填时间窗内的日程与待办，
+ * 新建/修改/删除由各业务入口直接写入原生模块；关闭或退出登录时移除由时纪流写入的条目。
  */
-export function useSystemCalendar(events: EventItem[], accountId: number | null): SystemCalendarController {
+export function useSystemCalendar(
+  events: EventItem[],
+  todos: TodoItem[],
+  accountId: number | null,
+): SystemCalendarController {
   const Alert = useAppDialog();
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const permissionAlertShown = useRef(false);
-  const truncatedAlertShown = useRef(false);
+  const lastAutoAccount = useRef<string | null>(null);
+  const available = systemCalendarAvailable();
 
   useEffect(() => {
     let active = true;
-    readSystemCalendarEnabled()
+    systemCalendarEnabled()
       .then(value => { if (active) setEnabled(value); })
       .catch(() => {})
       .finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, []);
 
+  // 登录后 / 切换账号后恢复：之前已开启过同步时，把新会话的数据重新回填一次。
   useEffect(() => {
-    if (!ready || !enabled || accountId == null) return;
-    let active = true;
-    void syncSystemCalendar(events, accountId).then(result => {
-      if (!active) return;
-      if (result.permissionDenied && !permissionAlertShown.current) {
-        permissionAlertShown.current = true;
-        Alert.alert(
-          '无法访问系统日历',
-          '系统日历权限已关闭，日程无法同步。请在系统设置中允许时纪流访问日历，或关闭此同步。',
-          [
-            { text: '稍后', style: 'cancel' },
-            { text: '打开系统设置', onPress: () => { void Linking.openSettings().catch(() => {}); } },
-          ],
-        );
-      }
-      if (result.truncated && !truncatedAlertShown.current) {
-        truncatedAlertShown.current = true;
-        Alert.alert(
-          '部分日程未同步',
-          `同步数量超过上限，只写入了较近的日程。${SYSTEM_CALENDAR_WINDOW_LABEL}以外的日程不会写入系统日历。`,
-        );
-      }
-    }).catch(() => {
-      // 后台同步失败不打断主流程，下次加载数据时自动重试。
+    if (accountId == null) { lastAutoAccount.current = null; return; }
+    if (!ready || !enabled || !available) return;
+    const key = String(accountId);
+    if (lastAutoAccount.current === key) return;
+    lastAutoAccount.current = key;
+    void backfillSystemCalendar(events, todos).catch(() => {
+      // Allow a later data refresh to retry failed migration or backfill.
+      if (lastAutoAccount.current === key) lastAutoAccount.current = null;
     });
-    return () => { active = false; };
-  }, [ready, enabled, accountId, events, Alert]);
+  }, [ready, enabled, accountId, available, events, todos]);
+
+  useEffect(() => {
+    if (!enabled) {
+      lastAutoAccount.current = null;
+    }
+  }, [enabled]);
 
   const toggle = useCallback(async () => {
     if (busy) return;
     if (!enabled) {
+      if (!available) {
+        Alert.alert('当前版本不支持同步到系统日历', '请在 Android 手机上安装带系统日历能力的版本后重试。');
+        return;
+      }
       setBusy(true);
       try {
         const granted = await requestSystemCalendarPermission();
@@ -84,15 +85,30 @@ export function useSystemCalendar(events: EventItem[], accountId: number | null)
           );
           return;
         }
-        await writeSystemCalendarEnabled(true);
+        if (accountId != null) {
+          lastAutoAccount.current = String(accountId);
+        }
+        await setSystemCalendarEnabled(true);
         setEnabled(true);
-        if (accountId != null) await syncSystemCalendar(events, accountId);
+        const result = await backfillSystemCalendar(events, todos);
         Alert.alert(
           '已开启系统日历同步',
-          `个人日程会写入系统「时纪流」日历，标题、时间、地点和备注会一并同步，每条日程的开始时间和结束时间相同。同步范围是${SYSTEM_CALENDAR_WINDOW_LABEL}，修改或删除日程后会在下次打开或回到应用时更新。`,
+          `已同步 ${result.exported} 条日程和待办到系统日历。日程和未完成待办会单向写入手机自带日历；待办按截止日全天显示。`,
         );
+        if (result.failed > 0) {
+          Alert.alert(
+            '部分日程没有同步',
+            `有 ${result.failed} 条写入失败。已同步成功的条目不受影响，之后新建或修改的日程仍会继续写入。`,
+          );
+        }
       } catch (error) {
-        Alert.alert('开启失败', error instanceof Error ? error.message : '请稍后重试。');
+        await setSystemCalendarEnabled(false);
+        setEnabled(false);
+        lastAutoAccount.current = null;
+        Alert.alert(
+          '没有开启系统日历同步',
+          error instanceof Error ? error.message : '请检查日历权限后重试',
+        );
       } finally {
         setBusy(false);
       }
@@ -101,18 +117,19 @@ export function useSystemCalendar(events: EventItem[], accountId: number | null)
 
     Alert.alert(
       '关闭系统日历同步',
-      '将删除系统「时纪流」日历及其中已同步的日程。App 内的日程不会受影响。',
+      '将移除由时纪流写入手机系统日历的日程和待办，不会删除您自己记在系统日历里的内容。App 内的日程不会受影响。',
       [
         { text: '取消', style: 'cancel' },
         {
-          text: '关闭并删除',
+          text: '关闭并移除',
           style: 'destructive',
           onPress: () => { void (async () => {
             setBusy(true);
             try {
-              await writeSystemCalendarEnabled(false);
+              if (!(await clearSystemCalendarEvents())) throw new Error('未能清理系统日历，请检查权限后重试。');
+              await setSystemCalendarEnabled(false);
+              lastAutoAccount.current = null;
               setEnabled(false);
-              await clearSystemCalendarData();
             } catch (error) {
               Alert.alert('关闭未完成', error instanceof Error ? error.message : '请稍后重试。');
             } finally {
@@ -122,7 +139,7 @@ export function useSystemCalendar(events: EventItem[], accountId: number | null)
         },
       ],
     );
-  }, [Alert, accountId, busy, enabled, events]);
+  }, [Alert, accountId, available, busy, enabled, events, todos]);
 
-  return { enabled, busy, toggle };
+  return { available, enabled, busy, toggle };
 }

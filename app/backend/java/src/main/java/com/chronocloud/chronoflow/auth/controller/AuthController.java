@@ -18,7 +18,8 @@ import com.chronocloud.chronoflow.auth.model.AuthRequests.*;
 @RestController
 public class AuthController {
     private final AuthService service;
-    public AuthController(AuthService service) { this.service = service; }
+    private final com.chronocloud.chronoflow.department.service.PersonalPasswordService passwords;
+    public AuthController(AuthService service, com.chronocloud.chronoflow.department.service.PersonalPasswordService passwords) { this.service = service; this.passwords = passwords; }
     @PostMapping("/auth/request-code")
     public Map<String,Object> requestCode(@Valid @RequestBody OtpRequest body, HttpServletRequest request) { return service.requestCode(body,request.getRemoteAddr()); }
     @PostMapping("/auth/phone-change/request-code")
@@ -31,6 +32,12 @@ public class AuthController {
     public Map<String,Object> verifyEmailCode(@Valid @RequestBody EmailCodeVerifyRequest body) { return service.verifyEmailCode(userId(),body); }
     @PostMapping("/auth/verify")
     public Map<String,Object> verify(@Valid @RequestBody OtpVerifyRequest body) { return service.verify(body); }
+    @PostMapping("/auth/password")
+    public Map<String,Object> password(@Valid @RequestBody PasswordLoginRequest body, HttpServletRequest request) {
+        if (!body.age_confirmed() || body.legal_policy_version().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请确认年龄声明并同意当前用户协议和隐私政策");
+        var authenticated = passwords.authenticateUser(body.phone(), body.password(), request.getRemoteAddr());
+        return service.passwordLogin(body, authenticated.userId(), authenticated.version());
+    }
     @PostMapping("/auth/consent")
     public Map<String,Object> consent(@Valid @RequestBody ConsentRequest body) { return service.recordConsent(userId(), body); }
     @PostMapping("/auth/logout")

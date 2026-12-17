@@ -159,6 +159,18 @@ public class AuthService {
                 "user", Map.of("id", user.id(), "phone", user.phone()));
     }
 
+    @Transactional
+    public Map<String,Object> passwordLogin(PasswordLoginRequest body, long userId, long tokenVersion) {
+        AuthMapper.UserRow user = mapper.findByPhone(body.phone().strip());
+        if (user == null || user.id() != userId || user.disabled()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "手机号或密码错误");
+        Instant now = Instant.now();
+        mapper.updateConsent(userId, body.legal_policy_version(), sqlTime(now));
+        JwtClaimsSet claims = JwtClaimsSet.builder().subject(Long.toString(userId)).id(UUID.randomUUID().toString())
+                .claim("type", "user").claim("ver", tokenVersion).issuedAt(now).expiresAt(now.plus(30, ChronoUnit.DAYS)).build();
+        String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).type("JWT").build(), claims)).getTokenValue();
+        return Map.of("access_token", token, "token_type", "bearer", "user", Map.of("id", userId, "phone", user.phone()));
+    }
+
     /**
      * Records a re-acceptance of the legal policy for an already authenticated
      * user. Older acceptances never overwrite a newer stored acceptance

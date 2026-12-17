@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { back, canGoBack, canNavigate, initialNavigation, navigate, navigateTab, routeTitle } from './navigation';
+import { back, canGoBack, canNavigate, deepLinkNavigation, initialNavigation, navigate, navigateTab, routeTitle } from './navigation';
 import type { AppTab, NavigationState, ProfileSubpage, RouteInput } from './navigation';
 export type { ProfileSubpage, OrganizationSubpage } from './navigation';
 
@@ -27,6 +27,13 @@ export function useAppNavigation(onLeaveTodos: () => void) {
       return navigateTab(current, tab);
     });
   }
+  /** 外部深链入口：直接替换到目标页面，避免残留上一次停留的标签或子页面。 */
+  function openDeepLink(route: RouteInput) {
+    setState(current => {
+      leave(current);
+      return deepLinkNavigation(route);
+    });
+  }
   function goBack() {
     setState(current => {
       if (!canGoBack(current)) return current;
@@ -41,12 +48,11 @@ export function useAppNavigation(onLeaveTodos: () => void) {
     profileSubpage: state.current.profileSubpage as ProfileSubpage | null,
     organizationSubpage: state.current.organizationSubpage,
     calendarSubpage: state.current.calendarSubpage,
-    chatSubpage: state.current.chatSubpage ?? null,
     routeHistory: state.history,
     navigationDirection: state.direction,
     title: routeTitle(state.current),
     showBack,
     canGoBack: canGoBack(state),
-    navigateToRoute, navigateTab: navigateTabTo, goBack, resetNavigation,
+    navigateToRoute, navigateTab: navigateTabTo, openDeepLink, goBack, resetNavigation,
   };
 }

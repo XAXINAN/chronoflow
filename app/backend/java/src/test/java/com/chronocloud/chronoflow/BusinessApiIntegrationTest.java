@@ -367,6 +367,16 @@ class BusinessApiIntegrationTest {
         personalPassword.requestCode(member,"127.0.0.9");
         personalPassword.setPassword(member,"123456","my-long-password");
         assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> personalPassword.authenticate("13800139832","my-long-password","127.0.0.10"));
+        var ordinary = postOnce("/auth/password", Map.of("phone", "13800139832", "password", "my-long-password", "age_confirmed", true, "legal_policy_version", "2026-01"));
+        assertEquals(HttpStatus.OK, ordinary.getStatusCode(), ordinary.getBody());
+        String ordinaryToken = json(ordinary).get("access_token").asText();
+        assertEquals(HttpStatus.OK, get("/auth/me", ordinaryToken).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, postOnce("/auth/password", Map.of("phone", "13800139832", "password", "wrong-password", "age_confirmed", true, "legal_policy_version", "2026-01")).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, postOnce("/auth/password", Map.of("phone", "13800139832", "password", "my-long-password", "age_confirmed", false, "legal_policy_version", "2026-01")).getStatusCode());
+        personalPassword.requestCode(member,"127.0.0.9");
+        personalPassword.setPassword(member,"123456","new-long-password");
+        assertEquals(HttpStatus.UNAUTHORIZED, get("/auth/me", ordinaryToken).getStatusCode());
+
     }
 
     @Test

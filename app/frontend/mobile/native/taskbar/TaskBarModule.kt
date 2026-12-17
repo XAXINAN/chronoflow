@@ -4,6 +4,8 @@ import android.app.AppOpsManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
@@ -81,23 +83,82 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
     }
 
     @ReactMethod
-    fun startOverlay(promise: Promise) {
+    fun getDisplayModes(promise: Promise) {
         try {
-            if (!Settings.canDrawOverlays(context)) {
+            val current = Arguments.createMap().apply {
+                putBoolean("desktopEnabled", TaskBarStore.isDesktopEnabled(context))
+                putBoolean("statusEnabled", TaskBarStore.isStatusEnabled(context))
+                putBoolean("configured", TaskBarStore.isDisplayModeConfigured(context))
+                putBoolean("userStopped", TaskBarStore.isUserStopped(context))
+                putBoolean("running", TaskBarOverlayService.isRunning())
+                putBoolean("overlayPermission", Settings.canDrawOverlays(context))
+            }
+            promise.resolve(current)
+        } catch (error: Exception) {
+            promise.reject("E_TASKBAR_MODES", error.message ?: "读取任务条显示入口失败", error)
+        }
+    }
+
+    @ReactMethod
+    fun setDisplayModes(desktopEnabled: Boolean, statusEnabled: Boolean, userInitiated: Boolean, promise: Promise) {
+        try {
+            if (!userInitiated && TaskBarStore.isUserStopped(context)) {
                 promise.resolve(false)
                 return
             }
-            // 用户主动从设置里开启时，清除上一次通过悬浮条/通知停止留下的标记。
-            TaskBarStore.setUserStopped(context, false)
-            TaskBarStore.setWanted(context, true)
-            if (TaskBarOverlayService.start(context)) {
+            if (!desktopEnabled && !statusEnabled) {
+                TaskBarStore.setDisplayModes(context, false, false)
+                if (userInitiated) TaskBarStore.setUserStopped(context, true)
+                TaskBarOverlayService.stop(context)
                 promise.resolve(true)
+                return
+            }
+            if (userInitiated) TaskBarStore.setUserStopped(context, false)
+            TaskBarStore.setDisplayModes(context, desktopEnabled, statusEnabled)
+            if (!TaskBarOverlayService.canRun(context)) {
+                // 只开桌面悬浮条但尚未授权悬浮窗时，保留用户选择并等待授权后恢复；此时不空跑服务。
+                TaskBarOverlayService.stop(context)
+                promise.resolve(true)
+                return
+            }
+            if (TaskBarOverlayService.isRunning()) {
+                TaskBarOverlayService.refresh(context)
+                promise.resolve(true)
+            } else if (TaskBarOverlayService.start(context)) {
+                resolveWhenStarted(promise, START_WAIT_ATTEMPTS)
             } else {
-                TaskBarStore.setWanted(context, false)
                 promise.reject("E_TASKBAR_START", "系统拒绝了任务条后台服务，请检查自启动和后台运行权限。")
             }
         } catch (error: Exception) {
-            TaskBarStore.setWanted(context, false)
+            promise.reject("E_TASKBAR_MODES", error.message ?: "保存任务条显示入口失败", error)
+        }
+    }
+
+    @ReactMethod
+    fun startOverlay(userInitiated: Boolean, promise: Promise) {
+        try {
+            // 只有用户明确打开开关时才清除“用户已停止”，后台同步不能把任务条偷偷拉起来。
+            if (userInitiated) {
+                if (!TaskBarStore.isWanted(context)) {
+                    promise.resolve(false)
+                    return
+                }
+                TaskBarStore.setUserStopped(context, false)
+            }
+            if (TaskBarStore.isUserStopped(context) || !TaskBarStore.isWanted(context)) {
+                promise.resolve(false)
+                return
+            }
+            if (!TaskBarOverlayService.canRun(context)) {
+                promise.resolve(false)
+                return
+            }
+            if (TaskBarOverlayService.start(context)) {
+                resolveWhenStarted(promise, START_WAIT_ATTEMPTS)
+            } else {
+                promise.reject("E_TASKBAR_START", "系统拒绝了任务条后台服务，请检查自启动和后台运行权限。")
+            }
+        } catch (error: Exception) {
             promise.reject("E_TASKBAR_START", error.message ?: "任务条启动失败", error)
         }
     }
@@ -105,7 +166,8 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
     @ReactMethod
     fun stopOverlay(promise: Promise) {
         try {
-            TaskBarStore.setWanted(context, false)
+            TaskBarStore.setDisplayModes(context, false, false)
+            TaskBarStore.setUserStopped(context, true)
             TaskBarOverlayService.stop(context)
             promise.resolve(true)
         } catch (error: Exception) {
@@ -119,11 +181,31 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
     }
 
     @ReactMethod
-    fun consumeUserStopped(promise: Promise) {
+    fun isUserStopped(promise: Promise) {
         try {
-            promise.resolve(TaskBarStore.consumeUserStopped(context))
+            promise.resolve(TaskBarStore.isUserStopped(context))
         } catch (error: Exception) {
             promise.reject("E_TASKBAR_STOPPED", error.message ?: "读取任务条关闭状态失败", error)
+        }
+    }
+
+    @ReactMethod
+    fun getLockScreenPrivacy(promise: Promise) {
+        try {
+            promise.resolve(TaskBarStore.isLockScreenHideTitles(context))
+        } catch (error: Exception) {
+            promise.reject("E_TASKBAR_PRIVACY", error.message ?: "读取锁屏隐私设置失败", error)
+        }
+    }
+
+    @ReactMethod
+    fun setLockScreenPrivacy(hideTitles: Boolean, promise: Promise) {
+        try {
+            TaskBarStore.setLockScreenHideTitles(context, hideTitles)
+            TaskBarOverlayService.refresh(context)
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("E_TASKBAR_PRIVACY", error.message ?: "保存锁屏隐私设置失败", error)
         }
     }
 
@@ -151,15 +233,37 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
         val payload = Arguments.createMap().apply {
             putString("module", NAME)
             putBoolean("wanted", TaskBarStore.isWanted(context))
+            putBoolean("desktopEnabled", TaskBarStore.isDesktopEnabled(context))
+            putBoolean("statusEnabled", TaskBarStore.isStatusEnabled(context))
+            putBoolean("configured", TaskBarStore.isDisplayModeConfigured(context))
+            putBoolean("canRun", TaskBarOverlayService.canRun(context))
+            putBoolean("userStopped", TaskBarStore.isUserStopped(context))
             putBoolean("running", TaskBarOverlayService.isRunning())
             putBoolean("overlayPermission", Settings.canDrawOverlays(context))
             putBoolean("usageAccess", hasUsageAccess())
+            putBoolean("lockScreenHideTitles", TaskBarStore.isLockScreenHideTitles(context))
             putInt("pendingCompletions", TaskBarStore.pending(context).length())
             putString("manufacturer", Build.MANUFACTURER ?: "")
             putString("model", Build.MODEL ?: "")
             putInt("sdk", Build.VERSION.SDK_INT)
         }
         promise.resolve(payload)
+    }
+
+    /** 服务在 native 模块线程启动后，主线程还需要执行 onCreate；等它真正 active 再回报 JS。 */
+    private fun resolveWhenStarted(promise: Promise, attemptsLeft: Int) {
+        if (TaskBarOverlayService.isRunning()) {
+            promise.resolve(true)
+            return
+        }
+        if (attemptsLeft <= 0 || TaskBarStore.isUserStopped(context) || !TaskBarStore.isWanted(context) || !TaskBarOverlayService.canRun(context)) {
+            promise.resolve(false)
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed(
+            { resolveWhenStarted(promise, attemptsLeft - 1) },
+            START_WAIT_INTERVAL_MS,
+        )
     }
 
     private fun hasUsageAccess(): Boolean {
@@ -183,5 +287,7 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
 
     companion object {
         const val NAME = "ChronoflowTaskBar"
+        private const val START_WAIT_ATTEMPTS = 100
+        private const val START_WAIT_INTERVAL_MS = 50L
     }
 }

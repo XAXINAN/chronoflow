@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
 
 from .config import settings
-from .routers import system
+from .routers import quick_entry, system
 
 
 class AiNoStoreMiddleware:
@@ -33,13 +33,12 @@ def create_app(ai_enabled: bool | None = None) -> FastAPI:
         openapi_url=None,
     )
     app.include_router(system.router)
+    app.include_router(quick_entry.router)
     if enabled:
-        from .routers import agent, chat, image_draft, quick_entry
+        from .routers import agent, chat
 
         app.include_router(chat.router)
         app.include_router(agent.router)
-        app.include_router(image_draft.router)
-        app.include_router(quick_entry.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

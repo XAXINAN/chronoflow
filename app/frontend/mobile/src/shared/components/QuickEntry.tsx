@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { toLocalOffsetString } from '../../features/calendar/schedule';
-import { ATTACHMENT_MAX_COUNT } from '../domain/attachments';
+import { ATTACHMENT_MAX_COUNT, attachmentDraftKey, isPendingAttachment } from '../domain/attachments';
+import type { DraftAttachment } from '../domain/attachments';
 import { api } from '../services/api';
-import { pickAttachmentDocuments, pickAttachmentImages } from '../services/attachments';
+import { pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl } from '../services/attachments';
 import type { PickedAttachment } from '../services/attachments';
-import type { AttachmentItem } from '../models/api';
 export type QuickDraft = { title: string; time: string; notes: string; place_name: string; address: string };
-type Props = { token: string | null; kind: 'event' | 'todo'; attachments: AttachmentItem[]; busy: boolean; onAdd: (picked: PickedAttachment[]) => Promise<{ picked: PickedAttachment; id: number }[]>; onApply: (draft: QuickDraft) => void };
+type Props = { token: string | null; kind: 'event' | 'todo'; attachments: DraftAttachment[]; busy: boolean; onAdd: (picked: PickedAttachment[]) => Promise<{ picked: PickedAttachment; id: number }[]>; onApply: (draft: QuickDraft) => void };
 export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply }: Props) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<{ picked: PickedAttachment; id: number }[]>([]);
@@ -21,7 +21,7 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply }: P
   const alive = useRef(true);
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => { alive.current = false; abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); }, []);
-  const attachmentIds = attachments.map(item => item.id).join(',');
+  const attachmentIds = attachments.map(attachmentDraftKey).join(',');
   useEffect(() => { setDraft(null); abort.current?.abort(); }, [attachmentIds]);
   useSpeechRecognitionEvent('start', () => setListening(true));
   useSpeechRecognitionEvent('end', () => setListening(false));
@@ -46,19 +46,29 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply }: P
   }
   async function recognize() {
     if (!token || working || busy) return;
-    const activeFiles = files.filter(file => attachments.some(item => item.id === file.id));
-    if (!text.trim() && !activeFiles.length) { Alert.alert('请输入内容或添加文件'); return; }
-    if (activeFiles.reduce((sum, file) => sum + file.picked.size, 0) > 7_500_000) { Alert.alert('文件过大', '用于识别的文件总大小不能超过 7.5 MB；附件仍可正常保存。'); return; }
+    if (!text.trim() && !attachments.length) { Alert.alert('请输入内容或添加文件'); return; }
+    if (attachments.reduce((sum, file) => sum + file.size_bytes, 0) > 7_500_000) { Alert.alert('文件过大', '用于识别的文件总大小不能超过 7.5 MB；附件仍可正常保存。'); return; }
     setWorking(true); const controller = new AbortController(); abort.current = controller;
-    try { const encoded = await Promise.all(activeFiles.map(async ({ picked: file }) => ({ name: file.name, mime_type: file.mimeType, data: await new File(file.uri).base64() }))); const result = await api<QuickDraft>('/ai/quick-entry', token, { method: 'POST', body: JSON.stringify({ kind, text, files: encoded, local_now: toLocalOffsetString(new Date()) }), signal: controller.signal, timeoutMs: 180_000 }); if (alive.current) setDraft(result); }
+    try {
+      const encoded = await Promise.all(attachments.map(async item => {
+        const picked = isPendingAttachment(item) ? { uri: item.uri } : files.find(file => file.id === item.id)?.picked;
+        let temporary: File | null = null;
+        try {
+          const file = picked ? new File(picked.uri) : (temporary = await File.downloadFileAsync(await refreshAttachmentUrl(token, (item as { id: number }).id), new File(Paths.cache, `recognition-${Date.now()}-${(item as { id: number }).id}`)));
+          return { name: item.file_name, mime_type: item.content_type, data: await file.base64() };
+        } finally { if (temporary?.exists) temporary.delete(); }
+      }));
+      const result = await api<QuickDraft>('/ai/quick-entry', token, { method: 'POST', body: JSON.stringify({ kind, text, files: encoded, local_now: toLocalOffsetString(new Date()) }), signal: controller.signal, timeoutMs: 180_000 });
+      if (alive.current) setDraft(result);
+    }
     catch (error) { if (alive.current) Alert.alert('识别失败', error instanceof Error ? error.message : '请稍后重试'); }
     finally { if (alive.current) setWorking(false); }
   }
   const fields = draft ? [['名称', draft.title], ['时间', draft.time], ['备注', draft.notes], ['地点', draft.place_name], ['详细地址', draft.address]].filter(([, value]) => !!value) : [];
   return <View style={s.card}>
-    <Text style={s.heading}>智能快速录入</Text><Text style={s.hint}>粘贴文字或添加文件，识别后确认并填入。文件会同时加入附件；识别支持图片、PDF、文本和新版 Office，总计不超过 7.5 MB。语音由设备的语音服务转换为文字。</Text>
+    <Text style={s.heading}>智能快速录入</Text><Text style={s.hint}>粘贴文字或添加文件，识别后确认并填入。文件会同时加入附件；识别支持图片、PDF、文本和 Office，总计不超过 7.5 MB。语音由设备的语音服务转换为文字。</Text>
     <TextInput value={text} onChangeText={value => { setText(value); setDraft(null); }} placeholder={kind === 'event' ? '例如：明天下午 3 点在图书馆开会' : '例如：周五下午 5 点前提交报告'} multiline editable={!working && !listening} maxLength={15000} style={s.input} textAlignVertical="top" />
-    {files.some(file => attachments.some(item => item.id === file.id)) && <Text style={s.fileHint}>识别文件：{files.filter(file => attachments.some(item => item.id === file.id)).map(file => file.picked.name).join('、')}</Text>}
+    {!!attachments.length && <Text style={s.fileHint}>识别文件：{attachments.map(file => file.file_name).join('、')}</Text>}
     <View style={s.actions}>
       <Pressable onPress={() => void choose('image')} disabled={working || busy} style={s.action} accessibilityLabel="添加图片"><MaterialDesignIcons name="image-outline" size={20} color="#4b5563" /><Text style={s.actionText}>图片</Text></Pressable>
       <Pressable onPress={() => void choose('file')} disabled={working || busy} style={s.action} accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={20} color="#4b5563" /><Text style={s.actionText}>文件</Text></Pressable>

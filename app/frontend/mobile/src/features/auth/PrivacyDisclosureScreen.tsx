@@ -5,7 +5,7 @@ import { styles } from '../../shared/styles/appStyles';
 type Disclosure = { title: string; information: string; purpose: string; scenario: string };
 
 const collected: Disclosure[] = [
-  { title: '手机号与验证码', information: '手机号；本次短信验证码', purpose: '创建账号、验证登录身份和账号安全', scenario: '你输入手机号并主动请求登录验证码时。验证码短时有效，不作为账号资料保存。' },
+  { title: '手机号、验证码与密码', information: '手机号；本次短信验证码；你设置的登录密码', purpose: '创建账号、验证登录身份和账号安全', scenario: '你使用短信或密码登录、设置密码时。验证码短时有效；密码以不可逆摘要保存。' },
   { title: '账号资料', information: '账号 ID、注册时间；你主动绑定的邮箱地址', purpose: '识别账号、同步内容、邮箱绑定和账号联系', scenario: '登录后使用账号服务；邮箱仅在你主动绑定时处理。' },
   { title: '日程与待办', information: '标题、时间、备注、重复规则、提醒设置、跳过日期、待办标题和完成状态', purpose: '创建、展示、编辑、同步和删除日程及待办', scenario: '你主动创建或管理日程、待办时。' },
   { title: '智能快速录入', information: '主动输入的文字、所选图片和文件；语音输入时采集的声音和转换文字', purpose: '识别日程或待办草稿并添加附件', scenario: '仅在你主动使用快速录入时；语音功能按需申请权限，由设备语音服务转换。' },

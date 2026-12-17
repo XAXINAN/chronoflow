@@ -24,6 +24,13 @@ export type TaskBarPayload = {
   items: TaskBarItem[];
 };
 
+export type TaskBarSummary = {
+  total: number;
+  personal: number;
+  organization: number;
+  overdue: number;
+};
+
 type BuildInput = {
   events: ReadonlyArray<EventItem>;
   todos: ReadonlyArray<TodoItem>;
@@ -48,8 +55,8 @@ function nextEventTime(event: EventItem, now: number): number | null {
  *
  * 规则：
  * - 已完成的待办不进入任务条；组织/个人只作为来源标记。
- * - 有截止时间的事项按绝对时间进入五色分组；已经过期的留在「紧急」并由原生端标注逾期，
- *   过期不等于不需要提醒，所以不静默丢弃。
+ * - 日程只展示开始时间在当前时间之后的下一次发生；到开始时间后自动移出任务条。
+ * - 逾期待办（个人或组织）继续留在「紧急」并由原生端标注逾期，不静默丢弃。
  * - 没有截止时间的待办（个人或组织）都不进任务条，任务条只呈现能排出先后的事。
  * - 组织待办必须有截止时间才进入任务条，避免组织任务出现无法排序的条目。
  * - 重复日程取“当前时间之后的下一次发生”，而不是原始 start_at。
@@ -100,7 +107,8 @@ export function buildTaskBarPayload({
     const at = validTime(content.scheduledAt);
     // 组织待办没有截止时间时不进入任务条；个人待办仍可保留为待安排。
     if (content.kind === 'todo' && at === null) continue;
-    if (content.kind === 'event' && at === null) continue;
+    // 组织日程和个人日程一致：没有时间或已经开始的不进入任务条，避免过期后残留。
+    if (content.kind === 'event' && (at === null || at < now)) continue;
     items.push({
       key: `organization-${content.kind}:${content.id}`,
       kind: content.kind,
@@ -144,4 +152,69 @@ export function taskBarGroupFor(at: string | null, now = Date.now()): TaskBarGro
   if (hours <= 168) return 'upcoming';
   if (hours <= 720) return 'planned';
   return 'later';
+}
+
+/** 任务条设置页使用的状态摘要；待同步勾选不重复计入可显示事项。 */
+export function summarizeTaskBarPayload(
+  items: ReadonlyArray<TaskBarItem>,
+  pendingKeys: ReadonlySet<string> = new Set(),
+  now = Date.now(),
+): TaskBarSummary {
+  let personal = 0;
+  let organization = 0;
+  let overdue = 0;
+  for (const item of items) {
+    if (pendingKeys.has(item.key)) continue;
+    if (item.source === 'personal') personal += 1;
+    else organization += 1;
+    const at = validTime(item.at);
+    if (item.kind === 'todo' && at !== null && at < now) overdue += 1;
+  }
+  return { total: personal + organization, personal, organization, overdue };
+}
+
+/** 与原生端一致：按数量比例分配，同时保证每个色段有最小可见宽度。 */
+export function taskBarSegmentWidths(
+  counts: ReadonlyArray<number>,
+  available: number,
+  minWidth = 0,
+): number[] {
+  const positive = counts.filter(count => count > 0);
+  if (!positive.length || !(available > 0)) return [];
+  const total = positive.reduce((sum, count) => sum + count, 0);
+  if (total <= 0) return [];
+  const minSegment = Math.max(0, Math.min(minWidth, available / positive.length));
+  if (minSegment === 0) return positive.map(count => available * count / total);
+
+  const widths = positive.map(() => 0);
+  const locked = positive.map(() => false);
+  let remainingAvailable = available;
+  let remainingCount = total;
+  let remainingGroups = positive.length;
+  for (let pass = 0; pass < positive.length; pass += 1) {
+    let changed = false;
+    for (let index = 0; index < positive.length; index += 1) {
+      if (locked[index]) continue;
+      const width = remainingAvailable * positive[index] / remainingCount;
+      if (width < minSegment) {
+        widths[index] = minSegment;
+        locked[index] = true;
+        remainingAvailable -= minSegment;
+        remainingCount -= positive[index];
+        remainingGroups -= 1;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  if (remainingGroups > 0 && remainingAvailable > 0 && remainingCount > 0) {
+    for (let index = 0; index < positive.length; index += 1) {
+      if (!locked[index]) widths[index] = remainingAvailable * positive[index] / remainingCount;
+    }
+  }
+  const sum = widths.reduce((totalWidth, width) => totalWidth + width, 0);
+  if (sum > 0 && Math.abs(sum - available) > 1e-3) {
+    widths[widths.length - 1] += available - sum;
+  }
+  return widths;
 }

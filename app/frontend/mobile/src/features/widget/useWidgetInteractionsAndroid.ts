@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '../../shared/services/api';
+import { removeSystemCalendarTask } from '../calendar/systemCalendar';
 import {
   clearAndroidWidgetPendingActions,
   getAndroidWidgetPendingActions,
@@ -34,6 +35,7 @@ export function useAndroidWidgetInteractions(
               body: JSON.stringify({ completed: true }),
               timeoutMs: 8000,
             });
+            await removeSystemCalendarTask(id);
           } catch {
             // 失败也继续处理其他条目；刷新后的服务器数据决定是否重新显示。
           }

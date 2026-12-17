@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_LIMIT, MAX_PAGE_FETCHES, collectPages } from '../shared/do
 import type { CollectedPages } from '../shared/domain/pagination';
 import type { AccountProfile, EventItem, TodoItem } from '../shared/models/api';
 import { syncReminders } from '../features/calendar/syncReminders';
-import { clearSystemCalendarData } from '../features/calendar/systemCalendarSync';
+import { clearSystemCalendarEvents } from '../features/calendar/systemCalendar';
 import { clearWidgetData, publishWidgetData } from '../features/widget/publishWidget';
 import { buildWidgetData } from '../features/widget/widgetData';
 
@@ -109,8 +109,8 @@ export function useUserData(token: string | null) {
     generation.current += 1;
     setEvents([]); setTodos([]); setAccount(null);
     void clearWidgetData().catch(() => {});
-    // 退出/切换账号时删除同步到系统日历的个人日程，避免下一位使用者看到。
-    void clearSystemCalendarData().catch(() => {});
+    // 退出/切换账号时移除由时纪流写入系统日历的条目，避免下一位使用者看到。
+    void clearSystemCalendarEvents().catch(() => {});
     latestEvents.current = [];
     reminderLimitShown.current = false;
     truncatedShown.current = false;
@@ -128,7 +128,8 @@ export function useUserData(token: string | null) {
         void applyReminders(latestEvents.current).catch(() => {});
         return;
       }
-      void load(token).catch(() => Alert.alert('数据刷新失败', '请检查网络后重试。'));
+      // 已有数据时后台刷新失败就保留旧快照，避免断网分享/编辑时弹窗遮挡草稿；下次回前台再自动重试。
+      void load(token).catch(() => undefined);
     });
     return () => subscription.remove();
   }, [account, token, load, applyReminders, Alert]);

@@ -11,6 +11,10 @@ public final class AuthRequests {
                             @NotNull @Size(min=4,max=10) String code,
                             @NotNull Boolean age_confirmed,
                             @NotNull @Size(min=1,max=32) String legal_policy_version) {}
+    public record PasswordLoginRequest(@NotNull @Size(min=6,max=32) String phone,
+                            @NotNull @Size(min=1,max=72) String password,
+                            @NotNull Boolean age_confirmed,
+                            @NotNull @Size(min=1,max=32) String legal_policy_version) {}
     public record OtpRequest(@NotNull @Size(min=6,max=32) String phone) {}
     public record PhoneChangeCodeRequest(@NotNull @Size(min=6,max=32) String phone,
                                          @NotNull @Pattern(regexp="current|new") String target) {}

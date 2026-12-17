@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `GET /health`、`GET /ready` | Java 或 Python 的本地服务 | 公开；`ready` 检查数据库连接及部分必需表 |
 | `GET /app/version` | Java | 公开 |
-| `/auth/request-code`、`/auth/verify` | Java | 公开；签发用户令牌 |
+| `/auth/request-code`、`/auth/verify`、`/auth/password` | Java | 公开；验证码登录或已设密码的手机号登录，签发用户令牌 |
 | `/auth/*`、`/events`、`/todos`、`/me/tenants/*` | Java | 除上述公开接口外使用用户 Bearer 令牌 |
 | `/admin/login` | Java | 管理员登录 |
 | `/admin/*`、`/platform/*`、`/tenant/*` | Java | 管理员 Bearer 令牌及相应权限 |
@@ -116,7 +116,7 @@ Python 文档与 OpenAPI 端点默认不公开；仓库中的 `app/backend/pytho
 
 内容的可见范围是明确指定的部门集合，成员当前有效身份与集合相交时可见；编辑和删除须对内容的全部原有可见部门有权限。待办完成状态按个人保存。解绑后不再通过该部门身份访问内容。
 
-批量创建成员使用 `POST /department-admin/organizations/{tenant}/departments/{department}/accounts/import`，以 multipart `file` 上传单工作表 `.xlsx`；首行包含“工号/学号”和“初始密码”，均须为文本单元格，最多 500 行，文件上限 1 MiB，整个 multipart 请求上限 2 MiB。响应按行返回创建结果，不返回密码；批次协议字段为 `protocol`（`per_row`）、`committed_rows`、`failed_rows` 与 `retry_guidance`，与原有 `created`/`failed`/`rows` 并存。超长姓名（>80）、工号（>40）或组织列（>2000）按行报错而不截断；同名组织按名称或完整路径消歧，仍多义时返回 `status=ambiguous` 并列出候选，不会静默取第一条。个人账号密码可经短信验证使用 `POST /me/password/request-code` 和 `PUT /me/password` 设置，部门管理员可通过 `POST /auth/department-admin/password` 登录（凭证错误 401，无管理员身份 403；连续失败 5 次锁定 15 分钟）。主管理员交接产生站内通知，通过 `GET /me/organization-notifications` 获取。
+批量创建成员使用 `POST /department-admin/organizations/{tenant}/departments/{department}/accounts/import`，以 multipart `file` 上传单工作表 `.xlsx`；首行包含“工号/学号”和“初始密码”，均须为文本单元格，最多 500 行，文件上限 1 MiB，整个 multipart 请求上限 2 MiB。响应按行返回创建结果，不返回密码；批次协议字段为 `protocol`（`per_row`）、`committed_rows`、`failed_rows` 与 `retry_guidance`，与原有 `created`/`failed`/`rows` 并存。超长姓名（>80）、工号（>40）或组织列（>2000）按行报错而不截断；同名组织按名称或完整路径消歧，仍多义时返回 `status=ambiguous` 并列出候选，不会静默取第一条。个人账号密码可经短信验证使用 `POST /me/password/request-code` 和 `PUT /me/password` 设置，App 用户可通过 `POST /auth/password` 使用手机号和已设置的个人密码登录，提交 `phone`、`password`、`age_confirmed` 和 `legal_policy_version`；密码登录不创建账号，忘记密码时可先用短信验证码登录再重设。部门管理员可通过 `POST /auth/department-admin/password` 登录（凭证错误 401，无管理员身份 403；连续失败 5 次锁定 15 分钟）。主管理员交接产生站内通知，通过 `GET /me/organization-notifications` 获取。
 
 部门主管理员可通过部门的 `/move` 和 `/delete` 操作调整层级或删除叶子部门；服务端要求主管理员范围和显式确认，租户管理员可移动一级部门，`parent_id: 0` 表示将部门移为一级部门；任何移动都不得造成环。删除仅允许没有下级部门的部门：仍存在下级部门时返回 409「请先处理下级部门」；删除会撤销该部门下所有账号、移除该部门的内容可见范围并保留历史审计，成员需重新申领，界面须在确认前明确告知。上级主管理员通过 `/primary-recovery/{successor}/request-code` 及 `/primary-recovery/{successor}` 验证短信并恢复下级主管理员；一级部门由租户管理员处理，既有单根租户的旧平台恢复接口保留用于兼容。平台可先创建供接任人申领的管理员账号。`GET /department-admin/organizations/{tenant}/audit` 返回当前管理范围内的部门审计。
 

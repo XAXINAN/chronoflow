@@ -10,6 +10,7 @@ type Props = {
   error: boolean;
   truncated: boolean;
   busy: boolean;
+  focusedTodoId?: number | null;
   onToggle: (todo: OrganizationTodo, completed: boolean) => Promise<void>;
   onRefresh: () => void;
 };
@@ -23,7 +24,7 @@ type Props = {
  *
  * 外层（OrganizationPage）已经在可滚动容器里，这里只用 View，避免嵌套滚动。
  */
-export function OrganizationTodos({ todos, ready, error, truncated, busy, onToggle, onRefresh }: Props) {
+export function OrganizationTodos({ todos, ready, error, truncated, busy, focusedTodoId = null, onToggle, onRefresh }: Props) {
   if (error) {
     return <View>
       <Text style={styles.profileSectionTitle}>组织待办</Text>
@@ -42,7 +43,7 @@ export function OrganizationTodos({ todos, ready, error, truncated, busy, onTogg
   }
   const active = todos.filter(todo => !todo.completed);
   const done = todos.filter(todo => todo.completed);
-  const row = (todo: OrganizationTodo) => <View key={todo.id} style={styles.todoRow}>
+  const row = (todo: OrganizationTodo) => <View key={todo.id} style={[styles.todoRow, todo.id === focusedTodoId && { backgroundColor: '#fff8e1', borderRadius: 12 }]}>
     <Pressable
       onPress={() => { if (!busy) void onToggle(todo, !todo.completed); }}
       disabled={busy}

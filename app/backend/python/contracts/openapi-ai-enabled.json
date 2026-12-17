@@ -37,11 +37,90 @@
         }
       }
     },
+    "/ai/quick-entry": {
+      "post": {
+        "summary": "Quick Entry",
+        "operationId": "quick_entry_ai_quick_entry_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickEntryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickEntryOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/conversations": {
       "get": {
         "summary": "List Conversations",
         "operationId": "list_conversations_ai_conversations_get",
         "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
           {
             "name": "authorization",
             "in": "header",
@@ -143,6 +222,29 @@
             "schema": {
               "type": "integer",
               "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           },
           {
@@ -569,6 +671,105 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InputFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Name"
+          },
+          "mime_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Mime Type"
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 10000000,
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "mime_type",
+          "data"
+        ],
+        "title": "InputFile"
+      },
+      "QuickEntryInput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "event",
+              "todo"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 15000,
+            "title": "Text",
+            "default": ""
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/InputFile"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Files"
+          },
+          "local_now": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Local Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "local_now"
+        ],
+        "title": "QuickEntryInput"
+      },
+      "QuickEntryOutput": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title",
+            "default": ""
+          },
+          "time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Time",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Notes",
+            "default": ""
+          },
+          "place_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Place Name",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Address",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "QuickEntryOutput"
       },
       "ValidationError": {
         "properties": {

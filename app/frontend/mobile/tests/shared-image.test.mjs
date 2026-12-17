@@ -23,4 +23,17 @@ assert.deepEqual(
   parseSharedImagePayload(JSON.stringify({ ...valid, name: '  shot.png  ' })),
   { ...valid, name: 'shot.png' },
 );
+
+const withRecognition = {
+  ...valid,
+  recognitionUri: 'file:///data/user/0/com.chronocloud.chronoflow/cache/shared/recognition-1.jpg',
+  recognitionMimeType: 'image/jpeg',
+  recognitionSize: 145678,
+};
+assert.deepEqual(parseSharedImagePayload(JSON.stringify(withRecognition)), withRecognition);
+// 识别副本信息不合法时忽略即可，不能影响原图附件。
+assert.deepEqual(
+  parseSharedImagePayload(JSON.stringify({ ...valid, recognitionUri: 'content://bad', recognitionMimeType: 'image/gif', recognitionSize: -1 })),
+  valid,
+);
 console.log('shared image tests passed');

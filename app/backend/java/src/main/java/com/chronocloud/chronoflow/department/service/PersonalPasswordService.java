@@ -45,27 +45,30 @@ public class PersonalPasswordService {
         tokenVersions.invalidateAll(user);
     }
     public Map<String,Object> authenticate(String phone,String password,String ip){
+        return login.issueForUser(authenticateUser(phone,password,ip).userId());
+    }
+    public AuthenticatedUser authenticateUser(String phone,String password,String ip){
         String number=phone.strip();
         if (password.getBytes(StandardCharsets.UTF_8).length>72) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"密码长度超限");
         LoginResult result=transactions.execute(status -> {
             String subject=challenges.digest("department-password:"+number), address=challenges.digest("department-password-ip:"+(ip==null?"unknown":ip));
             List.of("ip:"+address,"subject:"+subject).stream().sorted().forEach(this::lock);
             mapper.clearAttempts();
-            if(mapper.subjectAttempts(subject)>=10 || mapper.ipAttempts(address)>=30) return new LoginResult(null,HttpStatus.TOO_MANY_REQUESTS);
+            if(mapper.subjectAttempts(subject)>=10 || mapper.ipAttempts(address)>=30) return new LoginResult(null,0,HttpStatus.TOO_MANY_REQUESTS);
             mapper.attempt(subject,address);
             var user=mapper.lookup(number);
             boolean valid=passwords.matches(password,user==null || user.passwordHash()==null ? DUMMY_HASH : user.passwordHash());
-            if(user==null || user.disabled() || user.passwordHash()==null) return new LoginResult(null,HttpStatus.UNAUTHORIZED);
+            if(user==null || user.disabled() || user.passwordHash()==null) return new LoginResult(null,0,HttpStatus.UNAUTHORIZED);
             OffsetDateTime now=OffsetDateTime.now(ZoneOffset.UTC);
-            if(user.lockedUntil()!=null && user.lockedUntil().isAfter(now)) return new LoginResult(null,HttpStatus.TOO_MANY_REQUESTS);
-            if(!valid){int failures=user.lockedUntil()!=null && !user.lockedUntil().isAfter(now) ? 1 : user.failedAttempts()+1;mapper.failures(user.id(),failures>=5?0:failures,failures>=5?now.plusMinutes(15):null);return new LoginResult(null,failures>=5?HttpStatus.TOO_MANY_REQUESTS:HttpStatus.UNAUTHORIZED);}
-            mapper.failures(user.id(),0,null);return new LoginResult(user.id(),HttpStatus.OK);
+            if(user.lockedUntil()!=null && user.lockedUntil().isAfter(now)) return new LoginResult(null,0,HttpStatus.TOO_MANY_REQUESTS);
+            if(!valid){int failures=user.lockedUntil()!=null && !user.lockedUntil().isAfter(now) ? 1 : user.failedAttempts()+1;mapper.failures(user.id(),failures>=5?0:failures,failures>=5?now.plusMinutes(15):null);return new LoginResult(null,0,failures>=5?HttpStatus.TOO_MANY_REQUESTS:HttpStatus.UNAUTHORIZED);}
+            mapper.failures(user.id(),0,null);return new LoginResult(user.id(),tokenVersions.currentVersion(user.id()),HttpStatus.OK);
         });
         if(result.status()!=HttpStatus.OK)throw new ResponseStatusException(result.status(),result.status()==HttpStatus.TOO_MANY_REQUESTS?"尝试过于频繁，请稍后再试":"手机号或密码错误");
-        // issueForUser 会对没有管理员身份的用户返回 403“该账号没有租户或部门管理权限”。
-        return login.issueForUser(result.user());
+        return new AuthenticatedUser(result.user(),result.version());
     }
     private void lock(String key){try{mapper.advisoryLock(ByteBuffer.wrap(MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8))).getLong());}catch(NoSuchAlgorithmException ex){throw new IllegalStateException(ex);}}
     private ResponseStatusException forbidden(){return new ResponseStatusException(HttpStatus.FORBIDDEN,"账号不可用");}
-    private record LoginResult(Long user,HttpStatus status){}
+    public record AuthenticatedUser(long userId,long version) {}
+    private record LoginResult(Long user,long version,HttpStatus status){}
 }

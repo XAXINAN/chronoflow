@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { api } from '../../shared/services/api';
-import { toLocalOffsetString } from '../calendar/schedule';
 import type { DraftKind, ImageSource, RecognizedDraft } from './ImageDraftScreen';
+import { recognizeImageBase64 } from './imageRecognition';
 
 type Result = { kind: DraftKind; items: RecognizedDraft[] };
 type Status = 'idle' | 'selecting' | 'recognizing' | 'complete' | 'error';
@@ -40,14 +39,12 @@ export function useImageRecognition(token: string | null) {
       if (generation.current !== id) return;
       if (picked.canceled) { setStatus('idle'); return; }
       const image = picked.assets[0];
-      if (!image.base64 || image.base64.length > 1_000_000) throw new Error('图片过大，请选择较小的图片后重试。');
-      const mime = image.base64.startsWith('/9j/') ? 'image/jpeg' : image.base64.startsWith('iVBORw0KGgo') ? 'image/png' : image.base64.startsWith('UklGR') ? 'image/webp' : '';
-      if (!mime) throw new Error('图片格式不受支持，请选择 JPEG、PNG 或 WebP 图片。');
+      if (!image.base64) throw new Error('没有读取到图片内容，请重试。');
       const abort = new AbortController(); controller.current = abort;
       setElapsed(0); setStatus('recognizing');
-      const data = await api<{ items: RecognizedDraft[] }>('/ai/image-draft', token, { method: 'POST', signal: abort.signal, timeoutMs: 400_000, body: JSON.stringify({ kind, image_base64: image.base64, mime_type: mime, local_now: toLocalOffsetString() }) });
+      const items = await recognizeImageBase64(token, kind, image.base64, abort.signal);
       if (generation.current !== id) return;
-      setResult({ kind, items: data.items }); setStatus('complete');
+      setResult({ kind, items }); setStatus('complete');
     } catch (e) {
       if (generation.current !== id) return;
       setError(e instanceof Error ? e.message : '图片识别失败，请重试。'); setStatus('error');

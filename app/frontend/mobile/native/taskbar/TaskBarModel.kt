@@ -34,6 +34,7 @@ object TaskBarModel {
         val key: String,
         val label: String,
         val color: Int,
+        val textColor: Int,
         val items: List<Item>,
     ) {
         val count: Int get() = items.size
@@ -48,15 +49,18 @@ object TaskBarModel {
         val key: String,
         val label: String,
         val color: Int,
+        val textColor: Int,
         val maxHours: Double,
     )
 
+    // 五色按色相顺序拉开（红 → 橙 → 黄 → 青绿 → 蓝），填充色用于分布条，文字色用于白底，
+    // 避免旧版橙/黄直接当文字色时对比度不足。
     private val bands = listOf(
-        Band(URGENT, "紧急", 0xFFE85D4A.toInt(), 24.0),
-        Band(SOON, "较急", 0xFFF29E4C.toInt(), 72.0),
-        Band(UPCOMING, "近期", 0xFFF2C14E.toInt(), 168.0),
-        Band(PLANNED, "计划中", 0xFF4F9D8F.toInt(), 720.0),
-        Band(LATER, "远期", 0xFF6C8AE4.toInt(), Double.POSITIVE_INFINITY),
+        Band(URGENT, "紧急", 0xFFD94A3D.toInt(), 0xFFA72B20.toInt(), 24.0),
+        Band(SOON, "较急", 0xFFEF8A2B.toInt(), 0xFF9A5200.toInt(), 72.0),
+        Band(UPCOMING, "近期", 0xFFE3B62C.toInt(), 0xFF7A5A00.toInt(), 168.0),
+        Band(PLANNED, "计划中", 0xFF2E9B79.toInt(), 0xFF176A51.toInt(), 720.0),
+        Band(LATER, "远期", 0xFF4F73D9.toInt(), 0xFF3052AD.toInt(), Double.POSITIVE_INFINITY),
     )
 
     fun parse(payloadJson: String?): List<Item> {
@@ -103,17 +107,50 @@ object TaskBarModel {
         val buckets = bands.associate { it.key to mutableListOf<Item>() }
         val unscheduled = mutableListOf<Item>()
         for (item in items.distinctBy { it.key }) {
-            // 过期事项保留在「紧急」分组，由 formatWhen 标注「已逾期」，不再静默丢弃。
-            // 没有时间的事项一律不进任务条，所以「待安排」分组保持为空。
+            // 日程到开始时间即自动移出任务条；逾期待办继续保留在「紧急」，
+            // 由 formatWhen 标注「已逾期」，不再静默丢弃。没有时间的事项一律不进任务条。
             if (item.at == null) continue
+            if (item.kind == "event" && item.at < now) continue
             val key = groupKey(item.at, now)
             if (key == UNSCHEDULED) unscheduled.add(item) else buckets[key]?.add(item)
         }
         val groups = bands.map { band ->
             val rows = buckets.getValue(band.key).sortedBy { it.at ?: Long.MAX_VALUE }
-            Group(band.key, band.label, band.color, rows)
-        } + Group(UNSCHEDULED, "待安排", 0xFF9A9A94.toInt(), unscheduled)
+            Group(band.key, band.label, band.color, band.textColor, rows)
+        } + Group(UNSCHEDULED, "待安排", 0xFF9A9A94.toInt(), 0xFF666660.toInt(), unscheduled)
         return Snapshot(groups.sumOf { it.count }, groups)
+    }
+
+    /**
+     * 下一次必须重新分组或刷新时间文案的时间点。
+     *
+     * <p>任务条不再每秒重算整份快照：时间标签只在本地午夜、事项到点（日程移除 / 待办变为逾期）
+     * 或跨过 24h / 72h / 168h / 720h 分组边界时变化。提前取这些边界的最小值，
+     * 看门狗只需要比较一次时间，到点再重建。
+     */
+    fun nextRefreshAt(snapshot: Snapshot, now: Long): Long {
+        val nextMidnight = Calendar.getInstance().apply {
+            timeInMillis = now
+            add(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        var next = nextMidnight
+        for (group in snapshot.groups) {
+            for (item in group.items) {
+                val at = item.at ?: continue
+                // at == now 时 formatWhen 还不算逾期，多等 1ms，避免正好卡在边界上。
+                if (at >= now) next = minOf(next, at + 1L)
+                for (band in bands) {
+                    if (!band.maxHours.isFinite()) continue
+                    val boundary = at - (band.maxHours * 3_600_000.0).toLong()
+                    if (boundary > now) next = minOf(next, boundary)
+                }
+            }
+        }
+        return next
     }
 
     fun groupKey(at: Long?, now: Long): String {
@@ -124,6 +161,54 @@ object TaskBarModel {
 
     fun groupColor(key: String): Int =
         bands.firstOrNull { it.key == key }?.color ?: 0xFF9A9A94.toInt()
+
+    fun groupTextColor(key: String): Int =
+        bands.firstOrNull { it.key == key }?.textColor ?: 0xFF666660.toInt()
+
+    /**
+     * 分布条按数量比例分配宽度，同时给每个非空分组保留最小可见宽度；
+     * 空分组不参与，宽度之和等于可用宽度（调用方自行扣除组间缝隙）。
+     */
+    fun segmentWidths(counts: List<Int>, available: Float, minWidth: Float = 0f): List<Float> {
+        val positive = counts.filter { it > 0 }
+        if (positive.isEmpty() || available <= 0f) return emptyList()
+        val total = positive.sum().toFloat()
+        if (total <= 0f) return emptyList()
+        val minSegment = minWidth.coerceAtLeast(0f).coerceAtMost(available / positive.size)
+        if (minSegment <= 0f) return positive.map { count -> available * count / total }
+
+        val widths = FloatArray(positive.size)
+        val locked = BooleanArray(positive.size)
+        var remainingAvailable = available
+        var remainingCount = total
+        var remainingGroups = positive.size
+        for (pass in positive.indices) {
+            var changed = false
+            for (index in positive.indices) {
+                if (locked[index]) continue
+                val width = remainingAvailable * positive[index] / remainingCount
+                if (width < minSegment) {
+                    widths[index] = minSegment
+                    locked[index] = true
+                    remainingAvailable -= minSegment
+                    remainingCount -= positive[index]
+                    remainingGroups -= 1
+                    changed = true
+                }
+            }
+            if (!changed) break
+        }
+        if (remainingGroups > 0 && remainingAvailable > 0f && remainingCount > 0f) {
+            for (index in positive.indices) {
+                if (!locked[index]) widths[index] = remainingAvailable * positive[index] / remainingCount
+            }
+        }
+        val sum = widths.sum()
+        if (sum > 0f && kotlin.math.abs(sum - available) > 1e-3f) {
+            widths[widths.lastIndex] += available - sum
+        }
+        return widths.toList()
+    }
 
     fun formatWhen(at: Long?, now: Long = System.currentTimeMillis()): String {
         if (at == null) return "待安排"

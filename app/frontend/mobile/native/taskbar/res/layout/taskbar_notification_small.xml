@@ -6,8 +6,8 @@
   android:orientation="vertical"
   android:paddingStart="14dp"
   android:paddingEnd="14dp"
-  android:paddingTop="10dp"
-  android:paddingBottom="10dp"
+  android:paddingTop="6dp"
+  android:paddingBottom="6dp"
   android:background="@drawable/taskbar_notification_card_bg">
 
   <LinearLayout
@@ -22,69 +22,107 @@
       android:layout_height="wrap_content"
       android:ellipsize="end"
       android:fontFamily="sans-serif-medium"
+      android:includeFontPadding="false"
       android:maxLines="1"
       android:text="任务总览"
       android:textColor="#25262A"
-      android:textSize="13sp" />
+      android:textSize="12sp" />
 
     <TextView
       android:id="@+id/tb_count"
       android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:layout_marginStart="6dp"
+      android:layout_marginStart="8dp"
       android:layout_weight="1"
       android:ellipsize="end"
+      android:gravity="end"
+      android:includeFontPadding="false"
       android:maxLines="1"
-      android:text="暂无安排"
-      android:textColor="#777770"
-      android:textSize="11sp" />
+      android:text="0 项"
+      android:textColor="#85867F"
+      android:textSize="10sp" />
   </LinearLayout>
 
   <LinearLayout
     android:id="@+id/tb_bar_row"
     android:layout_width="match_parent"
-    android:layout_height="8dp"
-    android:layout_marginTop="7dp"
+    android:layout_height="5dp"
+    android:layout_marginTop="4dp"
     android:orientation="horizontal">
+    <include layout="@layout/taskbar_notification_bar" />
+  </LinearLayout>
 
-    <ImageView
-      android:id="@+id/tb_seg_0"
+  <LinearLayout
+    android:id="@+id/tb_chips"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="1dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+    <TextView
+      android:id="@+id/tb_chip_0"
       android:layout_width="0dp"
-      android:layout_height="match_parent"
+      android:layout_height="19dp"
       android:layout_weight="1"
-      android:layout_marginEnd="4dp"
-      android:scaleType="fitXY"
-      android:src="@drawable/taskbar_seg" />
-    <ImageView
-      android:id="@+id/tb_seg_1"
+      android:ellipsize="end"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:paddingStart="1dp"
+      android:paddingEnd="1dp"
+      android:textColor="#777770"
+      android:textSize="8sp" />
+    <TextView
+      android:id="@+id/tb_chip_1"
       android:layout_width="0dp"
-      android:layout_height="match_parent"
+      android:layout_height="19dp"
       android:layout_weight="1"
-      android:layout_marginEnd="4dp"
-      android:scaleType="fitXY"
-      android:src="@drawable/taskbar_seg" />
-    <ImageView
-      android:id="@+id/tb_seg_2"
+      android:ellipsize="end"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:paddingStart="1dp"
+      android:paddingEnd="1dp"
+      android:textColor="#777770"
+      android:textSize="8sp" />
+    <TextView
+      android:id="@+id/tb_chip_2"
       android:layout_width="0dp"
-      android:layout_height="match_parent"
+      android:layout_height="19dp"
       android:layout_weight="1"
-      android:layout_marginEnd="4dp"
-      android:scaleType="fitXY"
-      android:src="@drawable/taskbar_seg" />
-    <ImageView
-      android:id="@+id/tb_seg_3"
+      android:ellipsize="end"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:paddingStart="1dp"
+      android:paddingEnd="1dp"
+      android:textColor="#777770"
+      android:textSize="8sp" />
+    <TextView
+      android:id="@+id/tb_chip_3"
       android:layout_width="0dp"
-      android:layout_height="match_parent"
+      android:layout_height="19dp"
       android:layout_weight="1"
-      android:layout_marginEnd="4dp"
-      android:scaleType="fitXY"
-      android:src="@drawable/taskbar_seg" />
-    <ImageView
-      android:id="@+id/tb_seg_4"
+      android:ellipsize="end"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:paddingStart="1dp"
+      android:paddingEnd="1dp"
+      android:textColor="#777770"
+      android:textSize="8sp" />
+    <TextView
+      android:id="@+id/tb_chip_4"
       android:layout_width="0dp"
-      android:layout_height="match_parent"
+      android:layout_height="19dp"
       android:layout_weight="1"
-      android:scaleType="fitXY"
-      android:src="@drawable/taskbar_seg" />
+      android:ellipsize="end"
+      android:gravity="center"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:paddingStart="1dp"
+      android:paddingEnd="1dp"
+      android:textColor="#777770"
+      android:textSize="8sp" />
   </LinearLayout>
 </LinearLayout>

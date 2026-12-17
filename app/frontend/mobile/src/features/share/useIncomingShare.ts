@@ -1,10 +1,10 @@
 import { Platform } from 'react-native';
-import type { PickedAttachment } from '../../shared/services/attachments';
+import type { SharedImage } from '../../shared/domain/sharedImage';
 
 type IncomingShareHandlers = {
   token: string | null;
-  onEvent: (shared: PickedAttachment) => void;
-  onTodo: (shared: PickedAttachment) => void;
+  onEvent: (shared: SharedImage) => void;
+  onTodo: (shared: SharedImage) => void;
 };
 
 type IncomingShareHook = (handlers: IncomingShareHandlers) => void;

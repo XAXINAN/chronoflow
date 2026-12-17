@@ -9,10 +9,24 @@ object TaskBarStore {
     private const val PREFS = "chronoflow_taskbar"
     private const val KEY_PAYLOAD = "payload"
     private const val KEY_WANTED = "wanted"
+    private const val KEY_DESKTOP_ENABLED = "desktop_enabled"
+    private const val KEY_STATUS_ENABLED = "status_enabled"
     private const val KEY_PENDING = "pending_completions"
     private const val KEY_USER_STOPPED = "user_stopped"
+    private const val KEY_LOCKSCREEN_HIDE_TITLES = "lockscreen_hide_titles"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** 旧版只有一个总开关；升级后默认保持原行为，把旧开关迁移为两个入口都开启。 */
+    private fun migratedPrefs(context: Context) = prefs(context).also { current ->
+        if (!current.contains(KEY_DESKTOP_ENABLED) && !current.contains(KEY_STATUS_ENABLED) && current.contains(KEY_WANTED)) {
+            val legacyWanted = current.getBoolean(KEY_WANTED, false)
+            current.edit()
+                .putBoolean(KEY_DESKTOP_ENABLED, legacyWanted)
+                .putBoolean(KEY_STATUS_ENABLED, legacyWanted)
+                .commit()
+        }
+    }
 
     fun savePayload(context: Context, json: String) {
         prefs(context).edit().putString(KEY_PAYLOAD, json).apply()
@@ -26,31 +40,73 @@ object TaskBarStore {
             .remove(KEY_PAYLOAD)
             .remove(KEY_PENDING)
             .remove(KEY_WANTED)
+            .remove(KEY_DESKTOP_ENABLED)
+            .remove(KEY_STATUS_ENABLED)
             .remove(KEY_USER_STOPPED)
-            .apply()
+            .commit()
     }
 
     /** 原生手势/通知停止任务条时只清显示快照，保留尚未同步的完成操作。 */
     fun clearPayload(context: Context) {
-        prefs(context).edit().remove(KEY_PAYLOAD).apply()
+        prefs(context).edit().remove(KEY_PAYLOAD).commit()
+    }
+
+    fun isDisplayModeConfigured(context: Context): Boolean {
+        val current = migratedPrefs(context)
+        return current.contains(KEY_DESKTOP_ENABLED) || current.contains(KEY_STATUS_ENABLED)
+    }
+
+    fun setDisplayModes(context: Context, desktopEnabled: Boolean, statusEnabled: Boolean) {
+        prefs(context).edit()
+            .putBoolean(KEY_DESKTOP_ENABLED, desktopEnabled)
+            .putBoolean(KEY_STATUS_ENABLED, statusEnabled)
+            .putBoolean(KEY_WANTED, desktopEnabled || statusEnabled)
+            .commit()
+    }
+
+    fun isDesktopEnabled(context: Context): Boolean =
+        migratedPrefs(context).getBoolean(KEY_DESKTOP_ENABLED, false)
+
+    fun setDesktopEnabled(context: Context, enabled: Boolean) {
+        val current = migratedPrefs(context)
+        val statusEnabled = current.getBoolean(KEY_STATUS_ENABLED, false)
+        current.edit()
+            .putBoolean(KEY_DESKTOP_ENABLED, enabled)
+            .putBoolean(KEY_WANTED, enabled || statusEnabled)
+            .commit()
+    }
+
+    fun isStatusEnabled(context: Context): Boolean =
+        migratedPrefs(context).getBoolean(KEY_STATUS_ENABLED, false)
+
+    fun setStatusEnabled(context: Context, enabled: Boolean) {
+        val current = migratedPrefs(context)
+        val desktopEnabled = current.getBoolean(KEY_DESKTOP_ENABLED, false)
+        current.edit()
+            .putBoolean(KEY_STATUS_ENABLED, enabled)
+            .putBoolean(KEY_WANTED, desktopEnabled || enabled)
+            .commit()
     }
 
     fun setWanted(context: Context, wanted: Boolean) {
-        prefs(context).edit().putBoolean(KEY_WANTED, wanted).apply()
+        setDisplayModes(context, wanted, wanted)
     }
 
-    fun isWanted(context: Context): Boolean = prefs(context).getBoolean(KEY_WANTED, false)
+    fun isWanted(context: Context): Boolean = isDesktopEnabled(context) || isStatusEnabled(context)
 
     fun setUserStopped(context: Context, stopped: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USER_STOPPED, stopped).apply()
+        prefs(context).edit().putBoolean(KEY_USER_STOPPED, stopped).commit()
     }
 
-    /** 读取并消费停止标记；JS 用它把开关同步为关闭，避免下次回前台又自动拉起。 */
-    fun consumeUserStopped(context: Context): Boolean {
-        val stopped = prefs(context).getBoolean(KEY_USER_STOPPED, false)
-        if (stopped) prefs(context).edit().remove(KEY_USER_STOPPED).apply()
-        return stopped
+    /** 停止标记是持久状态，只有用户重新开启时才会清除，避免被看门狗反复拉起。 */
+    fun isUserStopped(context: Context): Boolean = prefs(context).getBoolean(KEY_USER_STOPPED, false)
+
+    fun setLockScreenHideTitles(context: Context, hideTitles: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LOCKSCREEN_HIDE_TITLES, hideTitles).apply()
     }
+
+    fun isLockScreenHideTitles(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_LOCKSCREEN_HIDE_TITLES, false)
 
     fun enqueueCompletion(context: Context, item: TaskBarModel.Item) {
         if (item.kind != "todo" || !item.canComplete) return
@@ -88,6 +144,18 @@ object TaskBarStore {
                 row.optString("key").takeIf { it.isNotBlank() }?.let(::add)
             }
         }
+    }
+
+    /** 撤销最近一次在悬浮条/通知卡片上的勾选；尚未同步时直接移除队列即可恢复事项。 */
+    fun undoLastPending(context: Context): Boolean {
+        val current = pending(context)
+        if (current.length() == 0) return false
+        val next = JSONArray()
+        for (index in 0 until current.length() - 1) {
+            current.optJSONObject(index)?.let(next::put)
+        }
+        prefs(context).edit().putString(KEY_PENDING, next.toString()).apply()
+        return true
     }
 
     fun acknowledge(context: Context, keys: JSONArray) {

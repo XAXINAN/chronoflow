@@ -128,7 +128,8 @@ export function useUserData(token: string | null) {
         void applyReminders(latestEvents.current).catch(() => {});
         return;
       }
-      void load(token).catch(() => Alert.alert('数据刷新失败', '请检查网络后重试。'));
+      // 已有数据时后台刷新失败就保留旧快照，避免断网分享/编辑时弹窗遮挡草稿；下次回前台再自动重试。
+      void load(token).catch(() => undefined);
     });
     return () => subscription.remove();
   }, [account, token, load, applyReminders, Alert]);

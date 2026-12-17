@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { SharedImage } from '../../shared/domain/sharedImage';
-import { consumeSharedImage } from './sharedImage';
+import { consumeSharedImage, subscribeSharedImageReady } from './sharedImage';
 
 type IncomingShareHandlers = {
   token: string | null;
@@ -31,7 +31,7 @@ export function useAndroidIncomingShare(handlers: IncomingShareHandlers): void {
       busy.current = true;
       Alert.alert(
         '收到截图',
-        `把「${shared.name}」作为附件添加到？`,
+        `把「${shared.name}」识别并添加为？`,
         [
           {
             text: '取消',
@@ -59,11 +59,13 @@ export function useAndroidIncomingShare(handlers: IncomingShareHandlers): void {
     }
 
     void check();
+    const shareSubscription = subscribeSharedImageReady(() => { void check(); });
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void check();
     });
     return () => {
       cancelled = true;
+      shareSubscription();
       subscription.remove();
     };
   }, [handlers.token, Alert]);

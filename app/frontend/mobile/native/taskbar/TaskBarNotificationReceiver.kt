@@ -9,10 +9,18 @@ class TaskBarNotificationReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_COMPLETE = "com.chronocloud.chronoflow.TASKBAR_NOTIFICATION_COMPLETE"
+        const val ACTION_UNDO_LAST = "com.chronocloud.chronoflow.TASKBAR_NOTIFICATION_UNDO_LAST"
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
-        if (context == null || intent?.action != ACTION_COMPLETE) return
+        if (context == null || intent == null) return
+        if (intent.action == ACTION_UNDO_LAST) {
+            if (TaskBarStore.undoLastPending(context)) {
+                TaskBarOverlayService.refresh(context)
+            }
+            return
+        }
+        if (intent.action != ACTION_COMPLETE) return
         val key = intent.getStringExtra("key") ?: return
         val kind = intent.getStringExtra("kind") ?: return
         val source = intent.getStringExtra("source") ?: return

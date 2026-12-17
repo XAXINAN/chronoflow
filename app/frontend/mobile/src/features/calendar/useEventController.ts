@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Notifications from 'expo-notifications';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
@@ -7,12 +7,18 @@ import { addDays, dateFromKey, dateKey, localInput, toLocalOffsetString } from '
 import type { AttachmentItem, EventItem, Recurrence } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { EVENT_NOTES_MAX_LENGTH } from '../../shared/domain/limits';
+import { mergeIfUnchanged, validRecognitionTime } from '../../shared/domain/recognitionDraft';
+import type { RecognitionPrefill } from '../../shared/domain/recognitionDraft';
 import {
   ATTACHMENT_MAX_COUNT,
+  attachmentDraftKey,
   attachmentIds,
   attachmentLimitMessage,
+  createPendingAttachment,
+  isPendingAttachment,
   remainingAttachmentSlots,
 } from '../../shared/domain/attachments';
+import type { DraftAttachment } from '../../shared/domain/attachments';
 import type { PickedAttachment } from '../../shared/services/attachments';
 import {
   attachmentErrorMessage,
@@ -20,6 +26,7 @@ import {
   deleteUnboundAttachment,
   pickAttachmentDocuments,
   pickAttachmentImages,
+  uploadPendingAttachments,
   uploadPickedAttachments,
 } from '../../shared/services/attachments';
 
@@ -41,11 +48,22 @@ export function useEventController(token: string | null, events: EventItem[], se
   const [reminderOn, setReminderOn] = useState(false);
   const [reminderAhead, setReminderAhead] = useState(false);
   const [reminderMinutes, setReminderMinutes] = useState('10');
-  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [attachmentProgress, setAttachmentProgress] = useState<string | null>(null);
   const attachmentBusyRef = useRef(false);
   const attachmentSession = useRef(0);
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
+  const draftSession = useRef(0);
+  const draftBaseline = useRef<{ title: string; startAt: string; notes: string } | null>(null);
+
+  useEffect(() => {
+    if (!editor) {
+      draftSession.current += 1;
+      draftBaseline.current = null;
+    }
+  }, [editor]);
 
   type AttachmentSource = 'images' | 'camera' | 'documents';
   async function addAttachments(source: AttachmentSource) {
@@ -87,33 +105,45 @@ export function useEventController(token: string | null, events: EventItem[], se
     }
   }
 
-  /** 把系统分享进来的截图直接上传到当前新建/编辑的日程附件。 */
-  async function addSharedAttachment(picked: PickedAttachment) {
-    if (!token || attachmentBusyRef.current) return;
+  /** 系统分享的截图先留在本地草稿，保存时再上传；断网也不会丢原图。 */
+  function addSharedAttachment(picked: PickedAttachment) {
     const session = attachmentSession.current;
+    const pending = createPendingAttachment(picked);
+    setAttachments(current => session === attachmentSession.current && current.length < ATTACHMENT_MAX_COUNT
+      ? [...current, pending].slice(0, ATTACHMENT_MAX_COUNT)
+      : current);
+  }
+
+  /** 保存前补传本地附件；失败会保留原图并阻止关闭编辑页。 */
+  async function resolvePendingAttachments(session: number): Promise<DraftAttachment[] | null> {
+    if (!token || !attachments.some(isPendingAttachment)) return attachments;
+    const pendingCount = attachments.filter(isPendingAttachment).length;
     attachmentBusyRef.current = true;
     setAttachmentBusy(true);
-    setAttachmentProgress('上传中 0/1');
+    setAttachmentProgress(`上传附件 0/${pendingCount}`);
     try {
-      const result = await uploadPickedAttachments(token, [picked],
-        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
-      if (session === attachmentSession.current) {
-        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+      const result = await uploadPendingAttachments(token, attachments,
+        (current, total) => setAttachmentProgress(`上传附件 ${current}/${total}`));
+      if (session !== attachmentSession.current) return null;
+      setAttachments(result.attachments);
+      if (!result.complete) {
+        Alert.alert('附件上传失败', `${result.failures
+          .map(item => `${item.name}：${item.message}`).join('\n')}\n\n原图已保留为本地附件，请联网后重试保存。`);
+        return null;
       }
-      if (result.failures.length) {
-        Alert.alert('截图上传失败', result.failures.map(item => `${item.name}：${item.message}`).join('\n'));
-      }
-    } catch (error) {
-      Alert.alert('截图上传失败', attachmentErrorMessage(error));
+      return result.attachments;
     } finally {
       attachmentBusyRef.current = false;
-      setAttachmentBusy(false);
-      setAttachmentProgress(null);
+      if (session === attachmentSession.current) {
+        setAttachmentBusy(false);
+        setAttachmentProgress(null);
+      }
     }
   }
 
-  function removeAttachment(item: AttachmentItem) {
-    setAttachments(current => current.filter(existing => existing.id !== item.id));
+  function removeAttachment(item: DraftAttachment) {
+    setAttachments(current => current.filter(existing => attachmentDraftKey(existing) !== attachmentDraftKey(item)));
+    if (isPendingAttachment(item)) return;
     const alreadySaved = (editing?.attachments ?? []).some(existing => existing.id === item.id);
     if (token && !alreadySaved) void deleteUnboundAttachment(token, item.id);
   }
@@ -149,12 +179,16 @@ export function useEventController(token: string | null, events: EventItem[], se
     if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数', '提前提醒需要填写分钟数。'); return; }
     const recurrence: Recurrence | null = repeat ? { interval: Math.max(1, Number(repeatEvery) || 1), unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : Math.max(1, Number(endValue) || 1) } : null;
     // 用设备时区偏移（而不是 UTC）发送开始时间：服务端按该偏移取本地日期校验重复日程结束日期。
-    const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0), attachment_ids: attachmentIds(attachments) };
+    const session = attachmentSession.current;
     eventSavePending.current = true;
     setEventSaving(true);
     try {
+      const readyAttachments = await resolvePendingAttachments(session);
+      if (!readyAttachments) return;
+      const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0), attachment_ids: attachmentIds(readyAttachments) };
       try { if (editing) await api(`/events/${editing.id}`, token, { method: 'PUT', body: JSON.stringify(body) }); else await api('/events', token, { method: 'POST', body: JSON.stringify(body) }); }
       catch (e) { Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+      editorRef.current = false;
       setEditor(false);
       if (reminderOn) {
         try {
@@ -210,12 +244,16 @@ export function useEventController(token: string | null, events: EventItem[], se
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         try { await api(`/events/${editing.id}`, token, { method: 'DELETE' }); }
         catch (error) { Alert.alert('删除失败', error instanceof Error ? error.message : '请稍后重试'); return; }
+        editorRef.current = false;
         setEditor(false);
         try { await load(token); } catch { Alert.alert('日程已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
       })(); } },
     ]);
   }
   function openEditor(item?: EventItem) {
+    draftSession.current += 1;
+    draftBaseline.current = null;
+    editorRef.current = true;
     if (!item) { setReminderOn(false); setReminderAhead(false); setReminderMinutes('10'); }
     const entryTime = new Date();
     const selectedDateTime = new Date(selected);
@@ -233,6 +271,32 @@ export function useEventController(token: string | null, events: EventItem[], se
     if (item?.reminder_minutes == null) { setReminderOn(false); setReminderAhead(false); setReminderMinutes('10'); }
     else { setReminderOn(true); setReminderAhead(item.reminder_minutes > 0); setReminderMinutes(item.reminder_minutes > 0 ? String(item.reminder_minutes) : '10'); }
     setEditor(true);
+    return initialStartAt;
   }
-  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
+
+  /** 打开新建日程并返回草稿会话号；异步识别只允许回填本次会话。 */
+  function openDraftEditor(draft: RecognitionPrefill | null = null) {
+    const initialStartAt = openEditor();
+    const session = draftSession.current;
+    draftBaseline.current = { title: '', startAt: initialStartAt, notes: '' };
+    if (draft) applyDraftEditorRecognition(session, draft);
+    return session;
+  }
+
+  /** 把识别结果安全预填到仍处于打开状态的日程草稿；返回会话是否还有效。 */
+  function applyDraftEditorRecognition(session: number, draft: RecognitionPrefill | null | undefined): boolean {
+    if (session !== draftSession.current || !editorRef.current) return false;
+    const baseline = draftBaseline.current;
+    if (!baseline) return false;
+    if (!draft) return true;
+    const recognizedTitle = draft.title?.trim().slice(0, 200);
+    if (recognizedTitle) setTitle(current => mergeIfUnchanged(current, baseline.title, recognizedTitle));
+    const recognizedTime = validRecognitionTime(draft.time);
+    if (recognizedTime) setStartAt(current => mergeIfUnchanged(current, baseline.startAt, recognizedTime));
+    const recognizedNotes = draft.notes?.trim().slice(0, EVENT_NOTES_MAX_LENGTH);
+    if (recognizedNotes) setNotes(current => mergeIfUnchanged(current, baseline.notes, recognizedNotes));
+    return true;
+  }
+
+  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition };
 }

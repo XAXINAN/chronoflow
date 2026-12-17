@@ -35,33 +35,6 @@ const COLOR_RULES = [
   { label: '远期', range: '30 天以上', color: '#4F73D9' },
 ] as const;
 
-const DEVICE_TIPS = [
-  {
-    brand: '华为 / 荣耀',
-    path: '设置 → 应用 → 应用启动管理 → 时纪流：关闭自动管理，允许自启动、关联启动、后台活动，并把电池策略设为不限制。',
-  },
-  {
-    brand: '小米 / Redmi',
-    path: '设置 → 应用设置 → 应用管理 → 时纪流：开启自启动，省电策略设为「无限制」，并允许后台弹出界面。',
-  },
-  {
-    brand: 'OPPO / 一加 / realme',
-    path: '设置 → 应用管理 → 时纪流 → 耗电管理：允许自启动、前台服务和后台运行；最近任务中锁定时纪流。',
-  },
-  {
-    brand: 'vivo / iQOO',
-    path: '设置 → 应用与权限 → 应用管理 → 时纪流：允许自启动、关联启动和后台高耗电；电池设置中允许后台运行。',
-  },
-  {
-    brand: '三星',
-    path: '设置 → 应用 → 时纪流 → 电池：选择「不受限制」；应用权限中允许悬浮窗和通知。',
-  },
-  {
-    brand: 'Pixel / 原生 Android',
-    path: '设置 → 应用 → 时纪流：允许悬浮窗和通知；电池选择「不受限制」；若系统支持，在最近任务中锁定时纪流。',
-  },
-] as const;
-
 function PermissionRow({
   label,
   level,
@@ -135,7 +108,6 @@ export function TaskBarSettingsScreen(props: Props) {
       <MaterialDesignIcons name="view-dashboard-outline" size={27} color={accent} />
       <View style={{ flex: 1 }}>
         <Text style={styles.heroTitle}>任务条显示入口</Text>
-        <Text style={styles.heroBody}>桌面悬浮条与状态栏/锁屏任务卡可以分别开启，按自己的习惯选择显示位置。</Text>
       </View>
     </View>
 
@@ -149,7 +121,7 @@ export function TaskBarSettingsScreen(props: Props) {
       <View style={styles.permissionRow}>
         <View style={styles.permissionText}>
           <Text style={styles.statusLabel}>桌面悬浮条</Text>
-          <Text style={styles.permissionHint}>显示在桌面和其他 App 上方，需要悬浮窗权限；关闭后不影响状态栏与锁屏。</Text>
+          <Text style={styles.permissionHint}>显示在桌面和其他应用上方</Text>
         </View>
         <Switch
           value={props.desktopEnabled}
@@ -163,7 +135,7 @@ export function TaskBarSettingsScreen(props: Props) {
       <View style={[styles.permissionRow, styles.lastRow]}>
         <View style={styles.permissionText}>
           <Text style={styles.statusLabel}>状态栏与锁屏</Text>
-          <Text style={styles.permissionHint}>在通知栏和锁屏显示五色任务卡；只开这一项不需要悬浮窗权限，也不需要桌面悬浮条。</Text>
+          <Text style={styles.permissionHint}>在通知栏和锁屏显示任务卡</Text>
         </View>
         <Switch
           value={props.statusEnabled}
@@ -209,7 +181,6 @@ export function TaskBarSettingsScreen(props: Props) {
         <Text style={styles.colorRange}>{rule.range}</Text>
       </View>)}
     </View>
-    <Text style={styles.caption}>色段长度按各组事项数量比例分配并保留最小可见宽度；日程到点自动移出，逾期待办归入「紧急」并标注「已逾期」。</Text>
 
     <Text style={styles.sectionTitle}>权限设置</Text>
     <View style={styles.card}>
@@ -254,42 +225,9 @@ export function TaskBarSettingsScreen(props: Props) {
       </View>
     </View>
 
-    <Text style={styles.sectionTitle}>怎么用</Text>
-    <View style={styles.card}>
-      <Text style={styles.helpLine}>• 两个显示入口互相独立：可只开桌面悬浮条、只开状态栏/锁屏，或两个都开。关闭全部入口才会停止服务并清理本地快照。</Text>
-      <Text style={styles.helpLine}>• 桌面显示完整胶囊：点颜色段筛选分组，再点当前同色或顶部任务条收起；点文字行打开对应日程或待办，卡片内可点“查看更多”。</Text>
-      <Text style={styles.helpLine}>• 使用其他 App 时自动缩成顶部细条；需要“使用情况访问”，未授权时保持完整胶囊。</Text>
-      <Text style={styles.helpLine}>• 进入时纪流时桌面悬浮条自动隐藏，回到桌面后恢复；状态栏/锁屏任务卡不受影响。</Text>
-      <Text style={styles.helpLine}>• 待办点右侧圆圈后会先记为“待同步”，可在任务条或通知栏点“撤销”；回到时纪流后自动提交。组织事项会显示所属组织名。</Text>
-      <Text style={styles.helpLine}>• 左滑或上滑两次只关闭桌面悬浮条；若状态栏/锁屏仍开启，会继续保留。删除通知卡片只关闭状态栏/锁屏入口。</Text>
-      <Text style={[styles.helpLine, styles.lastRow]}>• 划掉后台后仅尽量保活，系统仍可能清理；重新打开时纪流后会自动恢复。</Text>
-    </View>
-
-    <Text style={styles.sectionTitle}>各机型设置</Text>
-    <View style={styles.card}>
-      {DEVICE_TIPS.map((tip, index) => <View
-        key={tip.brand}
-        style={[styles.deviceRow, index === DEVICE_TIPS.length - 1 && styles.lastRow]}
-      >
-        <Text style={styles.deviceBrand}>{tip.brand}</Text>
-        <Text style={styles.devicePath}>{tip.path}</Text>
-      </View>)}
-    </View>
-    <Pressable
-      onPress={openSystemSettings}
-      style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}
-      accessibilityRole="button"
-      accessibilityLabel="打开系统设置"
-    >
-      <MaterialDesignIcons name="cog-outline" size={17} color={ink} />
-      <Text style={styles.settingsButtonText}>打开系统设置</Text>
-    </Pressable>
-
     <Text style={styles.sectionTitle}>隐私说明</Text>
     <View style={styles.card}>
-      <Text style={styles.helpLine}>任务条摘要只保存在本机，用于桌面、通知栏和锁屏展示。</Text>
-      <Text style={styles.helpLine}>使用情况访问只识别前台应用包名，不读取内容；只有两个入口都关闭才会停止服务并清理本地快照。</Text>
-      <Text style={[styles.helpLine, styles.lastRow]}>锁屏隐藏标题只影响状态栏/锁屏入口；勾选待办后的本地待同步队列会在关闭全部入口或退出账号时清空。</Text>
+      <Text style={[styles.helpLine, styles.lastRow]}>任务摘要仅保存在本机。关闭全部入口或退出账号时，待同步勾选将被清空。</Text>
     </View>
 
     <Text style={styles.sectionTitle}>帮助与反馈</Text>

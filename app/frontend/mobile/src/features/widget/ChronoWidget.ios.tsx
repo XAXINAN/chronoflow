@@ -99,7 +99,7 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
       modifiers={[
         buttonStyle('plain'),
         font({ size: 12, weight: activeTab === tab ? 'bold' : 'semibold' }),
-        foregroundStyle(activeTab === tab ? '#20211e' : '#6f7773'),
+        foregroundStyle(activeTab === tab ? '#222222' : '#6f7773'),
         padding({ horizontal: 10, vertical: 5 }),
         background(activeTab === tab ? '#ffffff' : '#e4e9e6',
           shapes.roundedRectangle({ cornerRadius: 14 })),
@@ -125,7 +125,7 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
             {shortDayOf(event.at)}
           </Text>
           <VStack alignment="leading" spacing={2}>
-            <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundStyle('#20211e'), lineLimit(1)]}>
+            <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundStyle('#222222'), lineLimit(1)]}>
               {event.title}
             </Text>
             <Text modifiers={[font({ size: 11 }), foregroundStyle('#8a918c'), lineLimit(1)]}>
@@ -156,10 +156,10 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
                 ? props.pendingSync
                 : [...props.pendingSync, { id: todo.id, accountId: props.accountId as number }],
             })}
-            modifiers={[buttonStyle('plain'), font({ size: 18 }), foregroundStyle('#20211e')]}
+            modifiers={[buttonStyle('plain'), font({ size: 18 }), foregroundStyle('#222222')]}
           />}
           <VStack alignment="leading" spacing={2}>
-            <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundStyle('#20211e'), lineLimit(1)]}>
+            <Text modifiers={[font({ size: 15, weight: 'semibold' }), foregroundStyle('#222222'), lineLimit(1)]}>
               {todo.title}
             </Text>
             {due != null && <Text modifiers={[font({ size: 11 }), foregroundStyle('#8a918c'), lineLimit(1)]}>

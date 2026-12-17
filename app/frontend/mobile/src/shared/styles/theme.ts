@@ -2,14 +2,14 @@
  * 设计 token。
  *
  * 命名规则：语义优先，避免 `green` 这类与色相绑定的名字 ——
- * 历史上 `green` 的值是 `#222222`（近黑），导致"成功"提示与正文无法区分。
+ * 成功状态与品牌操作色使用不同的语义色。
  */
 export const ink = '#222222';
-export const muted = '#777777';
-export const paper = '#f7f7f6';
-export const line = '#e7e7e5';
+export const muted = '#707070';
+export const paper = '#f6f6f6';
+export const line = '#e5e5e5';
 
-/** 品牌主色：按钮、选中态、强调。由「green」更名而来（值不变，语义明确）。 */
+/** 品牌主色：按钮、选中态、强调。用于主要操作与选中态。 */
 export const accent = '#222222';
 
 /** 成功语义色：与品牌主色区分，用于"已保存/已认证"等正向反馈。 */
@@ -20,8 +20,8 @@ export const danger = '#c93b32';
 export const link = '#1a6fd4';
 
 /** 文本对比度下限（WCAG AA）说明：
- *  muted(#777) on paper(#f7f7f6) ≈ 4.6:1 → 合格
- *  muted(#777) on #ffffff      ≈ 4.7:1 → 合格
+ *  muted 与浅色背景保持可读对比度
+ *  重要操作使用更深的主文字色
  *  旧代码中的 #999999 在白色上仅 ≈ 2.85:1，已替换为 muted / #767676。
  */
 

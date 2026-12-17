@@ -26,7 +26,7 @@ export function InfoRow({ label, value, last, valueColor }: { label: string; val
 export function NavRow({ icon, label, value, onPress, last }: { icon: React.ComponentProps<typeof MaterialDesignIcons>['name']; label: string; value?: string; onPress: () => void; last?: boolean }) {
   return (
     <Pressable onPress={onPress} style={[styles.profileMenuRow, last && styles.profileMenuRowLast]}>
-      <View style={{ width: 30 }}><MaterialDesignIcons name={icon} size={19} color="#20211e" /></View>
+      <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: '#f1f1f1', alignItems: 'center', justifyContent: 'center', marginRight: 11 }}><MaterialDesignIcons name={icon} size={18} color="#555555" /></View>
       <Text style={styles.profileMenuLabel}>{label}</Text>
       <Text style={styles.profileMenuValue}>{value || ''}</Text>
       <MaterialDesignIcons name="chevron-right" size={22} color="#b0b0b0" />

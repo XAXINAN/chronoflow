@@ -16,7 +16,7 @@ const collected: Disclosure[] = [
 ];
 
 const shared: Disclosure[] = [
-  { title: '阿里云百炼模型服务', information: '你主动提交识别的文字、图片和文件中提取的文字', purpose: '生成日程或待办草稿', scenario: '仅在你主动点击识别时。' },
+  { title: '阿里云百炼模型服务', information: '你主动提交识别的文字、图片，以及文件中提取的文字或转换后的页面图片', purpose: '生成日程或待办草稿', scenario: '仅在你主动点击识别时。' },
   { title: '设备语音识别服务', information: '语音输入时通过麦克风采集的声音', purpose: '转换为可编辑文字', scenario: '仅在主动使用语音输入并授权时；服务和联网情况取决于设备。' },
   { title: '高德地图 JS API（北京高德图强科技有限公司）', information: '地图请求、搜索词、地图中心点，以及你选择的地点名称和坐标；授权后用于定位的设备坐标', purpose: '展示地图、搜索地点和地理编码', scenario: '仅在你主动使用地图或地点搜索时。' },
   { title: '阿里云短信服务（阿里云计算有限公司）', information: '手机号及发送验证码所需参数', purpose: '发送登录验证码', scenario: '仅在你主动请求短信验证码时。' },

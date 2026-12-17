@@ -519,14 +519,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: '#f4f5f3',
+    backgroundColor: '#f1f1f1',
   },
   todoExtraText: { color: '#6b6b6b', fontSize: 13 },
   // 待办列表中的时间/地点副信息。
   // 待办列表的时间/地点副信息：比标题小一号，行距收紧避免散乱。
   todoMeta: { color: '#9aa09b', fontSize: 12, lineHeight: 17, marginTop: 1 },
   // 无头像时的占位圆形底。
-  avatarFallback: { backgroundColor: '#eef1ee', alignItems: 'center', justifyContent: 'center' },
+  avatarFallback: { backgroundColor: '#eeeeee', alignItems: 'center', justifyContent: 'center' },
   // 更换头像页：顶部大头像区域。
   /** 头像页内容容器：与「我的」其他子页面一致，由父级 styles.content 提供左右边距。 */
   avatarPage: { paddingBottom: 8 },
@@ -569,7 +569,7 @@ export const styles = StyleSheet.create({
   // paddingBottom 预留给右下角悬浮按钮，避免遮住最后一条待办。
   todoContent: { flexGrow: 1, paddingBottom: 96 },
   comingSoon: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, paddingBottom: 48 },
-  comingSoonBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: '#eef1ee', marginBottom: 18 },
+  comingSoonBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: '#eeeeee', marginBottom: 18 },
   comingSoonBadgeText: { color: muted, fontSize: 11, fontWeight: '600', letterSpacing: 0.4 },
   comingSoonTitle: { color: ink, fontSize: 22, fontWeight: '800', letterSpacing: 1 },
   comingSoonText: { color: muted, fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: 'center' },
@@ -673,8 +673,8 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     backgroundColor: 'white',
-    borderRadius: 8,
-    paddingVertical: 7,
+    borderRadius: 20,
+    paddingVertical: 10,
     paddingHorizontal: 3,
   },
   dayCell: {
@@ -802,15 +802,15 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: line,
     backgroundColor: 'white',
-    borderRadius: 8,
+    borderRadius: 18,
     marginBottom: 10,
     padding: 15,
     flexDirection: 'row',
     alignItems: 'center',
   },
   organizationEventCard: {
-    borderColor: '#c9d9f2',
-    backgroundColor: '#f2f7ff',
+    borderColor: '#dedede',
+    backgroundColor: '#f4f4f4',
   },
   eventRail: {
     width: 4,
@@ -820,7 +820,7 @@ export const styles = StyleSheet.create({
     marginRight: 13,
   },
   organizationEventRail: {
-    backgroundColor: '#4778c7',
+    backgroundColor: '#777777',
   },
   eventBody: {
     flex: 1,
@@ -836,7 +836,7 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
   },
   organizationEventTime: {
-    color: '#315f9f',
+    color: '#555555',
   },
   eventTag: {
     color: '#90968f',
@@ -850,18 +850,18 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#e1ebfb',
+    backgroundColor: '#e8e8e8',
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
   },
   organizationEventBadgeText: {
-    color: '#315f9f',
+    color: '#555555',
     fontSize: 10,
     fontWeight: '600',
   },
   organizationSearchMeta: {
-    color: '#315f9f',
+    color: '#555555',
   },
   eventTitle: {
     color: ink,
@@ -909,8 +909,8 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
   },
   profileHero: {
-    backgroundColor: 'white',
-    borderRadius: 18,
+    backgroundColor: '#eeeeee',
+    borderRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
@@ -932,7 +932,7 @@ export const styles = StyleSheet.create({
   profileId: { color: muted, fontSize: 11, marginTop: 7 },
   profileChevron: { color: '#b0b0b0', fontSize: 28, marginLeft: 8 },
   // 左右内边距与卡片 paddingHorizontal 对齐，图标、箭头都不再贴着卡片边缘
-  profileMenuRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 15, borderBottomWidth: 1, borderBottomColor: '#eeeeee' },
+  profileMenuRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 15, borderBottomWidth: 1, borderBottomColor: '#eeeeee' },
   profileMenuRowLast: { borderBottomWidth: 0 },
   profileMenuIcon: { width: 30, color: ink, fontSize: 18 },
   profileMenuLabel: { flex: 1, color: ink, fontSize: 14 },
@@ -982,7 +982,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: line,
     backgroundColor: 'white',
-    borderRadius: 16,
+    borderRadius: 20,
     paddingHorizontal: 15,
     paddingVertical: 4,
   },
@@ -1212,7 +1212,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: line,
     backgroundColor: 'white',
-    borderRadius: 10,
+    borderRadius: 16,
     minHeight: 54,
     paddingHorizontal: 13,
     paddingVertical: 12,

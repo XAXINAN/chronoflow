@@ -77,7 +77,6 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, initia
     finally { setBusy(false); }
   }
   if (claimMode) return <View style={styles.section}>
-    <Text style={[styles.pageSubtitle, { marginTop: 20 }]}>选择身份类型，填写管理员提供的申领信息。</Text>
     <View style={styles.typeSelector} accessibilityRole="radiogroup">
       <Pressable accessibilityRole="radio" accessibilityState={{ checked: claimType === 'department', disabled: busy }} disabled={busy} onPress={() => { setClaimType('department'); setPassword(''); }} style={[styles.typeOption, claimType === 'department' && styles.typeOptionActive]}><Text style={[styles.typeText, claimType === 'department' && styles.typeTextActive]}>部门身份</Text></Pressable>
       <Pressable accessibilityRole="radio" accessibilityState={{ checked: claimType === 'tenant', disabled: busy }} disabled={busy} onPress={() => { setClaimType('tenant'); setPassword(''); }} style={[styles.typeOption, claimType === 'tenant' && styles.typeOptionActive]}><Text style={[styles.typeText, claimType === 'tenant' && styles.typeTextActive]}>租户管理员</Text></Pressable>
@@ -111,11 +110,11 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, initia
         </View> : <Pressable disabled={busy} onPress={() => void requestUnbind(item)}><Text style={styles.link}>解绑部门账号</Text></Pressable>}
         {feedbackId === item.id ? <View><TextInput accessibilityLabel="反馈内容" value={feedback} onChangeText={setFeedback} placeholder="反馈内容" multiline maxLength={4000} editable={!busy} style={styles.input} /><Pressable disabled={busy} onPress={() => void submitFeedback(item)}><Text style={styles.link}>提交反馈</Text></Pressable></View> : <Pressable disabled={busy} onPress={() => { setFeedbackId(item.id); setFeedback(''); }}><Text style={styles.link}>向管理员反馈</Text></Pressable>}
       </View>)}
-    </View> : <View style={styles.empty}><Text style={styles.emptyTitle}>还没有部门账号</Text><Text style={styles.emptyHint}>添加部门账号，查看组织的安排与通知。</Text></View>}
+    </View> : <View style={styles.empty}><Text style={styles.emptyTitle}>还没有部门账号</Text></View>}
   </View>;
 }
 const styles = StyleSheet.create({
-  typeSelector: { flexDirection: 'row', padding: 4, borderRadius: 13, backgroundColor: '#eeeeec', marginBottom: 14, gap: 4 },
+  typeSelector: { flexDirection: 'row', padding: 4, borderRadius: 13, backgroundColor: '#eeeeee', marginBottom: 14, gap: 4 },
   typeOption: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 11, borderRadius: 10 },
   typeOptionActive: { backgroundColor: '#ffffff' },
   typeText: { fontSize: 13, color: '#666666' },
@@ -126,14 +125,14 @@ const styles = StyleSheet.create({
   heading: { fontSize: 13, fontWeight: '700', color: '#222222' },
   addButton: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 6, paddingHorizontal: 9 },
   addText: { fontSize: 13, fontWeight: '600', color: '#222222' },
-  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e7e7e5', borderRadius: 16, padding: 15 },
-  identity: { marginBottom: 14, borderBottomWidth: 1, borderBottomColor: '#e7e7e5' },
+  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 16, padding: 15 },
+  identity: { marginBottom: 14, borderBottomWidth: 1, borderBottomColor: '#e5e5e5' },
   pageSubtitle: { fontSize: 13, color: '#777777', marginBottom: 20 },
   formLabel: { fontSize: 13, fontWeight: '700', color: '#222222', marginBottom: 7 },
   formHint: { fontSize: 12, color: '#6b6b6b', textAlign: 'center', marginTop: 14 },
   title: { fontSize: 15, fontWeight: '600', color: '#222222', marginBottom: 7 },
   hint: { fontSize: 12, color: '#777777', lineHeight: 19, marginBottom: 8 },
-  input: { minHeight: 49, backgroundColor: '#f7f7f6', borderRadius: 13, paddingHorizontal: 14, fontSize: 14, color: '#222222', marginBottom: 16 },
+  input: { minHeight: 49, backgroundColor: '#f6f6f6', borderRadius: 13, paddingHorizontal: 14, fontSize: 14, color: '#222222', marginBottom: 16 },
   button: { backgroundColor: '#222222', borderRadius: 15, height: 52, justifyContent: 'center', alignItems: 'center' },
   buttonText: { color: '#ffffff', fontWeight: '700', fontSize: 15 },
   empty: { minHeight: 180, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },

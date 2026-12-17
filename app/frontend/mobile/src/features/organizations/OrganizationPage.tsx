@@ -50,28 +50,41 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
     onRefresh={refreshCalendar}
   />;
   if (page === 'scope') return <View>
-    <Text style={styles.subtitle}>选择要在个人日历显示的组织日程。设置仅在本设备生效。</Text>
+    <Text style={styles.subtitle}>选择在个人日历显示的组织 · 仅本设备生效</Text>
     {calendarTruncated && <Text style={styles.subtitle}>组织内容较多，当前只加载了近期日程。</Text>}
     <View style={styles.card}>
-      {calendarError ? <Pressable onPress={() => void refreshCalendar()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : !calendarReady ? <Text style={styles.hint}>加载中…</Text> : organizations.length ? organizations.map(org => <Pressable key={org.id} onPress={() => void toggleScope(org.id)} disabled={scopeBusy} style={styles.row} accessibilityRole="checkbox" accessibilityState={{ checked: !hiddenOrganizations.includes(org.id), disabled: scopeBusy }}><View style={styles.scopeText}><Text style={styles.rowTitle}>{org.name}</Text>{!!org.code && <Text style={styles.entryHint}>组织 ID：{org.code}</Text>}</View><MaterialDesignIcons name={hiddenOrganizations.includes(org.id) ? 'checkbox-blank-outline' : 'checkbox-marked'} size={23} color="#222222" /></Pressable>) : <Text style={styles.hint}>添加部门账号后，可在这里选择显示范围。</Text>}
+      {calendarError ? <Pressable onPress={() => void refreshCalendar()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : !calendarReady ? <Text style={styles.hint}>加载中…</Text> : organizations.length ? organizations.map(org => <Pressable key={org.id} onPress={() => void toggleScope(org.id)} disabled={scopeBusy} style={styles.row} accessibilityRole="checkbox" accessibilityState={{ checked: !hiddenOrganizations.includes(org.id), disabled: scopeBusy }}><View style={styles.scopeText}><Text style={styles.rowTitle}>{org.name}</Text>{!!org.code && <Text style={styles.entryHint}>组织 ID：{org.code}</Text>}</View><MaterialDesignIcons name={hiddenOrganizations.includes(org.id) ? 'checkbox-blank-outline' : 'checkbox-marked'} size={23} color="#282828" /></Pressable>) : <Text style={styles.hint}>暂无组织</Text>}
     </View>
   </View>;
+  const pending = organizationTodos.todos.filter(todo => !todo.completed).length;
+  const visibleCount = organizations.filter(org => !hiddenOrganizations.includes(org.id)).length;
   return <View style={styles.home}>
-    <Text style={styles.heading}>组织设置</Text>
-    <View style={styles.card}>
-      <Pressable onPress={() => onOpenPage('todos')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="clipboard-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>组织待办</Text></View><Text style={styles.count}>{organizationTodos.todos.filter(todo => !todo.completed).length || ''}</Text><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
-      <View style={styles.divider} />
-      <Pressable onPress={() => onOpenPage('scope')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="calendar-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>日历可见范围</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
-      <View style={styles.divider} />
-      <Pressable onPress={() => onOpenPage('accounts')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="account-group-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>身份管理</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
+    <View style={styles.intro}>
+      <View><Text style={styles.eyebrow}>共同的安排</Text><Text style={styles.heading}>组织</Text></View>
+      <View style={styles.introIcon}><MaterialDesignIcons name="account-group-outline" size={23} color="#282828" /></View>
+    </View>
+    <Pressable onPress={() => onOpenPage('todos')} style={({ pressed }) => [styles.feature, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="组织待办">
+      <View style={styles.featureTop}><View style={styles.featureIcon}><MaterialDesignIcons name="clipboard-check-outline" size={22} color="#f5f5f5" /></View><MaterialDesignIcons name="arrow-top-right" size={21} color="#d5d5d5" /></View>
+      <View style={styles.featureBottom}><View style={styles.featureCopy}><Text style={styles.featureLabel}>组织待办</Text><Text style={styles.featureDetail}>{organizationTodos.error ? '加载失败' : organizationTodos.ready ? (organizationTodos.truncated ? '待完成 · 部分内容' : '待完成') : '加载中'}</Text></View>{organizationTodos.ready && !organizationTodos.error && <Text style={styles.featureNumber}>{pending}</Text>}</View>
+    </Pressable>
+    <View style={styles.tiles}>
+      <Pressable onPress={() => onOpenPage('scope')} style={({ pressed }) => [styles.tile, styles.scopeTile, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="日历可见范围">
+        <View style={styles.tileTop}><View style={[styles.tileIcon, styles.scopeIcon]}><MaterialDesignIcons name="calendar-check-outline" size={21} color="#555555" /></View><MaterialDesignIcons name="arrow-top-right" size={19} color="#8c8c8c" /></View>
+        <Text style={styles.tileTitle}>日历范围</Text><Text style={styles.tileDetail}>{calendarError ? '加载失败' : !calendarReady ? '加载中' : `显示 ${visibleCount} 个组织`}</Text>
+      </Pressable>
+      <Pressable onPress={() => onOpenPage('accounts')} style={({ pressed }) => [styles.tile, styles.accountTile, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="身份管理">
+        <View style={styles.tileTop}><View style={[styles.tileIcon, styles.accountIcon]}><MaterialDesignIcons name="account-key-outline" size={21} color="#595959" /></View><MaterialDesignIcons name="arrow-top-right" size={19} color="#969696" /></View>
+        <Text style={styles.tileTitle}>身份管理</Text><Text style={styles.tileDetail}>管理组织身份</Text>
+      </Pressable>
     </View>
   </View>;
 }
 const styles = StyleSheet.create({
-  home: { marginTop: 24 }, heading: { color: '#222222', fontSize: 13, fontWeight: '700', marginHorizontal: 3, marginBottom: 9 },
-  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e7e7e5', borderRadius: 16, paddingHorizontal: 15 },
-  entry: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12 }, entryText: { flex: 1 }, rowTitle: { color: '#222222', fontSize: 14, fontWeight: '600', flexShrink: 1 }, entryHint: { color: '#6b6b6b', fontSize: 12, marginTop: 5 }, divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#e7e7e5', marginLeft: 34 },
-  subtitle: { fontSize: 13, color: '#777777', marginTop: 20, marginBottom: 20, lineHeight: 20 },
-  count: { color: '#6b6b6b', fontSize: 12, fontWeight: '600', marginRight: 4 },
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, scopeText: { flex: 1 }, hint: { fontSize: 13, color: '#777777', lineHeight: 20, paddingVertical: 16 },
+  home: { marginTop: 12, paddingBottom: 24 },
+  intro: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 22, paddingHorizontal: 2 }, eyebrow: { color: '#808080', fontSize: 12, fontWeight: '600', marginBottom: 7, letterSpacing: 1 }, heading: { color: '#222222', fontSize: 30, fontWeight: '700', letterSpacing: 1 }, introIcon: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#eeeeee', alignItems: 'center', justifyContent: 'center' },
+  feature: { minHeight: 180, padding: 20, borderRadius: 24, backgroundColor: '#282828', justifyContent: 'space-between' }, featureTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, featureIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: '#505050', alignItems: 'center', justifyContent: 'center' }, featureBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 }, featureCopy: { flex: 1 }, featureLabel: { color: '#fff', fontSize: 20, fontWeight: '700' }, featureDetail: { color: '#d4d4d4', fontSize: 12, marginTop: 7 }, featureNumber: { color: '#f7f7f7', fontSize: 42, lineHeight: 48, fontWeight: '600' },
+  tiles: { flexDirection: 'row', gap: 12, marginTop: 12 }, tile: { flex: 1, minHeight: 156, borderRadius: 22, padding: 17, justifyContent: 'space-between' }, scopeTile: { backgroundColor: '#eeeeee' }, accountTile: { backgroundColor: '#f4f4f4' }, tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 25 }, tileIcon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, scopeIcon: { backgroundColor: '#e0e0e0' }, accountIcon: { backgroundColor: '#e4e4e4' }, tileTitle: { color: '#242424', fontSize: 15, fontWeight: '700' }, tileDetail: { color: '#777777', fontSize: 11, marginTop: 6 }, pressed: { opacity: 0.78 },
+  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 20, paddingHorizontal: 15 },
+  rowTitle: { color: '#262626', fontSize: 14, fontWeight: '600', flexShrink: 1 }, entryHint: { color: '#787878', fontSize: 12, marginTop: 5 },
+  subtitle: { fontSize: 13, color: '#777777', marginTop: 20, marginBottom: 20, lineHeight: 20 }, row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, scopeText: { flex: 1 }, hint: { fontSize: 13, color: '#777777', lineHeight: 20, paddingVertical: 16 },
 });

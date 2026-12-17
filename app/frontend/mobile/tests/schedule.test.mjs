@@ -7,12 +7,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, '..', 'src', 'features');
 
-const { occurrenceAt, nextOccurrence, isOccurrence } = await import(pathToFileURL(path.join(src, 'calendar', 'schedule.ts')).href);
+const { occurrenceAt, nextOccurrence, isOccurrence, positiveIntegerInput } = await import(pathToFileURL(path.join(src, 'calendar', 'schedule.ts')).href);
 const { reminderCandidates } = await import(pathToFileURL(path.join(src, 'calendar', 'reminders.ts')).href);
 const { getScheduleUrgencyStats } = await import(pathToFileURL(path.join(src, 'statistics', 'statistics.ts')).href);
 
 const rule = { interval: 1, unit: 'month', end_type: 'count', end_value: 4 };
 const first = new Date(2026, 0, 31, 12);
+
+assert.equal(positiveIntegerInput(' 10000 ', 10000), 10000);
+for (const value of ['', '0', '-1', '1.5', '1e2', '10001', '999999999999999999999']) {
+  assert.equal(positiveIntegerInput(value, 10000), null);
+}
+assert.equal(positiveIntegerInput('525600', 525600), 525600);
+assert.equal(positiveIntegerInput('525601', 525600), null);
 
 // 月末 clamp：1/31 → 2/28 → 3/31，且不产生漂移。
 assert.equal(occurrenceAt(first, rule, 1).getDate(), 28);

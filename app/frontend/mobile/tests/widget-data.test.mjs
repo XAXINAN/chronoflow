@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   WIDGET_MAX_TODOS,
+  WIDGET_MAX_EVENTS,
   buildWidgetData,
   completeTodoInWidget,
   latestPendingSync,
@@ -44,6 +45,17 @@ assert.equal(data.events[0].title, '今天的会');
 assert.equal(data.activeTab, 'events');
 assert.equal(todayWidgetEvents(data, now).length, 1);
 assert.equal(upcomingWidgetEvents(data, now).length, 0);
+
+// 过去的日程不能挤掉更晚的日程；有空位时保留最近过去的日程。
+const crowded = Array.from({ length: WIDGET_MAX_EVENTS }, (_, index) => event({
+  id: 100 + index,
+  start_at: new Date(2026, 11, 12, 0, index).toISOString(),
+}));
+const futureEvent = event({ id: 999, start_at: addDays(now, 1).toISOString() });
+const crowdedData = buildWidgetData([...crowded, futureEvent], [], now, 7);
+assert.equal(crowdedData.events.length, WIDGET_MAX_EVENTS);
+assert.equal(crowdedData.events.some(item => item.id === 999), true);
+assert.equal(crowdedData.events.some(item => item.id === 100), false);
 
 // 重复日程 + 跳过日期：未来 7 天内出现，但跳过的那天不出现。
 const recurring = event({

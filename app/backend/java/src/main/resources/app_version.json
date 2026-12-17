@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "1.0.0",
-  "version_code": 1,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.0.apk",
-  "sha256": "b21104ec08272ae12432575fb2ff77bac1fd335f5f8286cdd16fedce341b68b1",
-  "size_bytes": 104431302,
-  "notes": "首个测试版本：支持附件、系统日历同步、桌面组件、任务栏和 AI 图片识别等功能。"
+  "version": "1.0.1",
+  "version_code": 2,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.1.apk",
+  "sha256": "63e7832709257a2f9d2f9cd8d97d89f1990236ae06f97a91b67d236c68cc9b1c",
+  "size_bytes": 104543562,
+  "notes": "新增租户管理员手机端申领，以及日程和待办的智能快速录入。"
 }

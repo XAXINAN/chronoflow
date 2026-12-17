@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { PlaceResult } from '../../shared/components/PlaceSearch';
-import { addDays, dateFromKey, dateKey, localInput, toLocalOffsetString } from './schedule';
+import { addDays, dateFromKey, dateKey, localInput, positiveIntegerInput, toLocalOffsetString } from './schedule';
 import type { AttachmentItem, EventItem, Recurrence } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
 import { EVENT_NOTES_MAX_LENGTH } from '../../shared/domain/limits';
@@ -112,6 +112,34 @@ export function useEventController(token: string | null, events: EventItem[], se
     }
   }
 
+  async function addQuickAttachments(picked: PickedAttachment[]): Promise<{ picked: PickedAttachment; id: number }[]> {
+    if (!token || attachmentBusyRef.current || !picked.length) return [];
+    const session = attachmentSession.current;
+    const selected = picked.slice(0, remainingAttachmentSlots(attachments.length));
+    if (!selected.length) { Alert.alert('附件数量已达上限', attachmentLimitMessage()); return []; }
+    attachmentBusyRef.current = true;
+    setAttachmentBusy(true);
+    try {
+      const accepted: { picked: PickedAttachment; id: number }[] = [];
+      for (let i = 0; i < selected.length; i += 1) {
+        setAttachmentProgress(`上传中 ${i + 1}/${selected.length}`);
+        const result = await uploadPickedAttachments(token, [selected[i]]);
+        if (session !== attachmentSession.current) {
+          for (const item of result.added) void deleteUnboundAttachment(token, item.id);
+          break;
+        }
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+        if (result.added.length) accepted.push({ picked: selected[i], id: result.added[0].id });
+        if (result.failures.length) Alert.alert('附件上传失败', `${selected[i].name}：${result.failures[0].message}`);
+      }
+      return accepted;
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
+  }
+
   function removeAttachment(item: AttachmentItem) {
     setAttachments(current => current.filter(existing => existing.id !== item.id));
     const alreadySaved = (editing?.attachments ?? []).some(existing => existing.id === item.id);
@@ -147,9 +175,15 @@ export function useEventController(token: string | null, events: EventItem[], se
     if (repeat && !repeatEvery.trim()) { Alert.alert('请填写重复间隔', '重复日程需要填写每隔几天/周/月/年重复。'); return; }
     if (repeat && endType === 'count' && !endValue.trim()) { Alert.alert('请填写重复次数', '按次数结束的重复日程需要填写次数。'); return; }
     if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数', '提前提醒需要填写分钟数。'); return; }
-    const recurrence: Recurrence | null = repeat ? { interval: Math.max(1, Number(repeatEvery) || 1), unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : Math.max(1, Number(endValue) || 1) } : null;
+    const interval = positiveIntegerInput(repeatEvery, 10000);
+    const count = positiveIntegerInput(endValue, 10000);
+    const minutes = positiveIntegerInput(reminderMinutes, 525600);
+    if (repeat && interval === null) { Alert.alert('重复间隔无效', '请输入 1 到 10000 的整数。'); return; }
+    if (repeat && endType === 'count' && count === null) { Alert.alert('重复次数无效', '请输入 1 到 10000 的整数。'); return; }
+    if (reminderOn && reminderAhead && minutes === null) { Alert.alert('提醒分钟数无效', '请输入 1 到 525600 的整数。'); return; }
+    const recurrence: Recurrence | null = repeat ? { interval: interval!, unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : count! } : null;
     // 用设备时区偏移（而不是 UTC）发送开始时间：服务端按该偏移取本地日期校验重复日程结束日期。
-    const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? Math.max(1, Number(reminderMinutes) || 1) : 0), attachment_ids: attachmentIds(attachments) };
+    const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? minutes : 0), attachment_ids: attachmentIds(attachments) };
     eventSavePending.current = true;
     setEventSaving(true);
     try {
@@ -234,5 +268,5 @@ export function useEventController(token: string | null, events: EventItem[], se
     else { setReminderOn(true); setReminderAhead(item.reminder_minutes > 0); setReminderMinutes(item.reminder_minutes > 0 ? String(item.reminder_minutes) : '10'); }
     setEditor(true);
   }
-  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
+  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addQuickAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor };
 }

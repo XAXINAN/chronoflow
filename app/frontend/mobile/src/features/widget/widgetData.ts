@@ -87,11 +87,17 @@ export function buildWidgetData(
         at: occurrenceAt(event, day),
         placeName: event.place_name ?? null,
       });
-      if (widgetEvents.length >= WIDGET_MAX_EVENTS) break;
     }
-    if (widgetEvents.length >= WIDGET_MAX_EVENTS) break;
   }
-  widgetEvents.sort((left, right) => left.at.localeCompare(right.at));
+  // Keep upcoming events in the limited snapshot even when today's past
+  // events alone would fill it. The widget may still display recent past ones.
+  const cutoff = now.toISOString();
+  widgetEvents.sort((left, right) => {
+    const leftPast = left.at < cutoff;
+    const rightPast = right.at < cutoff;
+    if (leftPast !== rightPast) return leftPast ? 1 : -1;
+    return leftPast ? right.at.localeCompare(left.at) : left.at.localeCompare(right.at);
+  });
 
   const widgetTodos: WidgetTodoItem[] = todos
     .filter(todo => !todo.completed)
@@ -112,7 +118,7 @@ export function buildWidgetData(
     version: 1,
     generatedAt: now.toISOString(),
     accountId,
-    events: widgetEvents,
+    events: widgetEvents.slice(0, WIDGET_MAX_EVENTS).sort((left, right) => left.at.localeCompare(right.at)),
     todos: widgetTodos,
     pendingSync,
     activeTab: 'events',

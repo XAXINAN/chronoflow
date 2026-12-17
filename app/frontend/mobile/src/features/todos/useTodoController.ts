@@ -94,6 +94,34 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     }
   }
 
+  async function addQuickAttachments(picked: PickedAttachment[]): Promise<{ picked: PickedAttachment; id: number }[]> {
+    if (!token || attachmentBusyRef.current || !picked.length) return [];
+    const session = attachmentSession.current;
+    const selected = picked.slice(0, remainingAttachmentSlots(attachments.length));
+    if (!selected.length) { Alert.alert('附件数量已达上限', attachmentLimitMessage()); return []; }
+    attachmentBusyRef.current = true;
+    setAttachmentBusy(true);
+    try {
+      const accepted: { picked: PickedAttachment; id: number }[] = [];
+      for (let i = 0; i < selected.length; i += 1) {
+        setAttachmentProgress(`上传中 ${i + 1}/${selected.length}`);
+        const result = await uploadPickedAttachments(token, [selected[i]]);
+        if (session !== attachmentSession.current) {
+          for (const item of result.added) void deleteUnboundAttachment(token, item.id);
+          break;
+        }
+        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+        if (result.added.length) accepted.push({ picked: selected[i], id: result.added[0].id });
+        if (result.failures.length) Alert.alert('附件上传失败', `${selected[i].name}：${result.failures[0].message}`);
+      }
+      return accepted;
+    } finally {
+      attachmentBusyRef.current = false;
+      setAttachmentBusy(false);
+      setAttachmentProgress(null);
+    }
+  }
+
   function removeAttachment(item: AttachmentItem) {
     setAttachments(current => current.filter(existing => existing.id !== item.id));
     const alreadySaved = (editingTodo?.attachments ?? []).some(existing => existing.id === item.id);
@@ -286,5 +314,5 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     ]);
   }
 
-  return { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments, attachmentBusy, attachmentProgress, addAttachments, addSharedAttachment, removeAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos };
+  return { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments, attachmentBusy, attachmentProgress, addAttachments, addQuickAttachments, addSharedAttachment, removeAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos };
 }

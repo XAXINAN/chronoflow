@@ -39,7 +39,14 @@
         "expo-image-picker",
         {
           "photosPermission": "用于从相册中选择头像、日程或待办附件。",
-          "microphonePermission": false
+          "microphonePermission": "用于通过语音输入日程或待办。"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "用于通过语音输入日程或待办。",
+          "speechRecognitionPermission": "用于将语音转换为文字，以便快速填写日程或待办。"
         }
       ],
       "./plugins/withChronoflowWidget.cjs",

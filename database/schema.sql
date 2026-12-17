@@ -329,6 +329,7 @@ CREATE TABLE public.events (
     user_id integer NOT NULL,
     title character varying(200) NOT NULL,
     start_at timestamp with time zone NOT NULL,
+    end_at timestamp with time zone,
     notes text,
     place_name character varying(200),
     address character varying(500),
@@ -338,7 +339,8 @@ CREATE TABLE public.events (
     reminder_minutes integer,
     skipped_dates text NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT events_end_after_start CHECK (end_at IS NULL OR end_at >= start_at)
 );
 
 

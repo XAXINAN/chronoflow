@@ -46,12 +46,28 @@ public class EventService {
 
     @Transactional
     public Map<String, Object> create(long userId, EventRequest body) {
-        String place = trimPlace(body.place_name());
-        validatePlace(place, body.latitude(), body.longitude());
-        long id = repository.create(userId, body, place,
-                recurrence(body.recurrence(), body.start_at()));
+        long id = createInternal(userId, body);
         attachments.bindNewEvent(userId, id, body.attachment_ids());
         return withAttachments(userId, repository.find(userId, id));
+    }
+
+    /**
+     * 仅供同类与文件导入批量保存复用：不开启新事务、不处理附件，
+     * 由调用方控制事务边界（批量导入按 50 条一批在外层事务中调用）。
+     */
+    public long createInternal(long userId, EventRequest body) {
+        String place = trimPlace(body.place_name());
+        validatePlace(place, body.latitude(), body.longitude());
+        validateEnd(body);
+        return repository.create(userId, body, place,
+                recurrence(body.recurrence(), body.start_at()));
+    }
+
+    /** 结束时间为可选；填写时不得早于开始时间。 */
+    private void validateEnd(EventRequest body) {
+        if (body.end_at() != null && body.end_at().isBefore(body.start_at())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "结束时间不能早于开始时间");
+        }
     }
 
     /**
@@ -63,6 +79,7 @@ public class EventService {
     public Map<String, Object> update(long userId, long event_id, EventRequest body) {
         String place = trimPlace(body.place_name());
         validatePlace(place, body.latitude(), body.longitude());
+        validateEnd(body);
         String recurrence = recurrence(body.recurrence(), body.start_at());
         EventEntity current = repository.lock(userId, event_id);
         JsonNode rule = storedRule(recurrence);

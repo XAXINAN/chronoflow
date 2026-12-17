@@ -29,6 +29,10 @@ async function reconcile(events: EventItem[]): Promise<ReminderSyncResult> {
           content: {
             title: event.title,
             body: event.address ? `详细地址：${event.address}` : event.place_name ? `地点：${event.place_name}` : '日程即将开始',
+            // 系统铃声 + 高优先级横幅：让提醒像消息一样弹出并响铃，而非静默通知。
+            sound: true,
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            interruptionLevel: 'timeSensitive',
           },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: trigger },
         });

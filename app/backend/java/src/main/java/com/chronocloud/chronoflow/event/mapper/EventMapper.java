@@ -13,8 +13,8 @@ import org.apache.ibatis.annotations.Select;
 public interface EventMapper extends BaseMapper<EventEntity> {
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     @Select(value = """
-        INSERT INTO events(user_id,title,start_at,notes,place_name,address,latitude,longitude,recurrence,reminder_minutes,skipped_dates,created_at,updated_at)
-        VALUES (#{userId},#{title},#{startAt},#{notes,jdbcType=VARCHAR},#{placeName},#{address,jdbcType=VARCHAR},
+        INSERT INTO events(user_id,title,start_at,end_at,notes,place_name,address,latitude,longitude,recurrence,reminder_minutes,skipped_dates,created_at,updated_at)
+        VALUES (#{userId},#{title},#{startAt},#{endAt},#{notes,jdbcType=VARCHAR},#{placeName},#{address,jdbcType=VARCHAR},
                 #{latitude},#{longitude},#{recurrence,jdbcType=VARCHAR},#{reminderMinutes,jdbcType=INTEGER},'[]',now(),now()) RETURNING id
         """, affectData = true)
     long create(EventEntity event);

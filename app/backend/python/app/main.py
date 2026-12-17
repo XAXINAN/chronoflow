@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
 
 from .config import settings
-from .routers import system
+from .routers import schedule_extract, system
 
 
 class AiNoStoreMiddleware:
@@ -33,6 +33,7 @@ def create_app(ai_enabled: bool | None = None) -> FastAPI:
         openapi_url=None,
     )
     app.include_router(system.router)
+    app.include_router(schedule_extract.router)
     if enabled:
         from .routers import agent, chat, image_draft
 

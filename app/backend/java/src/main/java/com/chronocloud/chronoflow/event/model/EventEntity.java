@@ -12,6 +12,8 @@ public class EventEntity {
     public Long userId;
     public String title;
     public OffsetDateTime startAt;
+    /** 结束时间；NULL 表示沿用旧语义（仅开始时间）。 */
+    public OffsetDateTime endAt;
     public String notes;
     public String placeName;
     public String address;

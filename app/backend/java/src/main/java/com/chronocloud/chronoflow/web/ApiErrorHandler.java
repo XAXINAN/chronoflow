@@ -140,4 +140,13 @@ public class ApiErrorHandler {
     public ResponseEntity<Map<String, String>> duplicateKey(org.springframework.dao.DuplicateKeyException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("detail", "该记录已存在或与现有数据冲突"));
     }
+
+    /** 兜底：捕获所有未处理的异常，记录到日志并返回明确错误，便于定位。 */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Map<String, String>> catchAll(Exception exception) {
+        exception.printStackTrace();
+        String msg = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("detail", "内部错误：" + msg));
+    }
 }

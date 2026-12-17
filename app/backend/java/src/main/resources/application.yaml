@@ -3,6 +3,9 @@ server:
   port: ${SERVER_PORT:8081}
   shutdown: graceful
   forward-headers-strategy: framework
+  tomcat:
+    max-swallow-size: -1
+    max-http-form-post-size: -1
 spring:
   application:
     name: chronoflow-business
@@ -14,8 +17,8 @@ spring:
     time-zone: UTC
   servlet:
     multipart:
-      max-file-size: 1MB
-      max-request-size: 2MB
+      max-file-size: 200MB
+      max-request-size: 220MB
 management:
   endpoints:
     web:

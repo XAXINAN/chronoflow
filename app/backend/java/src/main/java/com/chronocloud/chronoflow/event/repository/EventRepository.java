@@ -36,7 +36,7 @@ public class EventRepository {
     public long create(long userId, EventRequest body, String place, String recurrence) {
         EventEntity event = new EventEntity();
         event.userId = userId; event.title = body.title().trim(); event.startAt = body.start_at();
-        event.notes = body.notes(); event.placeName = place; event.address = body.address();
+        event.endAt = body.end_at(); event.notes = body.notes(); event.placeName = place; event.address = body.address();
         event.latitude = body.latitude(); event.longitude = body.longitude(); event.recurrence = recurrence;
         event.reminderMinutes = body.reminder_minutes();
         return mapper.create(event);
@@ -45,7 +45,8 @@ public class EventRepository {
     public int update(long userId, long id, EventRequest body, String place, String recurrence,
                       String skippedDates) {
         return mapper.update(null, new UpdateWrapper<EventEntity>().eq("id", id).eq("user_id", userId)
-                .set("title", body.title().trim()).set("start_at", body.start_at()).set("notes", body.notes())
+                .set("title", body.title().trim()).set("start_at", body.start_at()).set("end_at", body.end_at())
+                .set("notes", body.notes())
                 .set("place_name", place).set("address", body.address()).set("latitude", body.latitude())
                 .set("longitude", body.longitude()).set("recurrence", recurrence)
                 .set("skipped_dates", skippedDates)
@@ -85,7 +86,7 @@ public class EventRepository {
     private Map<String, Object> output(EventEntity event) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", event.id); result.put("user_id", event.userId); result.put("title", event.title);
-        result.put("start_at", event.startAt); result.put("notes", event.notes); result.put("place_name", event.placeName);
+        result.put("start_at", event.startAt); result.put("end_at", event.endAt); result.put("notes", event.notes); result.put("place_name", event.placeName);
         result.put("address", event.address); result.put("latitude", event.latitude); result.put("longitude", event.longitude);
         result.put("recurrence", parseJson(event.recurrence)); result.put("reminder_minutes", event.reminderMinutes);
         result.put("skipped_dates", parseJson(event.skippedDates));

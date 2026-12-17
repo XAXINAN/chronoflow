@@ -14,7 +14,7 @@
 export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '加入租户' | '关于' | '个人信息清单' | '第三方共享清单';
 export type OrganizationSubpage = 'scope' | 'accounts' | 'claim' | 'todos';
 export type ChatSubpage = '图片草稿';
-export type CalendarSubpage = '日程编辑' | '图片草稿';
+export type CalendarSubpage = '日程编辑' | '图片草稿' | '文件导入';
 export type AppTab = '日历' | '待办' | '组织' | '纪灵' | '我的' | '统计';
 export type AppRoute = { tab: AppTab; profileSubpage: ProfileSubpage | null; organizationSubpage: OrganizationSubpage | null; calendarSubpage: CalendarSubpage | null; chatSubpage?: ChatSubpage | null };
 export type RouteInput = { tab: AppTab; profileSubpage?: ProfileSubpage | null; organizationSubpage?: OrganizationSubpage | null; calendarSubpage?: CalendarSubpage | null; chatSubpage?: ChatSubpage | null };
@@ -28,7 +28,7 @@ export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
   加入租户: '加入租户', 关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
 export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '部门账号管理', claim: '添加部门账号', todos: '组织待办' };
-export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程', 图片草稿: '图片草稿' };
+export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程', 图片草稿: '图片草稿', 文件导入: '文件导入' };
 
 // 允许从哪些页面进入该子页面（只约束“向下进入”的方向，返回一律由返回栈逐级处理）。
 // 「我的」主页可进入 个人资料 / 设置 / 会员 三个入口；其余页面只能从各自唯一的上级进入。

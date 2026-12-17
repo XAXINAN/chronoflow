@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:8081"
     dashscope_api_key: str = ""
     qwen_model: str = "qwen3.6-flash"
-    qwen_vision_model: str = ""
+    qwen_doc_model: str = "qwen-doc-turbo"
+    qwen_vision_model: str = "qwen-vl-max"
     qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     qwen_context_window_tokens: int = Field(default=1_000_000, gt=0)
     qwen_temperature: float = Field(default=0.2, ge=0, le=2)

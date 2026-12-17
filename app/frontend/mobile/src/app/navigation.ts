@@ -27,7 +27,7 @@ export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
   昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   加入租户: '加入租户', 关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
-export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '部门账号管理', claim: '添加部门账号', todos: '组织待办' };
+export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '身份管理', claim: '申领身份', todos: '组织待办' };
 export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程', 图片草稿: '图片草稿' };
 
 // 允许从哪些页面进入该子页面（只约束“向下进入”的方向，返回一律由返回栈逐级处理）。

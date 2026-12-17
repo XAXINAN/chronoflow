@@ -3,12 +3,17 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { api } from '../../shared/services/api';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import { identityClaimRequest } from './identityClaim';
 
+type TenantIdentity = { tenantId: number; code: string; name: string; personnelNumber: string };
 type Identity = { id: number; organizationCode: string; organizationName: string; departmentId: number; departmentName: string; personnelNumber: string; role: string };
 
-export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpenClaim }: { token: string; onChanged?: () => void; claimMode?: boolean; onOpenClaim?: () => void }) {
+export function DepartmentAccounts({ token, onChanged, claimMode = false, initialClaimType = 'department', onOpenClaim }: { token: string; onChanged?: () => void; claimMode?: boolean; initialClaimType?: 'department' | 'tenant'; onOpenClaim?: (type: 'department' | 'tenant') => void }) {
   const dialog = useAppDialog();
   const [identities, setIdentities] = useState<Identity[]>([]);
+  const [tenantIdentities, setTenantIdentities] = useState<TenantIdentity[]>([]);
+  const [tenantIdentitiesError, setTenantIdentitiesError] = useState(false);
+  const [claimType, setClaimType] = useState<'department' | 'tenant'>(initialClaimType);
   const [identitiesLoading, setIdentitiesLoading] = useState(true);
   const [identitiesError, setIdentitiesError] = useState(false);
   const [organization, setOrganization] = useState('');
@@ -23,20 +28,24 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpen
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const reload = useCallback(async () => {
-    try { setIdentities(await api<Identity[]>('/me/department-accounts', token)); setIdentitiesError(false); }
-    catch (error) { setIdentitiesError(true); dialog.alert('无法加载部门身份', error instanceof Error ? error.message : '请稍后重试'); }
-    finally { setIdentitiesLoading(false); }
+    setIdentitiesLoading(true);
+    const [departments, tenants] = await Promise.allSettled([api<Identity[]>('/me/department-accounts', token), api<TenantIdentity[]>('/me/tenant-administrators', token)]);
+    if (!mounted.current) return;
+    if (departments.status === 'fulfilled') { setIdentities(departments.value); setIdentitiesError(false); } else { setIdentitiesError(true); }
+    if (tenants.status === 'fulfilled') { setTenantIdentities(tenants.value); setTenantIdentitiesError(false); } else { setTenantIdentitiesError(true); }
+    setIdentitiesLoading(false);
   }, [token, dialog]);
   useEffect(() => { void reload(); }, [reload]);
   async function claim() {
-    if (!organization.trim() || !/^\d+$/.test(department.trim()) || !number.trim() || !password) {
-      dialog.alert('请填写完整', '请输入组织 ID、数字部门 ID、学号或工号和初始密码。'); return;
+    const request = identityClaimRequest(claimType, organization, department, number, password);
+    if (!request) {
+      dialog.alert('请填写完整', claimType === 'tenant' ? '请输入租户 ID、学号或工号和初始密码。' : '请输入租户 ID、有效的数字部门 ID、学号或工号和初始密码。'); return;
     }
     setBusy(true);
     try {
-      await api('/me/department-accounts/claim', token, { method: 'POST', body: JSON.stringify({ organization_id: organization.trim(), department_id: Number(department.trim()), personnel_number: number.trim(), password }) });
+      await api(request.path, token, { method: 'POST', body: JSON.stringify(request.body) });
       setPassword(''); setNumber(''); await reload();
-      if (mounted.current) { onChanged?.(); dialog.alert('申领成功', '部门身份已绑定到当前个人账号。'); }
+      if (mounted.current) { onChanged?.(); dialog.alert('申领成功', claimType === 'tenant' ? '租户管理员身份已绑定到当前个人账号。' : '部门身份已绑定到当前个人账号。'); }
     } catch (error) { dialog.alert('申领失败', error instanceof Error ? error.message : '请检查凭证并重试。'); }
     finally { setBusy(false); }
   }
@@ -68,12 +77,16 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpen
     finally { setBusy(false); }
   }
   if (claimMode) return <View style={styles.section}>
-    <Text style={[styles.pageSubtitle, { marginTop: 20 }]}>使用管理员提供的账号信息，加入你的组织。</Text>
+    <Text style={[styles.pageSubtitle, { marginTop: 20 }]}>选择身份类型，填写管理员提供的申领信息。</Text>
+    <View style={styles.typeSelector} accessibilityRole="radiogroup">
+      <Pressable accessibilityRole="radio" accessibilityState={{ checked: claimType === 'department', disabled: busy }} disabled={busy} onPress={() => { setClaimType('department'); setPassword(''); }} style={[styles.typeOption, claimType === 'department' && styles.typeOptionActive]}><Text style={[styles.typeText, claimType === 'department' && styles.typeTextActive]}>部门身份</Text></Pressable>
+      <Pressable accessibilityRole="radio" accessibilityState={{ checked: claimType === 'tenant', disabled: busy }} disabled={busy} onPress={() => { setClaimType('tenant'); setPassword(''); }} style={[styles.typeOption, claimType === 'tenant' && styles.typeOptionActive]}><Text style={[styles.typeText, claimType === 'tenant' && styles.typeTextActive]}>租户管理员</Text></Pressable>
+    </View>
     <View style={styles.card}>
-      <Text style={styles.formLabel}>组织 ID</Text>
-      <TextInput accessibilityLabel="组织 ID" value={organization} onChangeText={setOrganization} placeholder="请输入组织 ID" autoCapitalize="characters" autoCorrect={false} editable={!busy} style={styles.input} />
-      <Text style={styles.formLabel}>部门 ID</Text>
-      <TextInput accessibilityLabel="部门 ID" value={department} onChangeText={setDepartment} placeholder="请输入部门 ID" keyboardType="number-pad" editable={!busy} style={styles.input} />
+      <Text style={styles.formLabel}>租户 ID</Text>
+      <TextInput accessibilityLabel="租户 ID" value={organization} onChangeText={setOrganization} placeholder="请输入租户 ID" autoCapitalize="characters" autoCorrect={false} editable={!busy} style={styles.input} />
+      {claimType === 'department' && <><Text style={styles.formLabel}>部门 ID</Text>
+      <TextInput accessibilityLabel="部门 ID" value={department} onChangeText={setDepartment} placeholder="请输入部门 ID" keyboardType="number-pad" editable={!busy} style={styles.input} /></>}
       <Text style={styles.formLabel}>学号 / 工号</Text>
       <TextInput accessibilityLabel="学号或工号" value={number} onChangeText={setNumber} placeholder="请输入学号或工号" autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.input} />
       <Text style={styles.formLabel}>初始密码</Text>
@@ -82,7 +95,11 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpen
     </View>
   </View>;
   return <View style={styles.section}>
-    <View style={styles.sectionHeader}><Text style={styles.heading}>我的部门账号</Text><Pressable onPress={onOpenClaim} accessibilityRole="button" accessibilityLabel="添加部门账号" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>添加</Text></Pressable></View>
+    <View style={styles.sectionHeader}><Text style={styles.heading}>我的租户管理员身份</Text><Pressable onPress={() => onOpenClaim?.('tenant')} accessibilityRole="button" accessibilityLabel="申领租户管理员身份" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>申领</Text></Pressable></View>
+    {identitiesLoading ? <Text style={styles.hint}>加载中…</Text> : tenantIdentitiesError ? <Pressable onPress={() => void reload()} accessibilityRole="button"><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : tenantIdentities.length ? <View style={styles.card}>
+      {tenantIdentities.map(item => <View key={`${item.tenantId}:${item.personnelNumber}`} style={styles.identity}><Text style={styles.title}>{item.name}</Text><Text style={styles.hint}>租户 ID：{item.code} · 工号/学号：{item.personnelNumber}</Text><Text style={styles.hint}>租户管理员</Text></View>)}
+    </View> : <Text style={styles.hint}>暂无租户管理员身份。</Text>}
+    <View style={styles.sectionHeader}><Text style={styles.heading}>我的部门账号</Text><Pressable onPress={() => onOpenClaim?.('department')} accessibilityRole="button" accessibilityLabel="添加部门账号" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>添加</Text></Pressable></View>
     {identitiesLoading ? <Text style={styles.hint}>加载中…</Text> : identitiesError ? <Pressable onPress={() => void reload()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : identities.length ? <View style={styles.card}>
       {identities.map(item => <View key={item.id} style={styles.identity}>
         <Text style={styles.title}>{item.organizationName} · {item.departmentName}</Text>
@@ -98,6 +115,11 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, onOpen
   </View>;
 }
 const styles = StyleSheet.create({
+  typeSelector: { flexDirection: 'row', padding: 4, borderRadius: 13, backgroundColor: '#eeeeec', marginBottom: 14, gap: 4 },
+  typeOption: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 11, borderRadius: 10 },
+  typeOptionActive: { backgroundColor: '#ffffff' },
+  typeText: { fontSize: 13, color: '#666666' },
+  typeTextActive: { color: '#222222', fontWeight: '700' },
   link: { color: '#222222', marginBottom: 12 },
   section: { marginBottom: 20 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 9, marginHorizontal: 3 },

@@ -80,7 +80,7 @@ assert.equal(crossTab.current.profileSubpage, null, '切回标签进入主页而
 
 // —— 标题由层级决定 ——
 assert.equal(routeTitle({ tab: '我的', profileSubpage: '关于', organizationSubpage: null }), '关于');
-assert.equal(routeTitle({ tab: '组织', profileSubpage: null, organizationSubpage: 'claim' }), '添加部门账号');
+assert.equal(routeTitle({ tab: '组织', profileSubpage: null, organizationSubpage: 'claim' }), '申领身份');
 assert.equal(routeTitle({ tab: '日历', profileSubpage: null, organizationSubpage: null }), '日历');
 
 // —— 不重复堆叠：连续进入同一页面不产生多级返回 ——

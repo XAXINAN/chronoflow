@@ -26,6 +26,7 @@ type Props = {
 export function OrganizationPage({ token, page, onOpenPage, onBack, organizations, hiddenOrganizations, onToggleOrganization, refreshCalendar, calendarError, calendarReady, calendarTruncated, organizationTodos, onToggleOrganizationTodo }: Props) {
   const dialog = useAppDialog();
   const [scopeBusy, setScopeBusy] = useState(false);
+  const [claimType, setClaimType] = useState<'department' | 'tenant'>('department');
   const scopeSaving = useRef(false);
   async function toggleScope(id: number) {
     if (scopeSaving.current) return;
@@ -35,8 +36,8 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
     catch { dialog.alert('保存失败', '无法保存日历显示设置，请重试。'); }
     finally { scopeSaving.current = false; setScopeBusy(false); }
   }
-  if (page === 'claim') return <DepartmentAccounts token={token} claimMode onChanged={() => { onBack(); void refreshCalendar(); }} />;
-  if (page === 'accounts') return <DepartmentAccounts token={token} onOpenClaim={() => onOpenPage('claim')} onChanged={() => void refreshCalendar()} />;
+  if (page === 'claim') return <DepartmentAccounts token={token} claimMode initialClaimType={claimType} onChanged={() => { onBack(); void refreshCalendar(); }} />;
+  if (page === 'accounts') return <DepartmentAccounts token={token} onOpenClaim={type => { setClaimType(type); onOpenPage('claim'); }} onChanged={() => void refreshCalendar()} />;
   if (page === 'todos') return <OrganizationTodos
     todos={organizationTodos.todos}
     ready={organizationTodos.ready}
@@ -60,7 +61,7 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
       <View style={styles.divider} />
       <Pressable onPress={() => onOpenPage('scope')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="calendar-check-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>日历可见范围</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
       <View style={styles.divider} />
-      <Pressable onPress={() => onOpenPage('accounts')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="account-group-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>部门账号管理</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
+      <Pressable onPress={() => onOpenPage('accounts')} style={styles.entry} accessibilityRole="button"><MaterialDesignIcons name="account-group-outline" size={22} color="#555555" /><View style={styles.entryText}><Text style={styles.rowTitle}>身份管理</Text></View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
     </View>
   </View>;
 }

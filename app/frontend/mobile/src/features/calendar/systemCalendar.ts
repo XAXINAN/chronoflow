@@ -5,11 +5,10 @@ import * as iosCalendar from './systemCalendarIos';
 import { clearLegacyIosEntries } from './legacyCalendar';
 import type { LegacyEntries } from './legacyCalendar';
 import {
-  buildSystemCalendarEvent,
   buildSystemCalendarTask,
-  isSystemCalendarEventInBackfillRange,
   isSystemCalendarTaskInBackfillRange,
   systemCalendarBackfillWindow,
+  systemCalendarEventOccurrences,
 } from './systemCalendarPlan';
 
 /**
@@ -26,6 +25,7 @@ const LEGACY_STATE_KEY = 'chronoflow-system-calendar-state-v1';
 
 interface CalendarNativeModule {
   upsertEvent: (payloadJson: string) => Promise<unknown>;
+  replaceEventOccurrences: (eventId: number, payloadJson: string) => Promise<unknown>;
   deleteEvent: (eventId: number) => Promise<boolean>;
   clearAll: () => Promise<boolean>;
   diagnostics: () => Promise<string>;
@@ -47,6 +47,7 @@ let enabledCache: boolean | null = null;
 
 const iosTransport: CalendarNativeModule = {
   upsertEvent: (payloadJson) => iosCalendar.iosUpsertEvent(payloadJson),
+  replaceEventOccurrences: (eventId, payloadJson) => iosCalendar.iosReplaceEventOccurrences(eventId, payloadJson),
   deleteEvent: (eventId) => iosCalendar.iosDeleteEvent(eventId),
   clearAll: () => iosCalendar.iosClearAll(),
   diagnostics: () => iosCalendar.iosDiagnostics(),
@@ -141,7 +142,8 @@ export async function syncEventToSystemCalendar(event: EventItem): Promise<boole
     return false;
   }
   try {
-    await module.upsertEvent(JSON.stringify(buildSystemCalendarEvent(event)));
+    const window = systemCalendarBackfillWindow();
+    await module.replaceEventOccurrences(event.id, JSON.stringify(systemCalendarEventOccurrences(event, window.start, window.end)));
     return true;
   } catch {
     return false;
@@ -247,7 +249,7 @@ export async function clearSystemCalendarEvents(): Promise<boolean> {
 /**
  * 首次开启同步（以及登录后恢复）时把时间窗内的日程和待办补进系统日历。
  *
- * 重复日程只导出一次整条规则（RRULE），不展开成几十条同名日程。
+ * 重复日程按应用规则展开，以保留跳过日期和月底日期。
  */
 export async function backfillSystemCalendar(
   events: EventItem[],
@@ -267,16 +269,15 @@ export async function backfillSystemCalendar(
 
   await clearLegacySystemCalendarEvents(true);
   const window = systemCalendarBackfillWindow();
-  const selectedEvents = events
-    .filter(event => isSystemCalendarEventInBackfillRange(event, window.start, window.end))
-    .slice(0, 300);
+  const selectedEvents = events.slice(0, 300);
 
   let exported = 0;
   let failed = 0;
   for (const event of selectedEvents) {
     try {
-      await module.upsertEvent(JSON.stringify(buildSystemCalendarEvent(event)));
-      exported += 1;
+      const occurrences = systemCalendarEventOccurrences(event, window.start, window.end);
+      await module.replaceEventOccurrences(event.id, JSON.stringify(occurrences));
+      if (occurrences.length) exported += 1;
     } catch {
       failed += 1;
     }

@@ -84,6 +84,25 @@ export function buildSystemCalendarEvent(event: EventItem): SystemCalendarEvent 
   };
 }
 
+/** Expand the app's recurrence rules and skipped dates into concrete events. */
+export function systemCalendarEventOccurrences(
+  event: EventItem,
+  rangeStart: Date,
+  rangeEnd: Date,
+): SystemCalendarEvent[] {
+  const base = buildSystemCalendarEvent(event);
+  const result: SystemCalendarEvent[] = [];
+  let cursor = new Date(rangeStart.getTime() - 1);
+  while (true) {
+    const occurrence = nextOccurrence(event, cursor);
+    if (!occurrence || occurrence.getTime() > rangeEnd.getTime()) return result;
+    if (result.length >= 500) throw new Error('重复日程在同步范围内的次数过多');
+    const startMillis = occurrence.getTime();
+    result.push({ ...base, startMillis, endMillis: startMillis + SYSTEM_CALENDAR_DURATION_MS, rrule: '' });
+    cursor = new Date(startMillis + 1);
+  }
+}
+
 /**
  * 把待办转换成系统日历条目。
  *

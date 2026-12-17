@@ -12,6 +12,7 @@ import {
   isSystemCalendarTaskInBackfillRange,
   recurrenceToRrule,
   systemCalendarBackfillWindow,
+  systemCalendarEventOccurrences,
 } from '../src/features/calendar/systemCalendarPlan.ts';
 
 const event = (overrides = {}) => ({
@@ -71,6 +72,20 @@ assert.equal(
   })).rrule,
   'FREQ=YEARLY;INTERVAL=3;COUNT=4',
 );
+
+// 系统日历使用应用自己的月底和跳过规则，而不是直接使用 RRULE。
+const monthly = event({
+  start_at: new Date(2026, 0, 31, 10).toISOString(),
+  recurrence: { interval: 1, unit: 'month', end_type: 'count', end_value: 4 },
+  skipped_dates: ['2026-03-31'],
+});
+const occurrences = systemCalendarEventOccurrences(monthly, new Date(2026, 0, 1), new Date(2026, 4, 1));
+assert.deepEqual(occurrences.map(item => {
+  const date = new Date(item.startMillis);
+  return [date.getMonth() + 1, date.getDate()];
+}), [[1, 31], [2, 28], [4, 30]]);
+assert.ok(occurrences.every(item => item.rrule === ''));
+assert.deepEqual(systemCalendarEventOccurrences(event(), new Date(2027, 0, 1), new Date(2027, 1, 1)), []);
 
 // 有截止时间的未完成待办按截止日整天导出。
 const dueTask = buildSystemCalendarTask(todo());

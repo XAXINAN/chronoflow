@@ -105,18 +105,64 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
     });
   }
 
+  @ReactMethod
+  public void replaceEventOccurrences(double rawId, String payloadJson, Promise promise) {
+    WORKER.execute(() -> {
+      try {
+        long eventId = (long) rawId;
+        if (eventId <= 0 || eventId != rawId) throw new IllegalArgumentException("无效日程编号");
+        JSONArray items = new JSONArray(payloadJson);
+        if (items.length() > 500) throw new IllegalArgumentException("日程次数过多");
+        long calendarId = resolveCalendarId();
+        if (calendarId <= 0) throw new IllegalStateException("手机里没有可写入的日历");
+        String base = mappingKey(eventId);
+        Set<String> desired = new LinkedHashSet<>();
+        for (int i = 0; i < items.length(); i++) {
+          JSONObject item = items.getJSONObject(i);
+          if (item.getLong("eventId") != eventId) throw new IllegalArgumentException("日程编号不匹配");
+          String key = base + "@" + item.getLong("startMillis");
+          if (!desired.add(key)) throw new IllegalArgumentException("日程时间重复");
+          ContentValues values = buildValues(item, calendarId);
+          long existing = prefs(reactContext).getLong(key, -1L);
+          long systemId = -1L;
+          if (existing > 0 && reactContext.getContentResolver().update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing), values, null, null) > 0) systemId = existing;
+          if (systemId <= 0) {
+            Uri uri = reactContext.getContentResolver().insert(CalendarContract.Events.CONTENT_URI, values);
+            if (uri == null) throw new IllegalStateException("系统日历没有接受这条日程");
+            systemId = ContentUris.parseId(uri);
+          }
+          if (!prefs(reactContext).edit().putLong(key, systemId).putLong(KEY_CALENDAR_ID, calendarId).commit()) throw new IllegalStateException("保存日历映射失败");
+        }
+        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
+          String key = entry.getKey();
+          if ((key.equals(base) || key.startsWith(base + "@")) && !desired.contains(key) && entry.getValue() instanceof Long) {
+            long id = (Long) entry.getValue();
+            if (id > 0) reactContext.getContentResolver().delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null);
+            prefs(reactContext).edit().remove(key).commit();
+          }
+        }
+        promise.resolve(true);
+      } catch (Exception error) {
+        promise.reject("E_CALENDAR_WRITE", error.getMessage(), error);
+      }
+    });
+  }
+
   /** 删除一条我们导出过的日程；系统里已不存在时也当作成功。 */
   @ReactMethod
   public void deleteEvent(double eventId, Promise promise) {
     WORKER.execute(() -> {
       try {
         long id = (long) eventId;
-        long systemId = prefs(reactContext).getLong(mappingKey(id), -1L);
-        if (systemId > 0) {
-          Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId);
-          reactContext.getContentResolver().delete(uri, null, null);
+        String base = mappingKey(id);
+        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
+          String key = entry.getKey();
+          if ((key.equals(base) || key.startsWith(base + "@")) && entry.getValue() instanceof Long) {
+            long systemId = (Long) entry.getValue();
+            if (systemId > 0) reactContext.getContentResolver().delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId), null, null);
+            prefs(reactContext).edit().remove(key).commit();
+          }
         }
-        prefs(reactContext).edit().remove(mappingKey(id)).apply();
         promise.resolve(true);
       } catch (Exception error) {
         promise.reject("E_CALENDAR_DELETE", error.getMessage() != null ? error.getMessage() : "删除系统日历日程失败", error);

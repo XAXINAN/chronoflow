@@ -178,21 +178,66 @@ export function iosUpsertEvent(payloadJson: string): Promise<string> {
   });
 }
 
+async function deleteMappedEvent(Calendar: CalendarModule, systemId: string): Promise<void> {
+  try {
+    const event = await Calendar.ExpoCalendarEvent.get(systemId);
+    if (event.recurrenceRule) await event.getOccurrenceSync({ futureEvents: true }).delete();
+    else await event.delete();
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'ERR_EVENT_NOT_FOUND') throw error;
+  }
+}
+
+export function iosReplaceEventOccurrences(eventId: number, payloadJson: string): Promise<void> {
+  return enqueue(async () => {
+    const Calendar = await import('expo-calendar');
+    const items = JSON.parse(payloadJson) as SystemCalendarEvent[];
+    if (!Number.isInteger(eventId) || eventId <= 0 || !Array.isArray(items) || items.length > 500) throw new Error('无效日程');
+    const calendar = Calendar.getDefaultCalendarSync();
+    if (!calendar) throw new Error('手机里没有可写入的日历');
+    const mapping = await readMapping();
+    const desired = new Set<string>();
+    for (const item of items) {
+      if (item.eventId !== eventId || !Number.isFinite(item.startMillis)) throw new Error('无效日程');
+      const key = `${eventId}@${item.startMillis}`;
+      if (desired.has(key)) throw new Error('日程时间重复');
+      desired.add(key);
+      const details = buildDetails(Calendar, item);
+      if (mapping[key]) {
+        try {
+          const existing = await Calendar.ExpoCalendarEvent.get(mapping[key]);
+          await existing.update(details);
+          continue;
+        } catch (error) {
+          if ((error as { code?: string }).code !== 'ERR_EVENT_NOT_FOUND') throw error;
+        }
+      }
+      const created = await calendar.createEvent(details);
+      if (!created?.id) throw new Error('系统日历没有接受这条日程');
+      mapping[key] = created.id;
+      await writeMapping(mapping);
+    }
+    for (const key of Object.keys(mapping)) {
+      if ((key === String(eventId) || key.startsWith(`${eventId}@`)) && !desired.has(key)) {
+        await deleteMappedEvent(Calendar, mapping[key]);
+        delete mapping[key];
+        await writeMapping(mapping);
+      }
+    }
+  });
+}
+
 export function iosDeleteEvent(eventId: number): Promise<boolean> {
   return enqueue(async () => {
     const Calendar = await import('expo-calendar');
     const mapping = await readMapping();
-    const key = String(eventId);
-    const systemId = mapping[key];
-    if (!systemId) return true;
-    try {
-      const event = await Calendar.ExpoCalendarEvent.get(systemId);
-      await event.delete();
-    } catch {
-      // 事件已不存在或无权访问：仍清理本地映射。
+    for (const key of Object.keys(mapping)) {
+      if (key === String(eventId) || key.startsWith(`${eventId}@`)) {
+        await deleteMappedEvent(Calendar, mapping[key]);
+        delete mapping[key];
+        await writeMapping(mapping);
+      }
     }
-    delete mapping[key];
-    await writeMapping(mapping);
     return true;
   });
 }
@@ -201,15 +246,11 @@ export function iosClearAll(): Promise<boolean> {
   return enqueue(async () => {
     const Calendar = await import('expo-calendar');
     const mapping = await readMapping();
-    for (const systemId of Object.values(mapping)) {
-      try {
-        const event = await Calendar.ExpoCalendarEvent.get(systemId);
-        await event.delete();
-      } catch {
-        // 事件已不存在或无权访问：继续清理其余映射。
-      }
+    for (const key of Object.keys(mapping)) {
+      await deleteMappedEvent(Calendar, mapping[key]);
+      delete mapping[key];
+      await writeMapping(mapping);
     }
-    await AsyncStorage.removeItem(MAPPING_KEY);
     return true;
   });
 }

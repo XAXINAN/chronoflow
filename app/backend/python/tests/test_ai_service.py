@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import base64
 from types import SimpleNamespace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from contextlib import closing
 import json
 import os
@@ -105,6 +107,45 @@ class AiServiceTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual([part['type'] for part in calls[0][0].content], ['text', 'image_url'])
         self.assertIn('明天下午', calls[0][0].content[0]['text'])
+
+    def test_quick_entry_sends_combined_input_to_one_openai_request(self):
+        requests = []
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+            def do_POST(self):
+                requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+                response = json.dumps({"id":"test", "object":"chat.completion", "created":0, "model":"test-vision", "choices":[{"index":0, "message":{"role":"assistant", "content":'{"title":"会议"}'}, "finish_reason":"stop"}]}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(response)))
+                self.end_headers()
+                self.wfile.write(response)
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        image = base64.b64encode(b'\x89PNG\r\n\x1a\nexample').decode()
+        body = {"kind":"event", "text":"明天下午", "local_now":"2026-12-17T12:00:00+08:00", "files":[
+            {"name":"通知.txt", "mime_type":"text/plain", "data":base64.b64encode('教室开会'.encode()).decode()},
+            {"name":"照片.png", "mime_type":"image/png", "data":image},
+        ]}
+        try:
+            with patch.object(settings, 'dashscope_api_key', 'local-test-key'), \
+                 patch.object(settings, 'qwen_base_url', f'http://127.0.0.1:{server.server_port}/v1'), \
+                 patch.object(settings, 'qwen_vision_model', 'test-vision'):
+                response = self.disabled_client.post('/ai/quick-entry', headers=self.headers(self.token(self.user_id)), json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()['title'], '会议')
+            self.assertEqual(len(requests), 1)
+            parts = requests[0]['messages'][0]['content']
+            self.assertEqual([part['type'] for part in parts], ['text', 'text', 'image_url'])
+            self.assertIn('明天下午', parts[0]['text'])
+            self.assertIn('教室开会', parts[1]['text'])
+            self.assertEqual(parts[2]['image_url']['url'], 'data:image/png;base64,' + image)
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+            server.server_close()
 
     def test_mcp_configuration_rejects_invalid_entries(self):
         from app.agent.configuration import load_backend_mcp_servers

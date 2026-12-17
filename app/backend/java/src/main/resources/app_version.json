@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "1.0.1",
-  "version_code": 2,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.1.apk",
-  "sha256": "63e7832709257a2f9d2f9cd8d97d89f1990236ae06f97a91b67d236c68cc9b1c",
-  "size_bytes": 104543562,
-  "notes": "新增租户管理员手机端申领，以及日程和待办的智能快速录入。"
+  "version": "1.0.2",
+  "version_code": 3,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.2.apk",
+  "sha256": "952bf08ecb1328d171edc8f7d24190ea19a9943da3b5e928628cb43b24ad4e7d",
+  "size_bytes": 104434902,
+  "notes": "支持手机号密码登录，统一日程和待办的文字、图片及文件智能录入，并优化系统日历同步。"
 }

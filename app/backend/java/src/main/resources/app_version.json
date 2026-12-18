@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "1.0.3",
-  "version_code": 4,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.3.apk",
-  "sha256": "2a10ffbd23e902dafeaa1121723c8942c75338a5e3df2a31ca80a71bb989e5bf",
-  "size_bytes": 104434654,
-  "notes": "统一黑白灰界面，优化快速录入和组织页面，精简页面说明。"
+  "version": "1.0.4",
+  "version_code": 5,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v1.0.4.apk",
+  "sha256": "ced0ed4f2e5415dab6408d56c94c7d1f77f9619e246aaa20abda54f8ac9f295c",
+  "size_bytes": 103895722,
+  "notes": "优化日程与待办体验，移除纪灵对话功能。"
 }

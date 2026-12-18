@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import appConfig from '../../app.json';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, SafeAreaView, ScrollView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -649,8 +650,9 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const todoAvoidKeyboard = Platform.OS === 'ios' || (tab === '待办' && todoComposerOpen && todoComposerFocused);
   const todoAttachmentDisabled = todoAttachmentBusy || todoAttachments.length >= ATTACHMENT_MAX_COUNT;
   // Android 状态栏高度：SafeAreaView 用 paddingTop 预留后，KAV 的 frame.y 会包含这段。
-  const statusBarOffset = Platform.OS === 'android' ? (NativeStatusBar.currentHeight ?? 0) : 0;
-  return <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !editor && <View style={styles.appHeader}>
+  const statusBarOffset = Platform.OS === 'android' ? Math.max(insets.top, NativeStatusBar.currentHeight ?? 0) : 0;
+  const RootSafeAreaView = Platform.OS === 'android' ? View : SafeAreaView;
+  return <RootSafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: statusBarOffset, paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !editor && <View style={styles.appHeader}>
     {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color="#6b6b6b" /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput}/>{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color="#6b6b6b" /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color="#666666" /></Pressable></View>}
     {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
     {tab === '组织' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>组织</Text></View>}
@@ -659,6 +661,12 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     <View style={{ flex: 1 }}>
     {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onBatchSaved={async saved => {
         for (const item of saved) await syncEventToSystemCalendar(item);
+        if (saved.some(item => item.reminder_minutes != null)) {
+          try {
+            const current = await Notifications.getPermissionsAsync();
+            if (!current.granted && !(await Notifications.requestPermissionsAsync()).granted) Alert.alert('提醒未开启', '日程已添加。允许系统通知后才能收到提醒。');
+          } catch { Alert.alert('提醒未开启', '日程已添加，请检查系统通知设置。'); }
+        }
         if (!editing) {
           for (const attachment of eventAttachments) removeEventAttachment(attachment);
           setEditor(false);
@@ -1026,5 +1034,5 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         <View style={styles.promptActions}><Pressable disabled={deleteBusy} style={styles.promptSecondary} onPress={() => setDeletePromptVisible(false)}><Text style={styles.promptSecondaryText}>再想想</Text></Pressable><Pressable disabled={deleteBusy} style={[styles.promptDanger, deleteBusy && styles.profileActionDisabled]} onPress={() => void confirmAccountDeletion()}><Text style={styles.promptDangerText}>{deleteBusy ? '处理中…' : '确认注销'}</Text></Pressable></View>
       </View></View>
     </Modal>
-  </SafeAreaView>;
+  </RootSafeAreaView>;
 }

@@ -44,6 +44,10 @@ public class EventService {
         return page.result(attachToItems(userId, items), total);
     }
 
+    public Map<String, Object> findWithAttachments(long userId, long eventId) {
+        return withAttachments(userId, repository.find(userId, eventId));
+    }
+
     @Transactional
     public Map<String, Object> create(long userId, EventRequest body) {
         String place = trimPlace(body.place_name());

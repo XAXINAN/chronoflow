@@ -1,7 +1,6 @@
 package com.chronocloud.chronoflow.event.service;
 
 import com.chronocloud.chronoflow.event.model.EventBatchRequest;
-import com.chronocloud.chronoflow.event.repository.EventRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
@@ -21,10 +20,9 @@ public class EventBatchService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final EventService events;
-    private final EventRepository repository;
 
-    public EventBatchService(JdbcTemplate jdbc, ObjectMapper mapper, EventService events, EventRepository repository) {
-        this.jdbc = jdbc; this.mapper = mapper; this.events = events; this.repository = repository;
+    public EventBatchService(JdbcTemplate jdbc, ObjectMapper mapper, EventService events) {
+        this.jdbc = jdbc; this.mapper = mapper; this.events = events;
     }
 
     @Transactional
@@ -38,13 +36,12 @@ public class EventBatchService {
             if (inserted == 0) {
                 List<Long> ids = mapper.readValue((String) row.get("event_ids"), new TypeReference<List<Long>>() {});
                 List<Map<String, Object>> existing = new ArrayList<>();
-                for (Long id : ids) existing.add(repository.find(userId, id));
+                for (Long id : ids) existing.add(events.findWithAttachments(userId, id));
                 return existing;
             }
             List<Map<String, Object>> created = new ArrayList<>();
             List<Long> ids = new ArrayList<>();
             for (var event : request.events()) {
-                if (event.attachment_ids() != null && !event.attachment_ids().isEmpty()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "批量添加暂不支持附件");
                 Map<String, Object> saved = events.create(userId, event);
                 created.add(saved);
                 ids.add(((Number) saved.get("id")).longValue());

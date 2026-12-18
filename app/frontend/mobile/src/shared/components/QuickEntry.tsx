@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -7,14 +7,12 @@ import { toLocalOffsetString } from '../../features/calendar/schedule';
 import { ATTACHMENT_MAX_COUNT, attachmentDraftKey, isPendingAttachment } from '../domain/attachments';
 import type { DraftAttachment } from '../domain/attachments';
 import { api, ApiError } from '../services/api';
-import { DateTimePickerSheet } from './DateTimePickerSheet';
+import { BatchEventEditor } from './BatchEventEditor';
 import { eventBatchPayload } from '../domain/eventBatch';
-import type { BatchEvent } from '../domain/eventBatch';
-import { localInput } from '../../features/calendar/schedule';
-import { quickEntryDate } from '../domain/quickEntry';
+import type { BatchDraft, BatchEvent } from '../domain/eventBatch';
 import type { EventItem } from '../models/api';
 import { quickEntryTomorrowFallback, recognizedEntries } from '../domain/quickEntry';
-import { pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl } from '../services/attachments';
+import { deleteUnboundAttachment, pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl } from '../services/attachments';
 import type { PickedAttachment } from '../services/attachments';
 export type QuickDraft = { title: string; time: string; notes: string; place_name: string; address: string };
 type QuickEntryResponse = QuickDraft & { items?: QuickDraft[]; has_more?: boolean };
@@ -22,13 +20,17 @@ type Props = { token: string | null; kind: 'event' | 'todo'; attachments: DraftA
 export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onBatchSaved }: Props) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<{ picked: PickedAttachment; id: number }[]>([]);
-  const [drafts, setDrafts] = useState<QuickDraft[]>([]);
+  const [drafts, setDrafts] = useState<BatchDraft[]>([]);
+  const draftRef = useRef(drafts);
+  draftRef.current = drafts;
   const [working, setWorking] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<'startDate' | 'startTime' | null>(null);
-  const [pickerDate, setPickerDate] = useState(new Date());
+  const editBaseline = useRef<BatchDraft | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedDrafts, setSelectedDrafts] = useState<Set<number>>(() => new Set());
   const [batchError, setBatchError] = useState('');
   const pendingBatch = useRef<{ request_id: string; events: BatchEvent[] } | null>(null);
   const [batchLocked, setBatchLocked] = useState(false);
@@ -37,7 +39,7 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
   const voiceBase = useRef('');
   const alive = useRef(true);
   const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => { alive.current = false; abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); }, []);
+  useEffect(() => () => { alive.current = false; abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); if (token && !pendingBatch.current) for (const draft of draftRef.current) for (const item of draft.attachments ?? []) void deleteUnboundAttachment(token, item.id).catch(() => {}); }, [token]);
   const attachmentIds = attachments.map(attachmentDraftKey).join(',');
   useEffect(() => { if (!pendingBatch.current) { setDrafts([]); abort.current?.abort(); } }, [attachmentIds]);
   useSpeechRecognitionEvent('start', () => setListening(true));
@@ -78,30 +80,27 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
       const requestTime = new Date();
       const result = await api<QuickEntryResponse>('/ai/quick-entry', token, { method: 'POST', body: JSON.stringify({ kind, text, files: encoded, local_now: toLocalOffsetString(requestTime) }), signal: controller.signal, timeoutMs: 180_000 });
       if (alive.current) {
-        const entries = recognizedEntries(result);
-        setHasMore(result.has_more === true);
-        setDrafts(entries.map(item => ({ ...item, time: item.time || (entries.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') })));
+        discardAttachments(drafts.flatMap(draft => draft.attachments ?? []));
+        const recognized = recognizedEntries(result);
+        const entries = recognized.map(item => ({ ...item, time: item.time || (recognized.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') }));
+        const hasMoreResults = result.has_more === true;
+        setHasMore(hasMoreResults);
+        if (kind === 'event' && entries.length === 1 && !hasMoreResults) {
+          setDrafts([]);
+          if ([recognized[0].title, recognized[0].time, recognized[0].notes, recognized[0].place_name, recognized[0].address].some(value => typeof value === 'string' && value.trim())) onApply(entries[0]);
+          else Alert.alert('未识别到日程');
+        } else {
+          setDrafts(entries);
+          if (kind === 'event' && onBatchSaved && entries.length > 0) {
+            Keyboard.dismiss();
+            setEditingIndex(null);
+            setReviewOpen(true);
+          }
+        }
       }
     }
     catch (error) { if (alive.current) Alert.alert('识别失败', error instanceof Error ? error.message : '请稍后重试'); }
     finally { if (alive.current) setWorking(false); }
-  }
-  function updateDraft(index: number, patch: Partial<QuickDraft>) {
-    setDrafts(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
-  }
-  function openPicker(target: 'startDate' | 'startTime') {
-    if (editingIndex === null) return;
-    const value = drafts[editingIndex].time;
-    if (target === 'startTime' && !quickEntryDate(value)) { Alert.alert('请先选择日期'); return; }
-    setPickerDate(quickEntryDate(value) ?? new Date());
-    setPickerTarget(target);
-  }
-  function confirmPicker() {
-    if (editingIndex === null || !pickerTarget) return;
-    const value = drafts[editingIndex].time;
-    const next = localInput(pickerDate);
-    updateDraft(editingIndex, { time: pickerTarget === 'startDate' && !value.includes('T') ? next.slice(0, 10) : next });
-    setPickerTarget(null);
   }
   async function saveBatch() {
     if (!token || !onBatchSaved || batchInFlight.current) return;
@@ -132,10 +131,43 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
     }
   }
 
+  function toggleDraftSelection(index: number) {
+    setSelectedDrafts(current => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      return next;
+    });
+  }
+  function leaveSelection() { setSelecting(false); setSelectedDrafts(new Set()); }
+  function discardAttachments(items: { id: number }[]) {
+    if (token) for (const item of items) void deleteUnboundAttachment(token, item.id).catch(() => {});
+  }
+  function finishEditing() {
+    if (editingIndex !== null && editBaseline.current) {
+      const kept = new Set((drafts[editingIndex].attachments ?? []).map(item => item.id));
+      discardAttachments((editBaseline.current.attachments ?? []).filter(item => !kept.has(item.id)));
+    }
+    editBaseline.current = null;
+    setEditingIndex(null);
+  }
+  function closeReview() {
+    if (editingIndex !== null) {
+      const baseline = editBaseline.current;
+      if (baseline) {
+        const original = new Set((baseline.attachments ?? []).map(item => item.id));
+        discardAttachments((drafts[editingIndex].attachments ?? []).filter(item => !original.has(item.id)));
+        setDrafts(current => current.map((item, index) => index === editingIndex ? baseline : item));
+      }
+      editBaseline.current = null;
+      setEditingIndex(null);
+    }
+    else if (selecting) leaveSelection();
+    else setReviewOpen(false);
+  }
   const edited = editingIndex === null ? null : drafts[editingIndex];
   return <View style={s.card}>
     <View style={s.editor}>
-      <TextInput value={text} onChangeText={value => { setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor="#929292" multiline editable={!working && !listening && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
+      <TextInput value={text} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor="#929292" multiline editable={!working && !listening && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
       {!!attachments.length && <Text style={s.fileHint} numberOfLines={2}>{attachments.map(file => file.file_name).join('  ·  ')}</Text>}
       <View style={s.toolbar}><View style={s.actions}>
         <Pressable onPress={() => void voice()} disabled={working || batchLocked} style={s.action} accessibilityRole="button" accessibilityLabel={listening ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={listening ? 'stop-circle-outline' : 'microphone-outline'} size={17} color="#555555" /><Text style={[s.actionText, listening && s.recording]}>{listening ? '停止' : '语音输入'}</Text></Pressable>
@@ -143,7 +175,7 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
         <Pressable onPress={() => void choose('file')} disabled={working || busy || batchLocked} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={17} color="#555555" /><Text style={s.actionText}>文件</Text></Pressable>
       </View><Pressable onPress={() => void recognize()} disabled={working || busy || listening || batchLocked} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || listening || batchLocked) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
     </View>
-    {(drafts.length > 1 || batchLocked) && kind === 'event' && onBatchSaved ? <Pressable accessibilityRole="button" onPress={() => setReviewOpen(true)} style={s.preview}>
+    {(drafts.length > 0 || batchLocked) && kind === 'event' && onBatchSaved ? <Pressable accessibilityRole="button" onPress={() => setReviewOpen(true)} style={s.preview}>
       <View style={s.previewHeader}><Text style={s.previewTitle}>识别到 {drafts.length} 条日程</Text><Text style={s.applyText}>前往确认 ›</Text></View>
     </Pressable> : drafts.map((draft, index) => {
       const fields = [['名称', draft.title], ['时间', draft.time], ['备注', draft.notes], ['地点', draft.place_name], ['详细地址', draft.address]].filter(([, value]) => !!value);
@@ -155,29 +187,22 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
         {!!fields.length && <Pressable onPress={() => { onApply(draft); setDrafts(current => current.filter((_, itemIndex) => itemIndex !== index)); }} accessibilityRole="button" style={s.apply}><Text style={s.applyText}>填入表单</Text><MaterialDesignIcons name="arrow-right" size={17} color="#282828" /></Pressable>}
       </View>;
     })}
-    <Modal visible={reviewOpen} animationType="slide" onRequestClose={() => { if (!working) { if (editingIndex !== null) setEditingIndex(null); else setReviewOpen(false); } }}>
+    <Modal visible={reviewOpen} animationType="slide" onRequestClose={() => { if (!working && !editBusy) { closeReview(); } }}>
       <SafeAreaView style={s.reviewScreen}>
-        <View style={s.reviewHeader}><Pressable disabled={working} onPress={() => editingIndex !== null ? setEditingIndex(null) : setReviewOpen(false)} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={s.reviewHeading}>{edited ? '编辑日程' : '确认日程'}</Text><View style={{ width: 27 }} /></View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.reviewContent}>
-          {edited && editingIndex !== null ? <View style={s.reviewCard}>
-            <TextInput accessibilityLabel="日程名称" value={edited.title} onChangeText={value => updateDraft(editingIndex, { title: value })} placeholder="请输入日程名称" maxLength={200} style={s.reviewInput} />
-            <View style={s.dateRow}><Pressable onPress={() => openPicker('startDate')} style={s.dateButton}><Text style={s.dateCaption}>日期</Text><Text style={s.dateValue}>{edited.time.slice(0, 10) || '选择日期'}</Text></Pressable><Pressable onPress={() => openPicker('startTime')} style={s.dateButton}><Text style={s.dateCaption}>时间</Text><Text style={s.dateValue}>{edited.time.includes('T') ? edited.time.slice(11, 16) : '选择时间'}</Text></Pressable></View>
-            <TextInput accessibilityLabel="地点" value={edited.place_name} onChangeText={value => updateDraft(editingIndex, { place_name: value })} placeholder="地点" maxLength={200} style={s.reviewInput} />
-            <TextInput accessibilityLabel="详细地址" value={edited.address} onChangeText={value => updateDraft(editingIndex, { address: value })} placeholder="详细地址" maxLength={500} style={s.reviewInput} />
-            <TextInput accessibilityLabel="备注" value={edited.notes} onChangeText={value => updateDraft(editingIndex, { notes: value })} placeholder="备注" maxLength={4000} multiline style={s.reviewInput} />
-            <Pressable onPress={() => setEditingIndex(null)} style={s.reviewPrimary}><Text style={s.reviewPrimaryText}>完成</Text></Pressable>
-          </View> : <>
-            {drafts.map((item, index) => <View key={index} style={s.reviewCard}>
-              <Pressable disabled={working || batchLocked} onPress={() => setEditingIndex(index)} accessibilityRole="button" accessibilityLabel={`编辑日程 ${item.title || index + 1}`} style={s.reviewItem}><View style={{ flex: 1 }}><Text style={s.reviewTitle}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta}>{item.time ? item.time.replace('T', ' ') : '日期和时间待选择'}</Text>{!!item.place_name && <Text style={s.reviewMeta}>{item.place_name}</Text>}</View><MaterialDesignIcons name="chevron-right" size={22} color="#aaaaaa" /></Pressable>
-              <Pressable disabled={working || batchLocked} onPress={() => setDrafts(current => current.filter((_, itemIndex) => itemIndex !== index))} accessibilityRole="button" accessibilityLabel={`删除日程 ${item.title || index + 1}`} style={s.reviewDelete}><Text style={s.reviewDeleteText}>删除</Text></Pressable>
+        <View style={s.reviewHeader}><Pressable disabled={working || editBusy} onPress={closeReview} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={s.reviewHeading}>{edited ? '编辑日程' : selecting ? '选择日程' : '确认日程'}</Text><View style={{ width: 27 }} /></View>
+        {edited && editingIndex !== null ? <BatchEventEditor key={editingIndex} value={edited} token={token} onChange={patch => setDrafts(current => current.map((item, index) => index === editingIndex ? { ...item, ...patch } : item))} onDone={finishEditing} onBusyChange={setEditBusy} /> : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.reviewContent}>
+            {drafts.map((item, index) => <View key={index} style={s.reviewListCard}>
+              <Pressable disabled={working || batchLocked} onPress={() => { if (selecting) toggleDraftSelection(index); else { editBaseline.current = item; setEditingIndex(index); } }} onLongPress={() => { if (!selecting) { setSelecting(true); setSelectedDrafts(new Set([index])); } }} accessibilityRole="button" accessibilityLabel={`${selecting ? "选择" : "编辑"}日程 ${item.title || index + 1}`} accessibilityState={selecting ? { selected: selectedDrafts.has(index) } : undefined} style={s.reviewItem}>
+                <View style={s.reviewIcon}><MaterialDesignIcons name="calendar-blank-outline" size={20} color="#555555" /></View>
+                <View style={s.reviewDetails}><Text style={s.reviewTitle} numberOfLines={2}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta} numberOfLines={1}>{item.time ? item.time.replace('T', ' ') : '日期和时间待选择'}{item.place_name ? ` · ${item.place_name}` : ''}</Text></View>
+                <MaterialDesignIcons name={selecting ? (selectedDrafts.has(index) ? "checkbox-marked-circle" : "checkbox-blank-circle-outline") : "chevron-right"} size={20} color={selecting && selectedDrafts.has(index) ? "#242424" : "#b0b0b0"} />
+              </Pressable>
             </View>)}
             {hasMore && <Text style={s.notice}>仅显示前 20 条，请分批识别剩余内容。</Text>}
             {attachments.length > 0 && <Text style={s.notice}>识别附件不会添加到日程。</Text>}
             {!!batchError && <Text style={s.reviewError}>{batchError}{batchLocked ? '，请重试确认结果；重复请求不会重复添加' : ''}</Text>}
-          </>}
-        </ScrollView>
-        {!edited && <View style={s.reviewFooter}><Pressable disabled={working || drafts.length === 0} onPress={() => void saveBatch()} style={[s.reviewPrimary, (working || drafts.length === 0) && s.disabled]} accessibilityRole="button"><Text style={s.reviewPrimaryText}>{working ? '添加中…' : batchLocked ? '重试' : `确认添加（${drafts.length}）`}</Text></Pressable></View>}
-        <DateTimePickerSheet target={pickerTarget} value={pickerDate} onChange={setPickerDate} onCancel={() => setPickerTarget(null)} onConfirm={confirmPicker} />
+        </ScrollView>}
+        {!edited && <View style={s.reviewFooter}>{selecting ? <Pressable disabled={selectedDrafts.size === 0} onPress={() => { discardAttachments(drafts.flatMap((draft, index) => selectedDrafts.has(index) ? (draft.attachments ?? []) : [])); setDrafts(current => current.filter((_, index) => !selectedDrafts.has(index))); leaveSelection(); }} style={[s.reviewPrimary, selectedDrafts.size === 0 && s.disabled]} accessibilityRole="button"><Text style={s.reviewPrimaryText}>删除</Text></Pressable> : <Pressable disabled={working || drafts.length === 0} onPress={() => void saveBatch()} style={[s.reviewPrimary, (working || drafts.length === 0) && s.disabled]} accessibilityRole="button"><Text style={s.reviewPrimaryText}>{working ? '添加中…' : batchLocked ? '重试' : '确认添加'}</Text></Pressable>}</View>}
       </SafeAreaView>
     </Modal>
   </View>;
@@ -185,7 +210,7 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply, onB
 const s = StyleSheet.create({
   reviewScreen: { flex: 1, backgroundColor: '#f5f5f5', paddingTop: Platform.OS === 'android' ? 30 : 0 },
   reviewHeader: { height: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, reviewHeading: { fontSize: 17, fontWeight: '700', color: '#242424' },
-  reviewContent: { padding: 16, gap: 12, flexGrow: 1 }, reviewCard: { backgroundColor: '#ffffff', borderRadius: 16, padding: 15 }, reviewItem: { flexDirection: 'row', alignItems: 'center', minHeight: 52 }, reviewTitle: { fontSize: 15, fontWeight: '600', color: '#242424' }, reviewMeta: { fontSize: 13, color: '#777777', marginTop: 6 }, reviewDelete: { alignSelf: 'flex-end', paddingVertical: 8, paddingLeft: 16 }, reviewDeleteText: { color: '#c93b32', fontSize: 13 }, reviewError: { color: '#c93b32', fontSize: 13 },
+  reviewContent: { padding: 16, gap: 10, flexGrow: 1 }, reviewCard: { backgroundColor: '#ffffff', borderRadius: 16, padding: 15 }, reviewListCard: { backgroundColor: '#ffffff', borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6 }, reviewItem: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 76, paddingVertical: 12 }, reviewIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#f3f3f3', alignItems: 'center', justifyContent: 'center' }, reviewDetails: { flex: 1, marginLeft: 12, marginRight: 6 }, reviewTitle: { fontSize: 15, fontWeight: '600', color: '#242424' }, reviewMeta: { fontSize: 12, color: '#858585', marginTop: 6 }, reviewDelete: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 2 }, reviewError: { color: '#c93b32', fontSize: 13 },
   reviewInput: { minHeight: 46, borderRadius: 12, paddingHorizontal: 13, marginBottom: 10, backgroundColor: '#f4f4f4', color: '#242424', fontSize: 14 }, dateRow: { flexDirection: 'row', gap: 10, marginBottom: 10 }, dateButton: { flex: 1, minHeight: 56, borderRadius: 12, padding: 10, backgroundColor: '#f4f4f4' }, dateCaption: { color: '#888888', fontSize: 11 }, dateValue: { color: '#242424', fontSize: 14, marginTop: 4 }, reviewFooter: { padding: 16, backgroundColor: '#ffffff' }, reviewPrimary: { minHeight: 46, borderRadius: 12, backgroundColor: '#242424', alignItems: 'center', justifyContent: 'center' }, reviewPrimaryText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
   card: { borderRadius: 12, padding: 0, backgroundColor: '#ffffff', marginBottom: 18 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },

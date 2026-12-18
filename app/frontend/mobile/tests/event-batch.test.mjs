@@ -8,3 +8,9 @@ assert.throws(() => eventBatchPayload([{ ...a, time: '2027-01-01' }]), /日期�
 assert.throws(() => eventBatchPayload([{ ...a, time: '2027-02-30T10:00' }]), /无效/);
 assert.throws(() => eventBatchPayload([{ ...a, title: ' ' }]), /名称/);
 assert.throws(() => eventBatchPayload([]), /1 至 20/);
+const extended = eventBatchPayload([{ ...a, latitude: 30.2, longitude: 120.1, place_name: '会议室', recurrence: { interval: 1, unit: 'week', end_type: 'count', end_value: 3 }, reminder_minutes: 15, attachments: [{ id: 42 }] }])[0];
+assert.equal(extended.latitude, 30.2);
+assert.equal(extended.longitude, 120.1);
+assert.equal(extended.recurrence.unit, 'week');
+assert.equal(extended.reminder_minutes, 15);
+assert.deepEqual(extended.attachment_ids, [42]);

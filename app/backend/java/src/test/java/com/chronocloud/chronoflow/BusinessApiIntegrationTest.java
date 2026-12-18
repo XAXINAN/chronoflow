@@ -1379,6 +1379,21 @@ class BusinessApiIntegrationTest {
             assertEquals(json(responseOne).get(0).path("id"), json(responseTwo).get(0).path("id"));
         }
         assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?", Integer.class, user));
+        long attachment = insertAttachment(user, "agenda.txt", "text/plain");
+        var attached = Map.of("title", "附件日程", "start_at", "2027-01-03T10:00:00+08:00", "attachment_ids", List.of(attachment), "reminder_minutes", 15,
+                "recurrence", Map.of("interval", 1, "unit", "week", "end_type", "count", "end_value", 3));
+        var withAttachment = Map.of("request_id", "batch-request-attachment-123", "events", List.of(attached));
+        var result = send(HttpMethod.POST, "/events/batch", withAttachment, access);
+        assertEquals(200, result.getStatusCode().value(), result.getBody());
+        assertEquals(attachment, json(result).get(0).path("attachments").get(0).path("id").asLong());
+        assertEquals(15, json(result).get(0).path("reminder_minutes").asInt());
+        assertEquals("week", json(result).get(0).path("recurrence").path("unit").asText());
+        var replayAttachment = send(HttpMethod.POST, "/events/batch", withAttachment, access);
+        assertEquals(attachment, json(replayAttachment).get(0).path("attachments").get(0).path("id").asLong());
+        long unbound = insertAttachment(user, "unbound.txt", "text/plain");
+        var rollbackFirst = Map.of("title", "回滚附件", "start_at", "2027-01-03T10:00:00+08:00", "attachment_ids", List.of(unbound));
+        assertEquals(422, send(HttpMethod.POST, "/events/batch", Map.of("request_id", "batch-request-attachment-failure-123", "events", List.of(rollbackFirst, invalid)), access).getStatusCode().value());
+        assertNull(jdbc.queryForObject("SELECT event_id FROM attachments WHERE id=?", Long.class, unbound));
     }
 
     @Test

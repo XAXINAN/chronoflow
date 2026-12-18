@@ -204,3 +204,45 @@ export function formatWidgetDue(dueAt: string | null | undefined, now: Date = ne
   if (!Number.isFinite(date.getTime())) return null;
   return `${formatWidgetDay(dueAt, now)} ${formatWidgetTime(dueAt)}`;
 }
+
+/** Android 原生组件待同步勾选；旧版队列没有 accountId，运行时按当前账号处理。 */
+export type AndroidWidgetPendingAction = { id: number; accountId: number | null };
+
+export function parseAndroidWidgetPendingActions(serialized: string): AndroidWidgetPendingAction[] {
+  try {
+    const parsed: unknown = JSON.parse(serialized || '[]');
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const result: AndroidWidgetPendingAction[] = [];
+    for (const value of parsed) {
+      let id: number | null = null;
+      let accountId: number | null = null;
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
+        id = value;
+      } else if (value && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        if (typeof record.id === 'number' && Number.isSafeInteger(record.id) && record.id > 0) {
+          id = record.id;
+        }
+        if (typeof record.accountId === 'number' && Number.isSafeInteger(record.accountId) && record.accountId > 0) {
+          accountId = record.accountId;
+        }
+      }
+      if (id == null) continue;
+      const key = `${accountId ?? 0}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ id, accountId });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+export function pendingActionsForAccount(
+  actions: ReadonlyArray<AndroidWidgetPendingAction>,
+  accountId: number,
+): AndroidWidgetPendingAction[] {
+  return actions.filter(action => action.accountId == null || action.accountId === accountId);
+}

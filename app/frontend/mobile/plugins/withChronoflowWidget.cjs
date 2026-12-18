@@ -64,9 +64,11 @@ module.exports = function withChronoflowWidget(config) {
     const layout = path.join(res, 'layout');
     const xml = path.join(res, 'xml');
     const drawable = path.join(res, 'drawable');
+    const values = path.join(res, 'values');
     fs.mkdirSync(layout, { recursive: true });
     fs.mkdirSync(xml, { recursive: true });
     fs.mkdirSync(drawable, { recursive: true });
+    fs.mkdirSync(values, { recursive: true });
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget.xml'), path.join(layout, 'chrono_widget.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget_info.xml'), path.join(xml, 'chrono_widget_info.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget_bg.xml'), path.join(drawable, 'chrono_widget_bg.xml'));
@@ -75,6 +77,7 @@ module.exports = function withChronoflowWidget(config) {
     fs.copyFileSync(path.join(root, 'native/widget/chrono_tab_group.xml'), path.join(drawable, 'chrono_tab_group.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_tab_active.xml'), path.join(drawable, 'chrono_tab_active.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_tab_inactive.xml'), path.join(drawable, 'chrono_tab_inactive.xml'));
+    fs.copyFileSync(path.join(root, 'native/widget/chrono_widget_strings.xml'), path.join(values, 'chrono_widget_strings.xml'));
     return mod;
   }]);
 };

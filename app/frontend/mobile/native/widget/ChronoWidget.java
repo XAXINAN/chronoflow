@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -36,6 +37,17 @@ public class ChronoWidget extends AppWidgetProvider {
     private static final int CHECK_VISIBLE_MS = 280;
     private static final String TAB_EVENTS = "events";
     private static final String TAB_TODOS = "todos";
+    private static final int DEFAULT_WIDTH_DP = 320;
+    private static final int DEFAULT_HEIGHT_DP = 110;
+    private static final int COMPACT_WIDTH_DP = 220;
+    private static final int MAX_VISIBLE_ROWS = 3;
+    // 与 chrono_widget.xml 的 dp 字号/间距保持一致，用于按实际可用高度决定显示行数。
+    private static final int HEADER_HEIGHT_DP = 38;
+    private static final int COMPACT_HEADER_HEIGHT_DP = 26;
+    private static final int COMPACT_HEIGHT_DP = 64;
+    private static final int ROW_HEIGHT_DP = 18;
+    private static final int ROW_GAP_DP = 2;
+    private static final int FOOTER_HEIGHT_DP = 13;
 
     // 3 行均分高度；超出数量用底栏“还有 N 项”提示。
     private static final int[] EVENT_ROWS = {R.id.event_row_0, R.id.event_row_1, R.id.event_row_2};
@@ -52,6 +64,12 @@ public class ChronoWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int widgetId, Bundle newOptions) {
+        // 不同机型的桌面网格与缩放范围差异很大，尺寸变化后按新高度重新排版。
+        updateWidget(context, manager, widgetId);
+    }
+
+    @Override
     public void onReceive(Context context, Intent intent) {
         if (intent != null && ACTION_TAB.equals(intent.getAction())) {
             int widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
@@ -63,8 +81,9 @@ public class ChronoWidget extends AppWidgetProvider {
         if (intent != null && ACTION_TOGGLE.equals(intent.getAction())) {
             int todoId = intent.getIntExtra(EXTRA_TODO_ID, -1);
             int widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-            if (todoId <= 0) return;
-            WidgetStore.addPending(context, todoId);
+            long accountId = WidgetStore.snapshotAccountId(context);
+            if (todoId <= 0 || accountId <= 0) return;
+            WidgetStore.addPending(context, todoId, accountId);
             WidgetStore.setChecking(context, todoId);
             AppWidgetManager manager = AppWidgetManager.getInstance(context);
             if (widgetId >= 0) {
@@ -94,16 +113,25 @@ public class ChronoWidget extends AppWidgetProvider {
     static void updateWidget(Context context, AppWidgetManager manager, int widgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.chrono_widget);
         JSONObject snapshot = WidgetStore.snapshotJson(context);
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        int widthDp = optionValue(options, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, DEFAULT_WIDTH_DP);
+        int heightDp = optionValue(options, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, DEFAULT_HEIGHT_DP);
+        boolean compactWidth = widthDp < COMPACT_WIDTH_DP;
+        boolean compactHeight = heightDp < COMPACT_HEIGHT_DP;
+        int headerHeight = compactHeight ? COMPACT_HEADER_HEIGHT_DP : HEADER_HEIGHT_DP;
         Date now = new Date();
         views.setTextViewText(R.id.widget_date, dateLabel(now));
+        views.setViewVisibility(R.id.widget_date, compactHeight ? View.GONE : View.VISIBLE);
         PendingIntent openApp = openAppIntent(context);
         views.setOnClickPendingIntent(R.id.footer_action, openApp);
 
         boolean loggedIn = snapshot != null && snapshot.has("accountId") && !snapshot.isNull("accountId");
         if (!loggedIn) {
             hideAllRows(views);
-            styleTab(views, R.id.tab_events, true, "日程 0");
-            styleTab(views, R.id.tab_todos, false, "待办 0");
+            styleTab(views, R.id.tab_events, true, compactWidth ? "日程" : "日程 0");
+            styleTab(views, R.id.tab_todos, false, compactWidth ? "待办" : "待办 0");
             views.setOnClickPendingIntent(R.id.tab_events, tabIntent(context, widgetId, TAB_EVENTS));
             views.setOnClickPendingIntent(R.id.tab_todos, tabIntent(context, widgetId, TAB_TODOS));
             views.setTextViewText(R.id.widget_empty, "打开 App 登录");
@@ -138,7 +166,8 @@ public class ChronoWidget extends AppWidgetProvider {
         orderedEvents.addAll(pastEvents);
 
         // 待办：排除已经点选、等待同步的条目；正在打勾的条目短暂保留为勾选态。
-        Set<Integer> pending = WidgetStore.pending(context);
+        long accountId = snapshot.optLong("accountId", -1L);
+        Set<Integer> pending = WidgetStore.pendingIds(context, accountId);
         int checking = WidgetStore.checking(context);
         JSONArray todos = snapshot.optJSONArray("todos");
         List<JSONObject> allTodos = new ArrayList<>();
@@ -156,37 +185,65 @@ public class ChronoWidget extends AppWidgetProvider {
 
         String tab = WidgetStore.tab(context, widgetId);
         boolean showTodos = TAB_TODOS.equals(tab);
-        styleTab(views, R.id.tab_events, !showTodos, "日程 " + orderedEvents.size());
-        styleTab(views, R.id.tab_todos, showTodos, "待办 " + allTodos.size());
+        styleTab(views, R.id.tab_events, !showTodos,
+                compactWidth ? "日程" : "日程 " + orderedEvents.size());
+        styleTab(views, R.id.tab_todos, showTodos,
+                compactWidth ? "待办" : "待办 " + allTodos.size());
         views.setOnClickPendingIntent(R.id.tab_events, tabIntent(context, widgetId, TAB_EVENTS));
         views.setOnClickPendingIntent(R.id.tab_todos, tabIntent(context, widgetId, TAB_TODOS));
 
+        int total = showTodos ? allTodos.size() : orderedEvents.size();
+        int rowLimit = rowLimitFor(heightDp, headerHeight, false);
+        boolean footerFits = heightDp >= headerHeight + ROW_HEIGHT_DP + FOOTER_HEIGHT_DP;
+        boolean showFooter = footerFits && total > rowLimit;
+        if (showFooter) {
+            rowLimit = rowLimitFor(heightDp, headerHeight, true);
+            showFooter = total > rowLimit;
+        }
+
         if (showTodos) {
             hideEventRows(views);
-            int visible = renderTodos(views, allTodos, now, openApp, checking, context, widgetId);
+            int visible = renderTodos(views, allTodos, now, openApp, checking, context, widgetId, rowLimit);
             boolean empty = allTodos.isEmpty();
             views.setTextViewText(R.id.widget_empty, "没有未完成待办");
             views.setViewVisibility(R.id.widget_empty, empty ? View.VISIBLE : View.GONE);
             int more = Math.max(0, allTodos.size() - visible);
             views.setTextViewText(R.id.footer_hint, more > 0 ? "还有 " + more + " 条待办" : "");
             views.setTextViewText(R.id.footer_action, "打开待办 ›");
-            views.setViewVisibility(R.id.widget_footer, more > 0 ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_footer, showFooter ? View.VISIBLE : View.GONE);
         } else {
             hideTodoRows(views);
-            int visible = renderEvents(views, orderedEvents, now, openApp);
+            int visible = renderEvents(views, orderedEvents, now, openApp, rowLimit);
             boolean empty = orderedEvents.isEmpty();
             views.setTextViewText(R.id.widget_empty, "今天没有日程");
             views.setViewVisibility(R.id.widget_empty, empty ? View.VISIBLE : View.GONE);
             int more = Math.max(0, orderedEvents.size() - visible);
             views.setTextViewText(R.id.footer_hint, more > 0 ? "还有 " + more + " 项目程" : "");
             views.setTextViewText(R.id.footer_action, "打开日程 ›");
-            views.setViewVisibility(R.id.widget_footer, more > 0 ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_footer, showFooter ? View.VISIBLE : View.GONE);
         }
         manager.updateAppWidget(widgetId, views);
     }
 
-    private static int renderEvents(RemoteViews views, List<JSONObject> events, Date now, PendingIntent openApp) {
-        int visible = Math.min(events.size(), EVENT_ROWS.length);
+    private static int optionValue(Bundle options, String key, String fallbackKey, int fallback) {
+        if (options != null) {
+            int value = options.getInt(key, 0);
+            if (value <= 0) value = options.getInt(fallbackKey, 0);
+            if (value > 0) return value;
+        }
+        return fallback;
+    }
+
+    /** 按可用高度计算最多显示几行，避免小尺寸/大密度机型上文字被裁切。 */
+    static int rowLimitFor(int heightDp, int headerHeightDp, boolean footerVisible) {
+        int available = heightDp - headerHeightDp - (footerVisible ? FOOTER_HEIGHT_DP : 0);
+        if (available <= 0) return 1;
+        int rows = (available + ROW_GAP_DP) / (ROW_HEIGHT_DP + ROW_GAP_DP);
+        return Math.max(1, Math.min(MAX_VISIBLE_ROWS, rows));
+    }
+
+    private static int renderEvents(RemoteViews views, List<JSONObject> events, Date now, PendingIntent openApp, int rowLimit) {
+        int visible = Math.min(events.size(), Math.min(rowLimit, EVENT_ROWS.length));
         String todayKey = dayKey(now);
         for (int i = 0; i < EVENT_ROWS.length; i += 1) {
             if (i >= visible) {
@@ -211,9 +268,10 @@ public class ChronoWidget extends AppWidgetProvider {
             PendingIntent openApp,
             int checking,
             Context context,
-            int widgetId
+            int widgetId,
+            int rowLimit
     ) {
-        int visible = Math.min(todos.size(), TODO_ROWS.length);
+        int visible = Math.min(todos.size(), Math.min(rowLimit, TODO_ROWS.length));
         for (int i = 0; i < TODO_ROWS.length; i += 1) {
             if (i >= visible) {
                 views.setViewVisibility(TODO_ROWS[i], View.GONE);
@@ -317,8 +375,7 @@ public class ChronoWidget extends AppWidgetProvider {
     private static String dayLabel(Date date, Date now) {
         String key = dayKey(date);
         if (key.equals(dayKey(now))) return "今天";
-        Date tomorrow = new Date(now.getTime() + 24L * 60 * 60 * 1000);
-        if (key.equals(dayKey(tomorrow))) return "明天";
+        if (key.equals(dayKey(nextDay(now)))) return "明天";
         return new SimpleDateFormat("M月d日", Locale.CHINA).format(date);
     }
 
@@ -326,9 +383,15 @@ public class ChronoWidget extends AppWidgetProvider {
     private static String shortDayLabel(Date date, Date now) {
         String key = dayKey(date);
         if (key.equals(dayKey(now))) return "今天";
-        Date tomorrow = new Date(now.getTime() + 24L * 60 * 60 * 1000);
-        if (key.equals(dayKey(tomorrow))) return "明天";
+        if (key.equals(dayKey(nextDay(now)))) return "明天";
         return new SimpleDateFormat("M/d", Locale.US).format(date);
+    }
+
+    /** 按日历日递增，避免跨夏令时/时区调整时“明天”偏一天。 */
+    private static Date nextDay(Date now) {
+        java.util.Calendar value = calendar(now);
+        value.add(java.util.Calendar.DAY_OF_YEAR, 1);
+        return value.getTime();
     }
 
     private static String dueLabel(Date date, Date now) {

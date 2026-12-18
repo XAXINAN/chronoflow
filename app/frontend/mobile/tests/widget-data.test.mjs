@@ -6,6 +6,8 @@ import {
   completeTodoInWidget,
   latestPendingSync,
   mergePendingSync,
+  parseAndroidWidgetPendingActions,
+  pendingActionsForAccount,
   todayWidgetEvents,
   upcomingWidgetEvents,
 } from '../src/features/widget/widgetData.ts';
@@ -103,4 +105,28 @@ assert.deepEqual(latestPendingSync(timeline, now), pendingA);
 // 发布快照时合并旧 pending，避免 App 刷新覆盖组件里刚点的勾选。
 assert.deepEqual(mergePendingSync(pendingA, [...pendingA, ...pendingB]),
   [{ id: 11, accountId: 7 }, { id: 12, accountId: 7 }]);
+// Android 原生待同步队列：兼容旧版纯数字与新版 {id, accountId}，并按当前账号过滤。
+const parsedActions = parseAndroidWidgetPendingActions(JSON.stringify([
+  5,
+  { id: 6, accountId: 7 },
+  { id: 8, accountId: 9 },
+  { id: 6, accountId: 7 },
+  { id: -1, accountId: 7 },
+  null,
+]));
+assert.deepEqual(parsedActions, [
+  { id: 5, accountId: null },
+  { id: 6, accountId: 7 },
+  { id: 8, accountId: 9 },
+]);
+assert.deepEqual(
+  pendingActionsForAccount(parsedActions, 7).map(item => item.id),
+  [5, 6],
+);
+assert.deepEqual(
+  pendingActionsForAccount(parsedActions, 9).map(item => item.id),
+  [5, 8],
+);
+assert.deepEqual(parseAndroidWidgetPendingActions('not-json'), []);
 console.log('widget data tests passed');
+

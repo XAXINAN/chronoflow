@@ -34,6 +34,7 @@ public class ChronoWidgetModule extends ReactContextBaseJavaModule {
             JSONObject parsed = new JSONObject(json);
             if (parsed.optInt("version", 0) != 1) throw new IllegalArgumentException("invalid snapshot");
             WidgetStore.setSnapshot(context, json);
+            WidgetStore.retainPendingForAccount(context, parsed.optLong("accountId", -1L));
             ChronoWidget.updateAll(context);
             promise.resolve(true);
         } catch (Exception exception) {
@@ -52,9 +53,18 @@ public class ChronoWidgetModule extends ReactContextBaseJavaModule {
 
     @ReactMethod
     public void getPendingActions(Promise promise) {
-        JSONArray array = new JSONArray();
-        for (Integer id : WidgetStore.pending(context)) array.put(id);
-        promise.resolve(array.toString());
+        try {
+            JSONArray array = new JSONArray();
+            for (WidgetStore.PendingItem item : WidgetStore.pending(context)) {
+                JSONObject object = new JSONObject();
+                object.put("id", item.id);
+                object.put("accountId", item.accountId);
+                array.put(object);
+            }
+            promise.resolve(array.toString());
+        } catch (Exception exception) {
+            promise.reject("widget_pending_invalid", exception);
+        }
     }
 
     @ReactMethod

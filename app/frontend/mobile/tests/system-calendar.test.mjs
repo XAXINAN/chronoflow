@@ -10,8 +10,10 @@ import {
   buildSystemCalendarTask,
   isSystemCalendarEventInBackfillRange,
   isSystemCalendarTaskInBackfillRange,
+  planSystemCalendarSync,
   recurrenceToRrule,
   systemCalendarBackfillWindow,
+  systemCalendarFingerprint,
 } from '../src/features/calendar/systemCalendarPlan.ts';
 
 const event = (overrides = {}) => ({
@@ -127,4 +129,49 @@ assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: new Date(2028, 0
 assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: null }), window.start, window.end), true);
 assert.equal(isSystemCalendarTaskInBackfillRange(todo({ due_at: null, completed: true }), window.start, window.end), false);
 
+// 增量对账：跳过指纹未变化的已映射条目；内容变化、新条目和未映射条目需要 upsert。
+const syncNow = new Date(2026, 10, 9, 10, 0, 0);
+const inWindowEvent = event({ id: 11, start_at: new Date(2026, 10, 9, 10).toISOString() });
+const inWindowTodo = todo({ id: 12, due_at: new Date(2026, 10, 12, 18).toISOString() });
+const initialPlan = planSystemCalendarSync([inWindowEvent], [inWindowTodo], [], {}, syncNow);
+assert.deepEqual(initialPlan.upserts.map(item => item.eventId).sort((a, b) => a - b), [-12, 11]);
+assert.deepEqual(initialPlan.deletes, []);
+assert.equal(initialPlan.invalid, 0);
+assert.deepEqual(Object.keys(initialPlan.fingerprints).sort(), ['-12', '11']);
+const unchanged = planSystemCalendarSync(
+  [inWindowEvent], [inWindowTodo], [11, -12], initialPlan.fingerprints, syncNow,
+);
+assert.equal(unchanged.upserts.length, 0);
+assert.deepEqual(unchanged.deletes, []);
+// 内容变化（改名）或映射丢失时需要重新写入。
+const renamedPlan = planSystemCalendarSync(
+  [{ ...inWindowEvent, title: '改名后的例会' }], [inWindowTodo], [11, -12], initialPlan.fingerprints, syncNow,
+);
+assert.deepEqual(renamedPlan.upserts.map(item => item.eventId), [11]);
+assert.notEqual(
+  systemCalendarFingerprint(renamedPlan.upserts[0]),
+  initialPlan.fingerprints['11'],
+);
+const unmappedPlan = planSystemCalendarSync(
+  [inWindowEvent], [inWindowTodo], [], initialPlan.fingerprints, syncNow,
+);
+assert.deepEqual(unmappedPlan.upserts.map(item => item.eventId).sort((a, b) => a - b), [-12, 11]);
+// 删除、完成、移出窗口与组织日程不保留，对应旧映射需要删除。
+const removedPlan = planSystemCalendarSync(
+  [event({ id: 99, start_at: new Date(2026, 10, 9, 10).toISOString(), organization_name: '某组织' })],
+  [todo({ id: 12, completed: true, due_at: new Date(2026, 10, 12, 18).toISOString() })],
+  [11, -12, 99], initialPlan.fingerprints, syncNow,
+);
+assert.equal(removedPlan.upserts.length, 0);
+assert.deepEqual(removedPlan.deletes.sort((a, b) => a - b), [-12, 11, 99]);
+assert.deepEqual(removedPlan.fingerprints, {});
+// 坏日期条目直接跳过，不影响其余条目。
+const invalidPlan = planSystemCalendarSync(
+  [event({ id: 21, start_at: 'not-a-date' }), inWindowEvent],
+  [],
+  [], {}, syncNow,
+);
+assert.equal(invalidPlan.invalid, 0);
+assert.deepEqual(invalidPlan.upserts.map(item => item.eventId), [11]);
 console.log('system calendar tests passed');
+

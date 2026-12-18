@@ -3,10 +3,10 @@ import { Linking } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import {
-  backfillSystemCalendar,
   clearSystemCalendarEvents,
   requestSystemCalendarPermission,
   setSystemCalendarEnabled,
+  syncSystemCalendar,
   systemCalendarAvailable,
   systemCalendarEnabled,
 } from './systemCalendar';
@@ -33,7 +33,7 @@ export function useSystemCalendar(
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
-  const lastAutoAccount = useRef<string | null>(null);
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const available = systemCalendarAvailable();
 
   useEffect(() => {
@@ -45,22 +45,24 @@ export function useSystemCalendar(
     return () => { active = false; };
   }, []);
 
-  // 登录后 / 切换账号后恢复：之前已开启过同步时，把新会话的数据重新回填一次。
+  // 登录后恢复、前台刷新、其他设备修改以及组件/任务条勾选完成都会更新 events/todos：
+  // 这里做一次短防抖的增量对账，删除过期条目并跳过未变化的内容。
   useEffect(() => {
     if (!ready || !enabled || accountId == null || !available) return;
-    const key = String(accountId);
-    if (lastAutoAccount.current === key) return;
-    lastAutoAccount.current = key;
-    void backfillSystemCalendar(events, todos).catch(() => {
-      // 后台回填失败不打断主流程；后续保存时仍会尝试写入。
-    });
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => {
+      syncTimer.current = null;
+      void syncSystemCalendar(events, todos).catch(() => {
+        // 后台对账失败不打断主流程；后续保存或下次回到前台仍会重试。
+      });
+    }, 400);
+    return () => {
+      if (syncTimer.current) {
+        clearTimeout(syncTimer.current);
+        syncTimer.current = null;
+      }
+    };
   }, [ready, enabled, accountId, available, events, todos]);
-
-  useEffect(() => {
-    if (!enabled) {
-      lastAutoAccount.current = null;
-    }
-  }, [enabled]);
 
   const toggle = useCallback(async () => {
     if (busy) return;
@@ -83,12 +85,9 @@ export function useSystemCalendar(
           );
           return;
         }
-        if (accountId != null) {
-          lastAutoAccount.current = String(accountId);
-        }
         await setSystemCalendarEnabled(true);
         setEnabled(true);
-        const result = await backfillSystemCalendar(events, todos);
+        const result = await syncSystemCalendar(events, todos);
         Alert.alert(
           '已开启系统日历同步',
           `已同步 ${result.exported} 条日程和待办到系统日历。日程和未完成待办会单向写入手机自带日历；待办按截止日全天显示。`,
@@ -101,8 +100,8 @@ export function useSystemCalendar(
         }
       } catch (error) {
         await setSystemCalendarEnabled(false);
+        await clearSystemCalendarEvents().catch(() => undefined);
         setEnabled(false);
-        lastAutoAccount.current = null;
         Alert.alert(
           '没有开启系统日历同步',
           error instanceof Error ? error.message : '请检查日历权限后重试',
@@ -126,7 +125,6 @@ export function useSystemCalendar(
             try {
               await setSystemCalendarEnabled(false);
               await clearSystemCalendarEvents();
-              lastAutoAccount.current = null;
               setEnabled(false);
             } catch (error) {
               Alert.alert('关闭未完成', error instanceof Error ? error.message : '请稍后重试。');

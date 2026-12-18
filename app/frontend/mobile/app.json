@@ -76,6 +76,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.chronocloud.chronoflow",
       "buildNumber": "1",
+      "deploymentTarget": "17.0",
       "infoPlist": {
         "NSCameraUsageDescription": "用于在应用内完成人脸实名认证，或拍摄头像和日程/待办附件照片。",
         "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。",

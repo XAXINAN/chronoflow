@@ -18,7 +18,16 @@ export async function publishWidgetData(data: WidgetData): Promise<void> {
   } catch {
     // 组件尚未添加或读取失败：保留本次快照即可。
   }
-  ChronoWidget.updateSnapshot({ ...data, pendingSync: pending });
+  // 组件里已经点选、但尚未同步成功的待办继续隐藏，避免 App 刷新把勾选项送回桌面。
+  const pendingIds = new Set(
+    data.accountId == null
+      ? pending.map(item => item.id)
+      : pending.filter(item => item.accountId === data.accountId).map(item => item.id),
+  );
+  const todos = pendingIds.size
+    ? data.todos.filter(todo => !pendingIds.has(todo.id))
+    : data.todos;
+  ChronoWidget.updateSnapshot({ ...data, todos, pendingSync: pending });
 }
 
 export async function clearWidgetData(): Promise<void> {

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -96,7 +97,7 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
         prefs(reactContext).edit()
             .putLong(KEY_CALENDAR_ID, calendarId)
             .putLong(mappingKey(eventId), systemId)
-            .apply();
+            .commit();
         promise.resolve((double) systemId);
       } catch (Exception error) {
         promise.reject("E_CALENDAR_WRITE", error.getMessage() != null ? error.getMessage() : "写入系统日历失败", error);
@@ -115,7 +116,7 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
           Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId);
           reactContext.getContentResolver().delete(uri, null, null);
         }
-        prefs(reactContext).edit().remove(mappingKey(id)).apply();
+        prefs(reactContext).edit().remove(mappingKey(id)).commit();
         promise.resolve(true);
       } catch (Exception error) {
         promise.reject("E_CALENDAR_DELETE", error.getMessage() != null ? error.getMessage() : "删除系统日历日程失败", error);
@@ -143,12 +144,34 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
             reactContext.getContentResolver().delete(uri, null, null);
           }
         }
-        prefs(reactContext).edit().clear().apply();
+        prefs(reactContext).edit().clear().commit();
         promise.resolve(true);
       } catch (Exception error) {
         promise.reject("E_CALENDAR_CLEAR", error.getMessage() != null ? error.getMessage() : "清理系统日历失败", error);
       }
     });
+  }
+
+  /** 列出映射表中已导出的条目 id（日程为正、待办为负），供 JS 增量对账清理过期条目。 */
+  @ReactMethod
+  public void mappedEventIds(Promise promise) {
+    try {
+      JSONArray array = new JSONArray();
+      Map<String, ?> all = prefs(reactContext).getAll();
+      for (String key : all.keySet()) {
+        if (!key.startsWith(KEY_EVENT_PREFIX)) {
+          continue;
+        }
+        try {
+          array.put(Long.parseLong(key.substring(KEY_EVENT_PREFIX.length())));
+        } catch (NumberFormatException ignored) {
+          // 忽略损坏的键。
+        }
+      }
+      promise.resolve(array.toString());
+    } catch (Exception error) {
+      promise.reject("E_CALENDAR_MAPPED", error.getMessage() != null ? error.getMessage() : "读取系统日历映射失败", error);
+    }
   }
 
   /** 诊断用：当前能不能写系统日历。 */

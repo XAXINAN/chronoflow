@@ -140,9 +140,9 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ### 系统日历同步
 
-`expo-calendar` 负责读写设备日历，配置插件声明 Android `READ_CALENDAR`/`WRITE_CALENDAR` 与 iOS 日历权限说明。同步逻辑在 `features/calendar/systemCalendarPlan.ts`（纯函数）和 `systemCalendarSync.ts`（设备操作）中：只为个人日程创建一条专用本地日历「时纪流」，按 `nextOccurrence` 展开最近 30 天至未来 180 天的发生，每条按时间点写入标题、时间、地点和备注（开始时间与结束时间相同）；组织日程不写入，系统日历也不反向导入。
+配置插件声明 Android `READ_CALENDAR`/`WRITE_CALENDAR` 与 iOS 日历权限说明。Android 原生 `CalendarSyncModule`（`native/calendar`）用 `CalendarContract` 写入首选可写主日历，事件 id 与系统事件 id 的映射存在 `SharedPreferences`；iOS 通过 `expo-calendar`（EventKit）写入系统默认日历，映射存在 AsyncStorage。转换与对账规则在 `features/calendar/systemCalendarPlan.ts`，设备操作在 `systemCalendar.ts`。个人日程按最近 30 天至未来 365 天回填，重复日程导出整条 RRULE；未完成待办按截止日全天导出，无截止时间的待办从当天起持续显示；组织日程不写入，系统日历也不反向导入。
 
-每次同步都对比当前事件与本地 AsyncStorage 中「发生 key → 系统事件 ID + 内容指纹」的记录，做增量创建、更新和删除，因此修改标题、时间、跳过某次出现或删除日程都会在下次同步时反映。单次最多写入 800 条，超出时截断并向用户说明。同步与清理共用一个串行队列，避免并发写入同一本日历；关闭同步、退出登录、切换账号或撤回同意时删除专用日历，避免下一位设备使用者看到个人日程。开关状态保存在设备本地，权限被撤销时后台同步不写入，并在界面上提示打开系统设置。清理只删除应用创建的「时纪流」日历，不触碰用户的其他日历。
+每次对账都比较当前日程/待办、原生映射与 AsyncStorage 中的内容指纹，只新增或更新缺失/改动的条目，并删除已删除、已完成或移出时间窗的旧条目。对账在开启同步、登录恢复、前台刷新、数据变化以及组件/任务条勾选完成后触发（短防抖并按串行队列执行），因此其他设备的修改和后台勾选也会反映到系统日历。单次最多处理 300 条日程和 300 条待办。关闭同步、退出登录、切换账号或撤回同意时清空由时纪流写入的条目，不影响用户自己的日历内容。
 
 ### 系统分享截图
 
@@ -150,9 +150,9 @@ Android 的 `ShareActivity` 注册 `ACTION_SEND` + `image/*`，因此系统截�
 
 ### 桌面组件
 
-Android 使用原生 `RemoteViews` 组件（`native/widget` + `withChronoflowWidget` 配置插件）：App 全量加载后通过原生模块把「未来 7 天出现 + 未完成待办」写入 SharedPreferences 快照并刷新组件。组件为 4×2，顶部「日程 / 待办」标签切换，每类最多展示 3 条并均分剩余高度；未开始的日程按时间升序排前、已过时间的排最后，超出时底栏显示「还有 N 项」。标签页按组件 ID 保存在本地。勾选待办由原生 `AppWidgetProvider` 立即显示打勾、随后从组件移除，并把待办 ID 写入本地队列；App 启动或回到前台时读取队列、补发 `PATCH /todos/{id}`，刷新数据后再清空队列。快照不包含令牌、备注、地址或附件。`RemoteViews` 不允许加载 `android.view.View`，分隔线必须用 `TextView` 等允许的控件，否则整张组件布局会加载失败并显示空白。
+Android 使用原生 `RemoteViews` 组件（`native/widget` + `withChronoflowWidget` 配置插件）：App 全量加载后通过原生模块把「未来 7 天出现 + 未完成待办」写入 SharedPreferences 快照并刷新组件。组件默认 4×2 且可缩放，顶部「日程 / 待办」标签切换，未开始的日程按时间升序排前、已过时间的排最后。组件按 `AppWidgetManager` 的尺寸选项与 `onAppWidgetOptionsChanged` 自适应：按可用高度决定最多显示 1–3 行并决定是否显示底栏「还有 N 项」，高度很小时隐藏日期并隐藏底栏，宽度较窄时标签省略数量；文字使用 dp 字号，避免大字体机型裁切。标签页按组件 ID 保存在本地。勾选待办由原生 `AppWidgetProvider` 立即显示打勾、随后从组件移除，并把「待办 ID + 账号 ID」同步写入本地队列（`commit()` 落盘）；App 启动或回到前台时只读取当前账号的队列，补发 `PATCH /todos/{id}`（404 视为已完成），先刷新快照再清掉成功条目，失败项保留并按退避重试。快照切换账号时清理其他账号的待同步项。快照不包含令牌、备注、地址或附件。`RemoteViews` 不允许加载 `android.view.View`，分隔线必须用 `TextView` 等允许的控件，否则整张组件布局会加载失败并显示空白。
 
-iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；组件为隔离运行时，不能联网。勾选时只把待办从 props 移除并写入 `pendingSync`，WidgetKit 会持久化该 props；App 启动或回到前台时用 `getTimeline()` 读取当前条目，串行补发 `PATCH`，成功后清空 `pendingSync` 并刷新数据。`pendingSync` 合并逻辑避免 App 刷新时覆盖组件里刚点的操作。
+iOS 使用 `expo-widgets`（应用最低系统版本为 iOS 17，组件交互按钮在 iOS 17 起由 AppIntent 支持）：App 通过 `updateSnapshot` 写入同一份数据；组件为隔离运行时，不能联网。勾选时只把待办从 props 移除并写入 `pendingSync`，WidgetKit 会持久化该 props；App 启动或回到前台时用 `getTimeline()` 读取当前条目，串行补发 `PATCH`（404 视为已完成），失败项保留在 `pendingSync`，成功后再刷新数据。`pendingSync` 合并与过滤逻辑避免 App 刷新时覆盖组件里刚点的操作或把待办重新显示回桌面。
 
 两端的快照在 `useUserData.clear()`（退出、401、账号切换）时清空。Android 组件每 30 分钟由系统重绘一次，iOS 由系统时间线决定；App 未运行不会主动拉取新数据。
 

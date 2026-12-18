@@ -15,7 +15,7 @@ object TaskBarStore {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun savePayload(context: Context, json: String) {
-        prefs(context).edit().putString(KEY_PAYLOAD, json).apply()
+        prefs(context).edit().putString(KEY_PAYLOAD, json).commit()
     }
 
     fun payload(context: Context): String? = prefs(context).getString(KEY_PAYLOAD, null)
@@ -27,28 +27,28 @@ object TaskBarStore {
             .remove(KEY_PENDING)
             .remove(KEY_WANTED)
             .remove(KEY_USER_STOPPED)
-            .apply()
+            .commit()
     }
 
     /** 原生手势/通知停止任务条时只清显示快照，保留尚未同步的完成操作。 */
     fun clearPayload(context: Context) {
-        prefs(context).edit().remove(KEY_PAYLOAD).apply()
+        prefs(context).edit().remove(KEY_PAYLOAD).commit()
     }
 
     fun setWanted(context: Context, wanted: Boolean) {
-        prefs(context).edit().putBoolean(KEY_WANTED, wanted).apply()
+        prefs(context).edit().putBoolean(KEY_WANTED, wanted).commit()
     }
 
     fun isWanted(context: Context): Boolean = prefs(context).getBoolean(KEY_WANTED, false)
 
     fun setUserStopped(context: Context, stopped: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USER_STOPPED, stopped).apply()
+        prefs(context).edit().putBoolean(KEY_USER_STOPPED, stopped).commit()
     }
 
     /** 读取并消费停止标记；JS 用它把开关同步为关闭，避免下次回前台又自动拉起。 */
     fun consumeUserStopped(context: Context): Boolean {
         val stopped = prefs(context).getBoolean(KEY_USER_STOPPED, false)
-        if (stopped) prefs(context).edit().remove(KEY_USER_STOPPED).apply()
+        if (stopped) prefs(context).edit().remove(KEY_USER_STOPPED).commit()
         return stopped
     }
 
@@ -67,7 +67,7 @@ object TaskBarStore {
                 put("id", item.id)
             }
         )
-        prefs(context).edit().putString(KEY_PENDING, array.toString()).apply()
+        prefs(context).edit().putString(KEY_PENDING, array.toString()).commit()
     }
 
     fun pending(context: Context): JSONArray {
@@ -103,6 +103,6 @@ object TaskBarStore {
             val row = current.optJSONObject(index) ?: continue
             if (row.optString("key") !in completed) next.put(row)
         }
-        prefs(context).edit().putString(KEY_PENDING, next.toString()).apply()
+        prefs(context).edit().putString(KEY_PENDING, next.toString()).commit()
     }
 }

@@ -5,8 +5,8 @@
     android:orientation="vertical"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
-    android:paddingTop="4dp"
-    android:paddingBottom="4dp"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp"
     android:background="@drawable/chrono_widget_bg">
 
     <LinearLayout
@@ -27,7 +27,7 @@
                 android:includeFontPadding="false"
                 android:text="今天"
                 android:textColor="#1f2421"
-                android:textSize="16sp"
+                android:textSize="16dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -37,7 +37,7 @@
                 android:layout_marginTop="1dp"
                 android:includeFontPadding="false"
                 android:textColor="#6f7773"
-                android:textSize="9sp" />
+                android:textSize="9dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -60,7 +60,7 @@
                 android:paddingBottom="3dp"
                 android:text="日程 0"
                 android:textColor="#20211e"
-                android:textSize="11sp"
+                android:textSize="11dp"
                 android:background="@drawable/chrono_tab_active" />
 
             <TextView
@@ -74,7 +74,7 @@
                 android:paddingBottom="3dp"
                 android:text="待办 0"
                 android:textColor="#6f7773"
-                android:textSize="11sp"
+                android:textSize="11dp"
                 android:background="@drawable/chrono_tab_inactive" />
         </LinearLayout>
     </LinearLayout>
@@ -94,7 +94,7 @@
             android:gravity="center_vertical"
             android:text="正在加载"
             android:textColor="#8a918c"
-            android:textSize="12sp" />
+            android:textSize="11dp" />
 
         <LinearLayout
             android:id="@+id/event_row_0"
@@ -112,7 +112,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#6f7773"
-                android:textSize="11sp" />
+                android:textSize="11dp" />
 
             <TextView
                 android:id="@+id/event_title_0"
@@ -124,7 +124,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -134,7 +134,7 @@
                 android:includeFontPadding="false"
                 android:text="›"
                 android:textColor="#b6bdb8"
-                android:textSize="17sp" />
+                android:textSize="15dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -154,7 +154,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#6f7773"
-                android:textSize="11sp" />
+                android:textSize="11dp" />
 
             <TextView
                 android:id="@+id/event_title_1"
@@ -166,7 +166,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -176,7 +176,7 @@
                 android:includeFontPadding="false"
                 android:text="›"
                 android:textColor="#b6bdb8"
-                android:textSize="17sp" />
+                android:textSize="15dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -196,7 +196,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#6f7773"
-                android:textSize="11sp" />
+                android:textSize="11dp" />
 
             <TextView
                 android:id="@+id/event_title_2"
@@ -208,7 +208,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -218,7 +218,7 @@
                 android:includeFontPadding="false"
                 android:text="›"
                 android:textColor="#b6bdb8"
-                android:textSize="17sp" />
+                android:textSize="15dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -237,8 +237,9 @@
                 android:layout_marginEnd="9dp"
                 android:background="@drawable/chrono_checkbox"
                 android:gravity="center"
+                android:includeFontPadding="false"
                 android:textColor="#ffffff"
-                android:textSize="13sp" />
+                android:textSize="13dp" />
 
             <TextView
                 android:id="@+id/todo_title_0"
@@ -249,7 +250,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -260,7 +261,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#8a918c"
-                android:textSize="10sp" />
+                android:textSize="9dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -280,8 +281,9 @@
                 android:layout_marginEnd="9dp"
                 android:background="@drawable/chrono_checkbox"
                 android:gravity="center"
+                android:includeFontPadding="false"
                 android:textColor="#ffffff"
-                android:textSize="13sp" />
+                android:textSize="13dp" />
 
             <TextView
                 android:id="@+id/todo_title_1"
@@ -292,7 +294,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -303,7 +305,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#8a918c"
-                android:textSize="10sp" />
+                android:textSize="9dp" />
         </LinearLayout>
 
         <LinearLayout
@@ -323,8 +325,9 @@
                 android:layout_marginEnd="9dp"
                 android:background="@drawable/chrono_checkbox"
                 android:gravity="center"
+                android:includeFontPadding="false"
                 android:textColor="#ffffff"
-                android:textSize="13sp" />
+                android:textSize="13dp" />
 
             <TextView
                 android:id="@+id/todo_title_2"
@@ -335,7 +338,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#20211e"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -346,7 +349,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="#8a918c"
-                android:textSize="10sp" />
+                android:textSize="9dp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -368,7 +371,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#8a918c"
-            android:textSize="10sp" />
+            android:textSize="9dp" />
 
         <TextView
             android:id="@+id/footer_action"
@@ -377,6 +380,6 @@
             android:includeFontPadding="false"
             android:text="打开日程 ›"
             android:textColor="#5f6a64"
-            android:textSize="10sp" />
+            android:textSize="9dp" />
     </LinearLayout>
 </LinearLayout>

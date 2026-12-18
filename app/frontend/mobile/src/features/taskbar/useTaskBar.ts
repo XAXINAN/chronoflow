@@ -5,6 +5,7 @@ import { Alert, AppState, Platform } from 'react-native';
 import { api, ApiError } from '../../shared/services/api';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import type { OrganizationContent } from '../organizations/organizationCalendar';
+import { removeSystemCalendarTask } from '../calendar/systemCalendar';
 import { buildTaskBarPayload } from './model';
 import {
   ackTaskBarCompletions,
@@ -140,6 +141,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
         try {
           if (item.source === 'personal') {
             await api(`/todos/${item.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) });
+            if (item.kind === 'todo') await removeSystemCalendarTask(item.id);
           } else {
             await api(`/me/organization-content/${item.id}/completion`, token, {
               method: 'PUT',
@@ -151,6 +153,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
         } catch (error) {
           // 404 说明事项已经被删除，继续保留队列只会永远重试。
           if (error instanceof ApiError && error.status === 404) {
+            if (item.source === 'personal' && item.kind === 'todo') await removeSystemCalendarTask(item.id);
             acknowledged.push(item.key);
           }
         }

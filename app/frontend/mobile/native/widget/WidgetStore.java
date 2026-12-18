@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /** SharedPreferences-backed widget snapshot and pending completion queue. */
@@ -16,6 +18,17 @@ final class WidgetStore {
     private static final String KEY_CHECKING = "checking";
     private static final String KEY_CHECKING_AT = "checking_at";
     private static final String KEY_TAB_PREFIX = "tab_";
+
+    /** 待同步勾选与所属账号绑定，避免切换账号后把旧账号的操作带过去。 */
+    static final class PendingItem {
+        final int id;
+        final long accountId;
+
+        PendingItem(int id, long accountId) {
+            this.id = id;
+            this.accountId = accountId;
+        }
+    }
 
     private WidgetStore() {}
 
@@ -38,45 +51,108 @@ final class WidgetStore {
         }
     }
 
-    static void setSnapshot(Context context, String json) {
-        prefs(context).edit().putString(KEY_SNAPSHOT, json).remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
+    static long snapshotAccountId(Context context) {
+        JSONObject value = snapshotJson(context);
+        if (value == null || value.isNull("accountId")) return -1L;
+        return value.optLong("accountId", -1L);
     }
 
-    static Set<Integer> pending(Context context) {
-        Set<Integer> ids = new LinkedHashSet<>();
+    static void setSnapshot(Context context, String json) {
+        prefs(context).edit()
+                .putString(KEY_SNAPSHOT, json)
+                .remove(KEY_CHECKING)
+                .remove(KEY_CHECKING_AT)
+                .commit();
+    }
+
+    /**
+     * 兼容旧版只存数字 id 的队列；新写入使用 {id, accountId} 对象。
+     */
+    static List<PendingItem> pending(Context context) {
+        List<PendingItem> items = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
         try {
             JSONArray array = new JSONArray(prefs(context).getString(KEY_PENDING, "[]"));
-            for (int i = 0; i < array.length(); i += 1) ids.add(array.getInt(i));
+            for (int i = 0; i < array.length(); i += 1) {
+                Object raw = array.opt(i);
+                int id = -1;
+                long accountId = 0L;
+                if (raw instanceof Number) {
+                    id = ((Number) raw).intValue();
+                } else if (raw instanceof JSONObject) {
+                    JSONObject item = (JSONObject) raw;
+                    id = item.optInt("id", -1);
+                    accountId = item.optLong("accountId", 0L);
+                }
+                if (id <= 0) continue;
+                String key = accountId + ":" + id;
+                if (!seen.add(key)) continue;
+                items.add(new PendingItem(id, accountId));
+            }
         } catch (Exception ignored) {
             // Corrupted queue: treat as empty.
+        }
+        return items;
+    }
+
+    /** 当前快照对应账号需要隐藏的待同步待办；旧版无账号记录按当前账号处理。 */
+    static Set<Integer> pendingIds(Context context, long accountId) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (PendingItem item : pending(context)) {
+            if (item.accountId == 0L || item.accountId == accountId) ids.add(item.id);
         }
         return ids;
     }
 
-    static void addPending(Context context, int id) {
-        Set<Integer> ids = pending(context);
-        ids.add(id);
-        savePending(context, ids);
+    static void addPending(Context context, int id, long accountId) {
+        if (id <= 0 || accountId <= 0) return;
+        List<PendingItem> items = pending(context);
+        items.removeIf(item -> item.id == id);
+        items.add(new PendingItem(id, accountId));
+        savePending(context, items);
     }
 
     static void removePending(Context context, Set<Integer> remove) {
-        Set<Integer> ids = pending(context);
-        ids.removeAll(remove);
-        savePending(context, ids);
+        List<PendingItem> items = pending(context);
+        items.removeIf(item -> remove.contains(item.id));
+        savePending(context, items);
+    }
+
+    /** 快照切换账号时清掉其他账号遗留的待同步项，避免跨账号补发。 */
+    static void retainPendingForAccount(Context context, long accountId) {
+        if (accountId <= 0) return;
+        List<PendingItem> items = pending(context);
+        List<PendingItem> retained = new ArrayList<>();
+        for (PendingItem item : items) {
+            if (item.accountId == 0L || item.accountId == accountId) retained.add(item);
+        }
+        if (retained.size() != items.size()) savePending(context, retained);
     }
 
     static void clearPending(Context context) {
-        prefs(context).edit().putString(KEY_PENDING, "[]").apply();
+        prefs(context).edit().putString(KEY_PENDING, "[]").commit();
     }
 
-    private static void savePending(Context context, Set<Integer> ids) {
+    private static void savePending(Context context, List<PendingItem> items) {
         JSONArray array = new JSONArray();
-        for (Integer id : ids) array.put(id);
-        prefs(context).edit().putString(KEY_PENDING, array.toString()).apply();
+        for (PendingItem item : items) {
+            try {
+                JSONObject object = new JSONObject();
+                object.put("id", item.id);
+                object.put("accountId", item.accountId);
+                array.put(object);
+            } catch (Exception ignored) {
+                // JSONObject.put(String, long) 不会失败；保留防御性 catch。
+            }
+        }
+        prefs(context).edit().putString(KEY_PENDING, array.toString()).commit();
     }
 
     static void setChecking(Context context, int id) {
-        prefs(context).edit().putInt(KEY_CHECKING, id).putLong(KEY_CHECKING_AT, System.currentTimeMillis()).apply();
+        prefs(context).edit()
+                .putInt(KEY_CHECKING, id)
+                .putLong(KEY_CHECKING_AT, System.currentTimeMillis())
+                .commit();
     }
 
     /** The checked state is purely visual; ignore it if a second update never arrived. */
@@ -88,7 +164,7 @@ final class WidgetStore {
     }
 
     static void clearChecking(Context context) {
-        prefs(context).edit().remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
+        prefs(context).edit().remove(KEY_CHECKING).remove(KEY_CHECKING_AT).commit();
     }
 
     /** 每个桌面组件分别记住当前标签页，切页不影响其他组件。 */
@@ -100,6 +176,6 @@ final class WidgetStore {
     static void setTab(Context context, int widgetId, String tab) {
         prefs(context).edit()
                 .putString(KEY_TAB_PREFIX + widgetId, "todos".equals(tab) ? "todos" : "events")
-                .apply();
+                .commit();
     }
 }

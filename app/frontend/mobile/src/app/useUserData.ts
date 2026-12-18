@@ -16,6 +16,8 @@ import { buildWidgetData } from '../features/widget/widgetData';
  * 超过该时长才做一次完整的分页刷新（避免每次切前台都拉全部日程/待办）。
  */
 const FOREGROUND_REFRESH_INTERVAL_MS = 60_000;
+/** 短暂切出再切回（如下拉通知栏、系统授权页）不触发全量刷新；停留更久则同步一次。 */
+const SHORT_BACKGROUND_MS = 8_000;
 
 export function useUserData(token: string | null) {
   const Alert = useAppDialog();
@@ -28,6 +30,7 @@ export function useUserData(token: string | null) {
   const reminderLimitShown = useRef(false);
   // 数据完整加载的时间点，用于前台切换时的条件刷新。
   const lastLoadedAt = useRef(0);
+  const backgroundedAt = useRef(0);
   const loading = useRef(false);
   const truncatedShown = useRef(false);
 
@@ -121,10 +124,18 @@ export function useUserData(token: string | null) {
 
   useEffect(() => {
     if (!account) return;
+    backgroundedAt.current = 0;
     const subscription = AppState.addEventListener('change', state => {
+      if (state === 'background' || state === 'inactive') {
+        if (!backgroundedAt.current) backgroundedAt.current = Date.now();
+        return;
+      }
       if (state !== 'active' || !token) return;
-      // 60 秒内或正在加载：不重复全量拉取，只按现有数据补排提醒（离线也有效）。
-      if (loading.current || Date.now() - lastLoadedAt.current < FOREGROUND_REFRESH_INTERVAL_MS) {
+      const awayMs = backgroundedAt.current ? Date.now() - backgroundedAt.current : Number.POSITIVE_INFINITY;
+      backgroundedAt.current = 0;
+      const fresh = Date.now() - lastLoadedAt.current < FOREGROUND_REFRESH_INTERVAL_MS;
+      // 短暂离开且数据仍新鲜，或正在加载：只按现有数据补排提醒（离线也有效）。
+      if (loading.current || (fresh && awayMs < SHORT_BACKGROUND_MS)) {
         void applyReminders(latestEvents.current).catch(() => {});
         return;
       }

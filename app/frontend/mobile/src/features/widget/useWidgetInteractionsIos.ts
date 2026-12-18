@@ -27,31 +27,42 @@ export function useIosWidgetInteractions(
       try {
         const entries = await ChronoWidget.getTimeline();
         if (cancelled) return;
-        const pending = latestPendingSync(entries, new Date())
-          .filter(item => item.accountId === currentAccountId);
+        const allPending = latestPendingSync(entries, new Date());
+        const pending = allPending.filter(item => item.accountId === currentAccountId);
         if (!pending.length) return;
 
+        const remaining = new Set(pending.map(item => `${item.accountId}:${item.id}`));
+        let changed = false;
         for (const item of pending) {
+          if (cancelled) return;
+          const key = `${item.accountId}:${item.id}`;
           try {
             await api(`/todos/${item.id}`, accessToken, {
               method: 'PATCH',
               body: JSON.stringify({ completed: true }),
             });
             await removeSystemCalendarTask(item.id);
+            remaining.delete(key);
+            changed = true;
           } catch (error) {
-            // 已被其他设备删除的待办视为已完成，其余错误保留队列下次重试。
-            if (!(error instanceof ApiError && error.status === 404)) throw error;
-            await removeSystemCalendarTask(item.id);
+            // 已被其他设备删除的待办视为已完成；其余错误保留在 pendingSync 下次重试。
+            if (error instanceof ApiError && error.status === 404) {
+              await removeSystemCalendarTask(item.id);
+              remaining.delete(key);
+              changed = true;
+            }
           }
         }
-        if (cancelled) return;
+        if (cancelled || !changed) return;
 
         const current = entries
           .map(entry => ({ entry, time: new Date(entry.date).getTime() }))
           .filter(item => Number.isFinite(item.time) && item.time <= Date.now())
           .sort((left, right) => right.time - left.time)[0]?.entry;
+        const stillPending = allPending.filter(item =>
+          item.accountId !== currentAccountId || remaining.has(`${item.accountId}:${item.id}`));
         if (current?.props) {
-          ChronoWidget.updateSnapshot({ ...current.props, pendingSync: [] });
+          ChronoWidget.updateSnapshot({ ...current.props, pendingSync: stillPending });
         }
         await load(accessToken);
       } catch {

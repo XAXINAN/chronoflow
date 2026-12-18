@@ -213,3 +213,14 @@ export function iosClearAll(): Promise<boolean> {
     return true;
   });
 }
+
+/** 列出本机映射表中记录的导出条目 id（日程为正、待办为负），供增量对账清理过期条目。 */
+export async function iosMappedEventIds(): Promise<number[]> {
+  const mapping = await readMapping();
+  const ids: number[] = [];
+  for (const key of Object.keys(mapping)) {
+    const value = Number(key);
+    if (Number.isSafeInteger(value)) ids.push(value);
+  }
+  return ids;
+}

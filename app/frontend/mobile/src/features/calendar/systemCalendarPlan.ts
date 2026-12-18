@@ -17,6 +17,9 @@ export const SYSTEM_CALENDAR_TASK_DEFAULT_END_MS = 365 * 24 * 60 * 60_000;
 export const SYSTEM_CALENDAR_BACKFILL_DAYS_BACK = 30;
 export const SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD = 365;
 export const SYSTEM_CALENDAR_TIMEZONE = 'Asia/Shanghai';
+/** 单次同步写入上限，避免异常数据量把系统日历写入拖垮。 */
+export const SYSTEM_CALENDAR_MAX_EVENTS = 300;
+export const SYSTEM_CALENDAR_MAX_TODOS = 300;
 /** App 日程只有一个时间点；系统日历里开始与结束时间相同，不占用时段。 */
 export const SYSTEM_CALENDAR_DURATION_MS = 0;
 const DAY_MS = 24 * 60 * 60_000;
@@ -210,4 +213,92 @@ export function isSystemCalendarTaskInBackfillRange(
   if (!todo.due_at) return true;
   const due = Date.parse(todo.due_at);
   return Number.isFinite(due) && due >= rangeStart.getTime() && due <= rangeEnd.getTime();
+}
+
+
+/** 判断一份待写入数据的内容指纹，用于增量同步时跳过未变化的条目。 */
+export function systemCalendarFingerprint(payload: SystemCalendarEvent): string {
+  const serialized = JSON.stringify([
+    payload.eventId,
+    payload.title,
+    payload.startMillis,
+    payload.endMillis,
+    payload.allDay ? 1 : 0,
+    payload.timezone,
+    payload.rrule,
+    payload.description,
+    payload.locationName,
+    payload.locationDetail,
+    payload.locationAddress,
+  ]);
+  // FNV-1a 32 位：足够区分条目变更，存进 AsyncStorage 体积也很小。
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < serialized.length; index += 1) {
+    hash ^= serialized.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${serialized.length.toString(16)}-${hash.toString(16).padStart(8, '0')}`;
+}
+
+export interface SystemCalendarSyncPlan {
+  /** 需要新增或更新的系统日历条目。 */
+  upserts: SystemCalendarEvent[];
+  /** 曾经导出、但当前不应再存在的条目 id（日程为正数，待办为负数）。 */
+  deletes: number[];
+  /** 当前期望保留的所有条目 id -> 内容指纹，调用方只在写入成功后落盘。 */
+  fingerprints: Record<string, string>;
+  /** 数据本身异常导致无法转换的条目数。 */
+  invalid: number;
+}
+
+/**
+ * 计算一次增量同步：保留时间窗内未完成的个人日程/待办，删除已删除、已完成或
+ * 移出时间窗的旧条目，并跳过指纹未变化的条目。
+ */
+export function planSystemCalendarSync(
+  events: ReadonlyArray<EventItem>,
+  todos: ReadonlyArray<TodoItem>,
+  mappedEventIds: ReadonlySet<number> | ReadonlyArray<number>,
+  previousFingerprints: Readonly<Record<string, string>> = {},
+  now: Date = new Date(),
+): SystemCalendarSyncPlan {
+  const window = systemCalendarBackfillWindow(now);
+  const mapped = mappedEventIds instanceof Set ? mappedEventIds : new Set(mappedEventIds);
+  const desired = new Map<number, { payload: SystemCalendarEvent; fingerprint: string }>();
+  let invalid = 0;
+
+  let eventCount = 0;
+  for (const event of events) {
+    if (eventCount >= SYSTEM_CALENDAR_MAX_EVENTS) break;
+    if (!isSystemCalendarEventInBackfillRange(event, window.start, window.end)) continue;
+    try {
+      const payload = buildSystemCalendarEvent(event);
+      desired.set(payload.eventId, { payload, fingerprint: systemCalendarFingerprint(payload) });
+      eventCount += 1;
+    } catch {
+      invalid += 1;
+    }
+  }
+
+  let todoCount = 0;
+  for (const todo of todos) {
+    if (todoCount >= SYSTEM_CALENDAR_MAX_TODOS) break;
+    if (!isSystemCalendarTaskInBackfillRange(todo, window.start, window.end)) continue;
+    const payload = buildSystemCalendarTask(todo, now);
+    if (!payload) continue;
+    desired.set(payload.eventId, { payload, fingerprint: systemCalendarFingerprint(payload) });
+    todoCount += 1;
+  }
+
+  const upserts: SystemCalendarEvent[] = [];
+  const fingerprints: Record<string, string> = {};
+  for (const [eventId, entry] of desired) {
+    const key = String(eventId);
+    fingerprints[key] = entry.fingerprint;
+    if (!mapped.has(eventId) || previousFingerprints[key] !== entry.fingerprint) {
+      upserts.push(entry.payload);
+    }
+  }
+  const deletes = [...mapped].filter(eventId => !desired.has(eventId));
+  return { upserts, deletes, fingerprints, invalid };
 }

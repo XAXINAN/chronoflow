@@ -77,6 +77,11 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
   const large = environment?.widgetFamily === 'systemLarge';
   const limit = large ? 4 : 3;
   const activeTab = props.activeTab === 'todos' ? 'todos' : 'events';
+  const pendingSync = Array.isArray(props.pendingSync) ? props.pendingSync : [];
+  const pendingIds = new Set(pendingSync
+    .filter(item => item.accountId === props.accountId)
+    .map(item => item.id));
+  const todos = props.todos.filter(todo => !pendingIds.has(todo.id));
   const future = props.events
     .filter(event => new Date(event.at).getTime() >= now.getTime())
     .sort((left, right) => new Date(left.at).getTime() - new Date(right.at).getTime());
@@ -86,7 +91,7 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
     .sort((left, right) => new Date(right.at).getTime() - new Date(left.at).getTime());
   const ordered = [...future, ...past];
   const visibleEvents = ordered.slice(0, limit);
-  const visibleTodos = props.todos.slice(0, limit);
+  const visibleTodos = todos.slice(0, limit);
   const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
   const dateLabel = `${now.getMonth() + 1}月${now.getDate()}日·周${weekday}`;
 
@@ -151,10 +156,10 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
             onPress={() => ({
               ...props,
               todos: props.todos.filter(item => item.id !== todo.id),
-              pendingSync: props.pendingSync.some(item =>
+              pendingSync: pendingSync.some(item =>
                 item.id === todo.id && item.accountId === props.accountId)
-                ? props.pendingSync
-                : [...props.pendingSync, { id: todo.id, accountId: props.accountId as number }],
+                ? pendingSync
+                : [...pendingSync, { id: todo.id, accountId: props.accountId as number }],
             })}
             modifiers={[buttonStyle('plain'), font({ size: 18 }), foregroundStyle('#20211e')]}
           />}
@@ -175,9 +180,9 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
   };
 
   const eventsEmpty = ordered.length === 0;
-  const todosEmpty = props.todos.length === 0;
+  const todosEmpty = todos.length === 0;
   const moreEvents = Math.max(0, ordered.length - visibleEvents.length);
-  const moreTodos = Math.max(0, props.todos.length - visibleTodos.length);
+  const moreTodos = Math.max(0, todos.length - visibleTodos.length);
 
   return <VStack alignment="leading" spacing={0} modifiers={[
     padding({ all: large ? 16 : 14 }),
@@ -195,7 +200,7 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
         background('#e4e9e6', shapes.roundedRectangle({ cornerRadius: 16 })),
       ]}>
         {tabButton('events', `日程 ${ordered.length}`)}
-        {tabButton('todos', `待办 ${props.todos.length}`)}
+        {tabButton('todos', `待办 ${todos.length}`)}
       </HStack>
     </HStack>
 

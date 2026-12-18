@@ -1,4 +1,6 @@
 import { NativeModules } from 'react-native';
+import { parseAndroidWidgetPendingActions } from './widgetData';
+import type { AndroidWidgetPendingAction } from './widgetData';
 
 type WidgetNativeModule = {
   setSnapshot: (json: string) => Promise<boolean>;
@@ -22,12 +24,10 @@ export async function clearAndroidWidgetSnapshot(): Promise<void> {
   if (native) await native.clear();
 }
 
-export async function getAndroidWidgetPendingActions(): Promise<number[]> {
+export async function getAndroidWidgetPendingActions(): Promise<AndroidWidgetPendingAction[]> {
   if (!native) return [];
   try {
-    const parsed = JSON.parse(await native.getPendingActions()) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((value): value is number => Number.isSafeInteger(value));
+    return parseAndroidWidgetPendingActions(await native.getPendingActions());
   } catch {
     return [];
   }

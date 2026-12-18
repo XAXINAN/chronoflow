@@ -23,6 +23,7 @@ class QwenOpenAIProvider:
             temperature=settings.qwen_temperature,
             timeout=settings.qwen_timeout_seconds,
             max_retries=settings.qwen_max_retries,
+            extra_body={"enable_thinking": False},
         )
 
     def create_vision_model(self) -> ChatOpenAI:

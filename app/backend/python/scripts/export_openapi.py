@@ -1,9 +1,8 @@
-"""Export a working-tree OpenAPI contract, optionally including disabled AI routes."""
+"""Export a working-tree OpenAPI contract, for the Python service."""
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -12,10 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--ai-enabled", action="store_true", help="include the conditional /ai/* routes")
-    parser.add_argument("--output", default="contracts/openapi-ai-disabled.json")
+    parser.add_argument("--output", default="contracts/openapi.json")
     args = parser.parse_args()
-    os.environ["AI_CHAT_ENABLED"] = "true" if args.ai_enabled else "false"
 
     from app.main import app
 

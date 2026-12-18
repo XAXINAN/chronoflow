@@ -34,24 +34,6 @@ GRANT USAGE ON SCHEMA public TO chronoflow_ai;
 GRANT SELECT (id, disabled) ON TABLE users TO chronoflow_ai;
 GRANT SELECT (token_hash, expires_at) ON TABLE revoked_user_tokens TO chronoflow_ai;
 
--- Python owns only the AI conversation and tool audit records.
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-    chat_conversations, chat_messages, agent_tool_call_audits TO chronoflow_ai;
-
-DO $$
-DECLARE sequence_name text;
-BEGIN
-    FOREACH sequence_name IN ARRAY ARRAY[
-        pg_get_serial_sequence('chat_conversations', 'id'),
-        pg_get_serial_sequence('chat_messages', 'id'),
-        pg_get_serial_sequence('agent_tool_call_audits', 'id')
-    ] LOOP
-        IF sequence_name IS NOT NULL THEN
-            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %s TO chronoflow_ai', sequence_name);
-        END IF;
-    END LOOP;
-END $$;
-
 -- Grants are additive. Reject pre-existing direct or PUBLIC privileges that
 -- would let this role access business data or mutate other tables/sequences.
 -- Allowlisted AI sequences are verified as well: only USAGE and SELECT are
@@ -72,27 +54,9 @@ BEGIN
             RAISE EXCEPTION 'chronoflow_ai owns public object %', obj.relname;
         END IF;
         IF obj.relkind = 'S' THEN
-            IF obj.oid IN (
-                SELECT pg_get_serial_sequence(name, 'id')::regclass::oid
-                FROM unnest(ARRAY['chat_conversations','chat_messages','agent_tool_call_audits']) AS name
-                WHERE pg_get_serial_sequence(name, 'id') IS NOT NULL
-            ) THEN
-                -- 允许列表中的序列只应具备 USAGE、SELECT；任何 UPDATE 权限（直接授予或经 PUBLIC
-                -- 继承）都能修改序列值，必须同样拒绝，否则会覆盖其他会话使用的 ID。
-                IF has_sequence_privilege('chronoflow_ai', obj.oid, 'UPDATE') THEN
-                    RAISE EXCEPTION 'chronoflow_ai has unnecessary UPDATE privilege on allowlisted sequence %', obj.relname;
-                END IF;
-            ELSIF (has_sequence_privilege('chronoflow_ai', obj.oid, 'USAGE')
-                   OR has_sequence_privilege('chronoflow_ai', obj.oid, 'SELECT')
-                   OR has_sequence_privilege('chronoflow_ai', obj.oid, 'UPDATE')) THEN
+            IF has_sequence_privilege('chronoflow_ai', obj.oid, 'USAGE') OR has_sequence_privilege('chronoflow_ai', obj.oid, 'SELECT') OR has_sequence_privilege('chronoflow_ai', obj.oid, 'UPDATE') THEN
                 RAISE EXCEPTION 'chronoflow_ai has unexpected privilege on sequence %', obj.relname;
             END IF;
-        ELSIF obj.relname IN ('chat_conversations','chat_messages','agent_tool_call_audits') THEN
-            FOREACH privilege_name IN ARRAY ARRAY['TRUNCATE','REFERENCES','TRIGGER'] LOOP
-                IF has_table_privilege('chronoflow_ai', obj.oid, privilege_name) THEN
-                    RAISE EXCEPTION 'chronoflow_ai has unexpected % privilege on %', privilege_name, obj.relname;
-                END IF;
-            END LOOP;
         ELSE
             FOREACH privilege_name IN ARRAY ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] LOOP
                 IF has_table_privilege('chronoflow_ai', obj.oid, privilege_name) THEN

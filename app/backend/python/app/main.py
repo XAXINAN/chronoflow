@@ -23,8 +23,7 @@ class AiNoStoreMiddleware:
         await self.app(scope, receive, send_no_store)
 
 
-def create_app(ai_enabled: bool | None = None) -> FastAPI:
-    enabled = settings.ai_chat_enabled if ai_enabled is None else ai_enabled
+def create_app() -> FastAPI:
     app = FastAPI(
         title="ChronoFlow AI API",
         version="1.0.0",
@@ -34,11 +33,6 @@ def create_app(ai_enabled: bool | None = None) -> FastAPI:
     )
     app.include_router(system.router)
     app.include_router(quick_entry.router)
-    if enabled:
-        from .routers import agent, chat
-
-        app.include_router(chat.router)
-        app.include_router(agent.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

@@ -12,7 +12,7 @@ flowchart LR
   N -->|其他 /api/*| J[Java 业务 API]
   J --> DB[(PostgreSQL)]
   P -->|受限角色| DB
-  P --> L[模型与 MCP]
+  P --> L[模型]
 ```
 
 杭州配置中，Java 和 Python 端口绑定服务器回环地址；Nginx 负责公网 TLS 和转发。`18443` 是旧版客户端兼容入口，迁移前应保留并验证。静态站点与 `/console/` 的路径以 `infra/hangzhou/nginx.conf` 和服务器实际配置为准。
@@ -21,7 +21,7 @@ flowchart LR
 
 Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台、租户及组织部门业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform`、`tenant`、`department` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。`common`、`config`、`web` 保存共用基础设施。请求和响应类型分别使用 `Request`、`Response` 后缀。
 
-Python 验证 Java 用户令牌，只处理 AI 对话、消息、上下文压缩、模型调用、工具和审计。`app/routers` 负责 HTTP，`app/services` 编排业务，`app/repositories` 访问数据，`app/models.py` 与 `app/schemas.py` 定义持久化及接口模型，`app/agent` 保存智能体运行代码；`agent/contracts.py` 定义运行器、流处理和审计共用的请求与事件模型，避免审计服务仅为事件类型依赖具体运行器。AI 默认关闭，关闭时 `/ai/*` 不注册。
+Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/routers` 处理 HTTP 请求，`app/services` 提供模型调用。
 
 移动端和管理后台的 `app` 负责应用装配，`features` 按功能聚合界面和逻辑，`shared` 保存公共组件、模型及服务。Android / iOS 应用标识均为 `com.chronocloud.chronoflow`。
 
@@ -56,27 +56,23 @@ Python 验证 Java 用户令牌，只处理 AI 对话、消息、上下文压缩
 
 ## 页面顺序
 
-移动端用 `mobile/src/app/navigation.ts` 统一约束进入与退出顺序，页面不自行跳转：一层为底部标签（日历首页、待办、组织、纪灵、我的），二层为标签子页面，三层以上为同一流程内的页面。子页面只能从本标签主页进入，且只能前进到其直属下一级；越级或跨标签进入子页面会被忽略。返回顺序固定为弹层 → 子页面 / 流程页逐级回退 → 标签主页 → 日历首页；切到其他标签时进入该标签主页，返回可回到切换前的页面。页面标题由层级映射给出，各页面不再自行拼写标题。新增或调整子页面时，需同时更新该文件的层级映射、`mobile/tests/navigation.test.mjs` 与 `mobile/tests/transition.test.mjs`（后者锁定每个层级的方向语义）。
+移动端用 `mobile/src/app/navigation.ts` 统一约束进入与退出顺序，页面不自行跳转：一层为底部标签（日历首页、待办、组织、我的），二层为标签子页面，三层以上为同一流程内的页面。子页面只能从本标签主页进入，且只能前进到其直属下一级；越级或跨标签进入子页面会被忽略。返回顺序固定为弹层 → 子页面 / 流程页逐级回退 → 标签主页 → 日历首页；切到其他标签时进入该标签主页，返回可回到切换前的页面。页面标题由层级映射给出，各页面不再自行拼写标题。新增或调整子页面时，需同时更新该文件的层级映射、`mobile/tests/navigation.test.mjs` 与 `mobile/tests/transition.test.mjs`（后者锁定每个层级的方向语义）。
 
 管理后台的左侧导航在切换工作台分区时只挂载当前分区的面板，分区内弹窗随分区切换关闭，弹窗关闭后回到原分区。新增分区时保持这一顺序，不跨分区保留弹窗状态。
 
 ## 数据与权限
 
-PostgreSQL 保存业务和 AI 数据；`database/schema.sql` 定义首版结构，Java 启动不自动建表。新建空库由数据库所有者初始化，Python AI 运行时使用 `chronoflow_ai` 受限角色，由 `database/scripts/provision-ai-role.sql` 配置。授权脚本授予账户 ID/停用状态、令牌撤销记录的必要读取权限及 AI 表读写权限，并检查 public 对象是否已有多余授权；它不应读取用户日程、待办、资料和租户数据。部署时仍需审计其他 schema、函数及后续权限变更。`/ready` 只检查数据库连接及部分必需表，不能证明整个数据库结构与首版完全一致。
+PostgreSQL 保存业务数据；`database/schema.sql` 定义首版结构，Java 启动不自动建表。新建空库由数据库所有者初始化，Python AI 运行时使用 `chronoflow_ai` 受限角色，由 `database/scripts/provision-ai-role.sql` 配置。授权脚本授予账户 ID/停用状态、令牌撤销记录的必要读取权限，并检查 public 对象是否已有多余授权；它不应读取用户日程、待办、资料和租户数据。部署时仍需审计其他 schema、函数及后续权限变更。`/ready` 只检查数据库连接及部分必需表，不能证明整个数据库结构与首版完全一致。
 
 组织部门的新模型以 `tenants` 表示组织、`organizations` 表示部门；对外部门 ID 仅在组织内唯一，内部主键用于关联。`department_model` 将新模型与旧租户申请和管理员流程隔离；旧人员关系不会自动变为已申领的部门身份。部门账号按工号在组织内共用人员记录，申领及高危操作在事务中检查身份和授权范围。组织内容和按用户记录的待办完成状态独立于个人日程与待办。现有数据库需要先评估并执行 `database/migrations/20261209_department_accounts.sql`，不能重复执行到已按新 `schema.sql` 初始化的数据库。
 
-Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤销；AI 验证账户状态和撤销记录。AI 的既有会话使用独立 PostgreSQL 会话级锁约束并发生成；竞争请求返回 409，锁连接丢失时不能持久化旧回复。连接数规划需计入并发流。
+Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤销；AI 验证账户状态和撤销记录。
 
 ## 外部依赖
 
 短信、邮件、对象存储、实人认证、高德地图和模型服务均依赖对应配置及服务商；缺省环境不代表外部链路已验证。头像和日程/待办附件均为私有存储，读取使用短期签名地址。日程提醒由设备本地通知承担，最多安排最近 60 条，长时间不打开应用可能耗尽已排程提醒。
 
 **客户端密钥边界：** `EXPO_PUBLIC_*` 与 `VITE_*` 变量会被内联进前端产物，**任何服务端密钥都不得放入**。高德安全密钥（`securityJsCode`）必须留在服务端代理，客户端只配置代理地址（`EXPO_PUBLIC_AMAP_SERVICE_HOST`）。该约束由 `scripts/check-rules.mjs` 的 `no-client-secret` 规则强制。
-
-### AI 会话列表查询
-
-会话列表按用户 ID 约束，返回已有消息的会话，包括生成失败后仅保存了用户消息的会话；空会话不显示。消息数由数据库查询聚合取得，不逐个加载完整历史。会话历史与生成请求仍按会话所有权校验。
 
 ### 部门账号写入授权
 
@@ -96,11 +92,7 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ### 移动端会话边界
 
-退出、令牌失效和撤回年龄确认共用本地会话清理路径。清理后重新挂载应用界面，使日程、资料、聊天及表单草稿不跨会话保留；服务端令牌撤销尽力执行，网络失败时令牌可能继续有效至到期。
-
-### AI 工具审计数据
-
-工具事件在保存和发送给客户端前会遮盖常见凭据字段及部分令牌格式；历史审计读取也会做相同处理，无法解析的历史摘要不再原样返回。这是有限规则，不保证识别所有秘密；工具和模型配置仍应避免返回或记录凭据，既有数据库记录须按数据保留策略单独处置。
+退出、令牌失效和撤回年龄确认共用本地会话清理路径。清理后重新挂载应用界面，使日程、资料及表单草稿不跨会话保留；服务端令牌撤销尽力执行，网络失败时令牌可能继续有效至到期。
 
 ### 实名认证界面
 
@@ -123,10 +115,6 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 ### 列表分页
 
 `GET /events`、`GET /todos` 保持数组响应，新增可选 `limit`/`offset`（默认与上限 500）以及 `X-Total-Count`、`X-Limit`、`X-Offset`、`X-Has-More` 响应头；移动端按 `X-Has-More` 翻页，并在 20,000 条安全上限处显式提示可能不完整。管理端列表使用 `page`/`size` 与 `{total, items}`：`/platform/tenants`（支持 `q`、`status`）、`/admin/admins`、`/admin/users`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。授权范围、计数与分页都在 SQL 内完成，避免应用层过滤与 N+1。
-
-### AI 流式预算与网络边界
-
-流式生成对回复正文、推理内容、工具调用次数与工具参数/结果字节数设有可配置上限；超限时截断并发出 `budget.limit`，工具调用数超限以 `STREAM_BUDGET_EXCEEDED` 终止且不保存助手消息，租约在取消或异常时释放。生产环境拒绝明文 HTTP 的 MCP 地址，除非显式列入 `AGENT_MCP_ALLOW_INSECURE_HOSTS`。同步数据库工作通过线程池执行，不阻塞事件循环。
 
 ### 头像与实名认证的异步边界
 
@@ -171,5 +159,6 @@ iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；
 | `20261210_sms_outbox_and_admin_links.sql` | 短信出库、申领限流、管理员与人员的显式关联 |
 | `20261210_organization_feedback_retention.sql` | 反馈保留与去标识策略的列注释 |
 | `20261212_event_todo_attachments.sql` | 个人日程/待办附件、上传意图与对象清理队列 |
+| `20261218_remove_conversations.sql` | 删除已停用功能的历史数据 |
 
 迁移与基线需保持同步；执行前备份，并在隔离副本验证。

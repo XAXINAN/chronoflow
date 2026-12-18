@@ -10,7 +10,6 @@ import { ApiError, setUnauthorizedHandler } from '../shared/services/api';
 import { deleteAccount, revokeSession } from '../features/profile/account';
 import type { AccountProfile, EventItem, Recurrence, TodoItem } from '../shared/models/api';
 import { useUserData } from './useUserData';
-import { useChatController } from '../features/chat/useChatController';
 import { useAppNavigation } from './useAppNavigation';
 import { parseDeepLink } from './deepLink';
 import type { DeepLinkTarget } from './deepLink';
@@ -62,7 +61,6 @@ import type { MapEntry } from '../features/maps/mapConsent';
 import { EVENT_NOTES_MAX_LENGTH } from '../shared/domain/limits';
 import type { OrganizationTodo } from '../features/organizations/organizationCalendar';
 import { PersonalPasswordPage } from '../features/security/PersonalPasswordPage';
-import { ChatScreen } from '../features/chat/ChatScreen';
 type DraftKind = 'event' | 'todo';
 import type { SharedImage } from '../shared/domain/sharedImage';
 import { TodoScreen } from '../features/todos/TodoScreen';
@@ -96,11 +94,6 @@ const LEGAL_POLICY_VERSION = '1.0';
 const PRIVACY_POLICY_URL = 'https://chronocloud.top/privacy.html';
 const USER_TERMS_URL = 'https://chronocloud.top/terms.html';
 const CHILD_PRIVACY_URL = 'https://chronocloud.top/children.html';
-// 纪灵（AI 对话）开关。生成合成类算法备案完成前保持关闭，
-// 相关入口展示「敬请期待」。
-// 开放时同时在构建环境设 EXPO_PUBLIC_AI_CHAT_ENABLED=true，
-// 并在后端设 AI_CHAT_ENABLED=true，两边必须一致。
-const AI_CHAT_ENABLED = (process.env.EXPO_PUBLIC_AI_CHAT_ENABLED || '').trim().toLowerCase() === 'true';
 const MIIT_QUERY_URL = 'https://beian.miit.gov.cn/';
 // APP 备案号与包名绑定。包名变更后，旧备案号（曾用于 com.chronoflow.app）不再作为回退值；
 // 未通过 EXPO_PUBLIC_APP_FILING_NUMBER 配置并核实对应新包名的备案号前，展示“待完成备案”。
@@ -108,8 +101,8 @@ const APP_FILING_NUMBER = (process.env.EXPO_PUBLIC_APP_FILING_NUMBER || '').trim
 const LEGAL_PAGE_URLS: Record<LegalPage, string> = { privacy: PRIVACY_POLICY_URL, terms: USER_TERMS_URL, childPrivacy: CHILD_PRIVACY_URL, filing: MIIT_QUERY_URL };
 const LEGAL_PAGE_TITLES: Record<LegalPage, string> = { privacy: '隐私政策', terms: '用户协议', childPrivacy: '儿童隐私保护规则', filing: '工信部备案查询' };
 
-function ToolbarGlyph({ name, color = '#242424' }: { name: 'history' | 'new' | 'home' | 'stats' | 'todo' | 'organization' | 'chat' | 'profile'; color?: string }) {
-  const names = { history: 'menu', new: 'square-edit-outline', home: 'home-outline', stats: 'chart-bar', todo: 'format-list-checkbox', organization: 'account-group-outline', chat: 'message-outline', profile: 'account-outline' } as const;
+function ToolbarGlyph({ name, color = '#242424' }: { name: 'history' | 'new' | 'home' | 'stats' | 'todo' | 'organization' | 'profile'; color?: string }) {
+  const names = { history: 'menu', new: 'square-edit-outline', home: 'home-outline', stats: 'chart-bar', todo: 'format-list-checkbox', organization: 'account-group-outline', profile: 'account-outline' } as const;
   return <MaterialDesignIcons name={names[name]} size={23} color={color} />;
 }
 
@@ -289,10 +282,10 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 统一的页面身份：同一层级的所有页面共用同一套转场，不再各模块各写一份。
   const windowDimensions = useWindowDimensions();
   const screenWidth = windowDimensions.width;
-  // 只有 5 个主页面（日历 / 待办 / 组织 / 纪灵 / 我的，且无任何子页面）显示底部 tab 栏。
+  // 只有 4 个主页面（日历 / 待办 / 组织 / 我的，且无任何子页面）显示底部 tab 栏。
   // 进入任一子页面（设置、个人资料、组织子页…）或日程编辑时都不显示。
   // 底部 tab 栏仅在这 5 个主页面显示；「统计」是从日历进入的独立页面，不算主页面。
-  const PRIMARY_TABS: ReadonlyArray<string> = ['日历', '待办', '组织', '纪灵', '我的'];
+  const PRIMARY_TABS: ReadonlyArray<string> = ['日历', '待办', '组织', '我的'];
   const isSubpageRoute = !PRIMARY_TABS.includes(tab)
     || Boolean(profileSubpage || organizationSubpage || calendarSubpage)
     || editor;
@@ -331,14 +324,10 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   }
   const [todoPickerStep, setTodoPickerStep] = useState<'date' | 'time'>('date');
   const [searchQuery, setSearchQuery] = useState('');
-  const { chatMessages, chatDraft, setChatDraft, chatSending, chatError, chatConversations,
-    activeConversationId, chatHistoryVisible, chatHistoryLoading, chatHistoryDrawerWidth,
-    chatHistoryTranslateX, contextUsagePercent, resetChatSession, stopTimeWrites, openChatHistory, closeChatHistory,
-    selectChatConversation, startNewChat, deleteChatConversation, sendChat } = useChatController(token, tab, AI_CHAT_ENABLED);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (editor || realNameModal || realNameWebVisible || legalPage !== null || mapVisible || chatHistoryVisible || consentPrompt !== null || deletePromptVisible) return false;
+      if (editor || realNameModal || realNameWebVisible || legalPage !== null || mapVisible || consentPrompt !== null || deletePromptVisible) return false;
       if (todoBulkSelecting) { if (!todoBulkDeleting) { setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); } return true; }
       if (bulkSelecting) { if (!bulkDeleting) { setBulkSelecting(false); setSelectedEventIds(new Set()); } return true; }
       if (tab === '待办' && todoComposerOpen && !todoKeyboardVisible) { setTodoComposerOpen(false); return true; }
@@ -347,7 +336,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       return false;
     });
     return () => subscription.remove();
-  }, [editor, realNameModal, realNameWebVisible, legalPage, mapVisible, chatHistoryVisible, consentPrompt, deletePromptVisible, showBack, bulkSelecting, bulkDeleting, todoComposerOpen, todoKeyboardVisible, todoBulkSelecting, todoBulkDeleting]);
+  }, [editor, realNameModal, realNameWebVisible, legalPage, mapVisible, consentPrompt, deletePromptVisible, showBack, bulkSelecting, bulkDeleting, todoComposerOpen, todoKeyboardVisible, todoBulkSelecting, todoBulkDeleting]);
 
 
   useEffect(() => {
@@ -440,18 +429,16 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     sessionGeneration.current++;
     setBooting(true);
     const preferenceWrites = organizationCalendar.stopPreferenceWrites();
-    const chatWrites = stopTimeWrites();
-    resetChatSession();
     setToken(null);
     clear();
     resetNavigation();
     // 撤回 / 退出时同时收回地图同意，下次进入重新说明。
     void mapConsent.withdraw();
-    const keysToRemove = ['chronoflow-chat-last-request-at', MAP_CONSENT_KEY];
+    const keysToRemove = [MAP_CONSENT_KEY];
     if (deleteUserPreferences && account?.id != null) keysToRemove.push(hiddenOrganizationsKey(account.id));
     if (clearConsent) keysToRemove.push(LEGAL_CONSENT_KEY, CHILD_PRIVACY_CONSENT_KEY, AGE_GROUP_KEY);
     const result = await clearPersistedSession(removeSessionToken, async () => {
-      await Promise.all([preferenceWrites, chatWrites, taskBarShutdown]);
+      await Promise.all([preferenceWrites, taskBarShutdown]);
       await AsyncStorage.multiRemove(keysToRemove);
     });
     setPhone(''); setCode(''); setError(''); setCodeMessage(''); setCodeCooldown(0);
@@ -668,8 +655,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color="#6b6b6b" /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput}/>{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color="#6b6b6b" /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color="#666666" /></Pressable></View>}
     {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
     {tab === '组织' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>组织</Text></View>}
-    {tab === '纪灵' && !AI_CHAT_ENABLED && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>纪灵</Text></View>}
-    {tab === '纪灵' && AI_CHAT_ENABLED && <View style={styles.chatTop}><Pressable onPress={openChatHistory} disabled={chatSending} style={styles.topbarIconButton} accessibilityLabel="历史会话"><ToolbarGlyph name="history" /></Pressable><View style={styles.chatHeaderTitle}><Text style={styles.chatHeaderName}>纪灵</Text></View><Pressable onPress={startNewChat} disabled={chatSending} style={styles.topbarIconButton} accessibilityLabel="新建会话"><ToolbarGlyph name="new" /></Pressable></View>}
     {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color="#242424" /></Pressable>}
   </View>}
     <View style={{ flex: 1 }}>
@@ -733,9 +718,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
       toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
-      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} focusedTodoId={focusedOrganizationTodoId} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : tab === '纪灵' ? <ChatScreen enabled={AI_CHAT_ENABLED} messages={chatMessages} draft={chatDraft}
-      sending={chatSending} error={chatError} contextUsagePercent={contextUsagePercent}
-      onDraftChange={setChatDraft} onSend={sendChat} /> : <>
+      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} focusedTodoId={focusedOrganizationTodoId} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : <>
       {profileSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}
       <KeyboardAwareScrollView ref={profileScrollRef} contentContainerStyle={styles.content}>
       {!profileSubpage && <>
@@ -1034,11 +1017,10 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       <Pressable disabled={bulkDeleting} onPress={cancelEventSelection} accessibilityRole="button" style={styles.navItem}><MaterialDesignIcons name="close" size={23} color="#777777" /><Text style={styles.navText}>取消</Text></Pressable>
       <Pressable disabled={bulkDeleting || !visibleEvents.length} onPress={toggleAllVisibleEvents} accessibilityRole="button" style={[styles.navItem, !visibleEvents.length && { opacity: 0.4 }]}><MaterialDesignIcons name="select-all" size={23} color="#777777" /><Text style={styles.navText}>{allVisibleSelected ? '取消全选' : '全选当前'}</Text></Pressable>
       <Pressable disabled={bulkDeleting || !selectedEventIds.size} onPress={confirmBulkDelete} accessibilityRole="button" accessibilityLabel={`删除选中的 ${selectedEventIds.size} 条日程`} style={[styles.navItem, (bulkDeleting || !selectedEventIds.size) && { opacity: 0.4 }]}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>{bulkDeleting ? '删除中…' : `删除${selectedEventIds.size ? ` (${selectedEventIds.size})` : ''}`}</Text></Pressable>
-    </View> : !editor && !isSubpageRoute && <View style={styles.bottomNav}>{(['日历', '待办', '组织', '纪灵', '我的'] as const).map(name => <Pressable key={name} onPress={() => navigateTab(name)} style={styles.navItem} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} pressRetentionOffset={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} accessibilityLabel={name === '日历' ? '首页' : name}><View style={styles.navIconFrame}><ToolbarGlyph name={name === '日历' ? 'home' : name === '待办' ? 'todo' : name === '组织' ? 'organization' : name === '纪灵' ? 'chat' : 'profile'} color={tab === name ? accent : '#6b6b6b'} /></View><Text style={[styles.navText, tab === name && styles.navActive]}>{name === '日历' ? '首页' : name}</Text></Pressable>)}</View>)}
+    </View> : !editor && !isSubpageRoute && <View style={styles.bottomNav}>{(['日历', '待办', '组织', '我的'] as const).map(name => <Pressable key={name} onPress={() => navigateTab(name)} style={styles.navItem} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} pressRetentionOffset={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} accessibilityLabel={name === '日历' ? '首页' : name}><View style={styles.navIconFrame}><ToolbarGlyph name={name === '日历' ? 'home' : name === '待办' ? 'todo' : name === '组织' ? 'organization' : 'profile'} color={tab === name ? accent : '#6b6b6b'} /></View><Text style={[styles.navText, tab === name && styles.navActive]}>{name === '日历' ? '首页' : name}</Text></Pressable>)}</View>)}
     </View>
     </KeyboardAvoidingView>
 
-    <Modal visible={chatHistoryVisible} transparent animationType="none" statusBarTranslucent={false} onRequestClose={closeChatHistory}><View style={styles.chatDrawerBackdrop}><Animated.View style={[styles.chatDrawerPanel, { width: chatHistoryDrawerWidth, transform: [{ translateX: chatHistoryTranslateX }] }]}><SafeAreaView style={{ flex: 1, paddingTop: Platform.OS === 'android' ? 30 : 0 }}><View style={styles.chatHistoryHeader}><View><Text style={styles.chatHistoryTitle}>历史会话</Text><Text style={styles.chatHistorySubtitle}>你的纪灵对话</Text></View><Pressable onPress={closeChatHistory} hitSlop={10} style={styles.chatDrawerClose}><MaterialDesignIcons name="close" size={23} color="#242424" /></Pressable></View><Pressable onPress={() => void startNewChat()} disabled={chatSending} style={styles.chatDrawerNewButton}><ToolbarGlyph name="new" /><Text style={styles.chatDrawerNewText}>开启新会话</Text></Pressable><Text style={styles.chatHistorySectionLabel}>最近</Text>{chatHistoryLoading ? <ActivityIndicator color={accent} /> : <ScrollView showsVerticalScrollIndicator={false}>{chatConversations.length === 0 ? <Text style={styles.chatHistoryEmpty}>还没有历史会话</Text> : chatConversations.map(item => <View key={item.id} style={[styles.chatHistoryItem, item.id === activeConversationId && styles.chatHistoryItemActive]}><Pressable onPress={() => void selectChatConversation(item.id)} style={styles.chatHistoryItemMain}><Text numberOfLines={1} style={styles.chatHistoryItemTitle}>{item.title}</Text><Text style={styles.chatHistoryItemMeta}>{item.message_count} 条消息 · {new Date(item.updated_at).toLocaleDateString('zh-CN')}</Text></Pressable><Pressable onPress={() => deleteChatConversation(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`删除会话：${item.title}`} style={styles.chatHistoryDelete}><Text style={styles.chatHistoryDeleteText}>删除</Text></Pressable></View>)}</ScrollView>}</SafeAreaView></Animated.View><Pressable style={styles.chatDrawerScrim} onPress={closeChatHistory} /></View></Modal>
 <SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
     <DateTimePickerSheet target={pickerTarget} value={pickerValue} minimumDate={pickerTarget === 'recurrenceEnd' ? recurrenceEndMinimum : undefined} onChange={setPickerValue} onCancel={() => setPickerTarget(null)} onConfirm={() => { applyPickerValue(pickerValue); setPickerTarget(null); }} />
     <RealNameDialogs state={profileController} screenWidth={screenWidth} statusBarOffset={statusBarOffset} />

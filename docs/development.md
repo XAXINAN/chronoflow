@@ -56,7 +56,7 @@ cd app/backend/java
 ./mvnw spring-boot:run
 ```
 
-Python 默认读取本地 PostgreSQL 开发连接，默认关闭 AI；以下命令监听 `8000`：
+Python 默认读取本地 PostgreSQL 开发连接，；以下命令监听 `8000`：
 
 ```bash
 cd app/backend/python
@@ -66,7 +66,7 @@ pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-两端的 `JWT_SECRET` 必须相同；开发默认值见各自配置。AI 开启需同时配置 `AI_CHAT_ENABLED`、模型凭据及客户端开关。生产环境变量以 `infra/hangzhou/*.env.example` 为模板，不要把真实值提交到 Git。
+两端的 `JWT_SECRET` 必须相同；开发默认值见各自配置。快捷识别需要模型凭据。生产环境变量以 `infra/hangzhou/*.env.example` 为模板，不要把真实值提交到 Git。
 
 ## 启动前端
 
@@ -100,7 +100,7 @@ Release 构建会先执行 `expo prebuild --platform android`，再执行 `assem
 
 安装到模拟器或真机时若报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，先诊断再决定是否覆盖安装：核对设备上已安装包的包名和签名证书是否与待安装包一致，确认是否存在可用的数据备份或升级路径。该错误不只由 debug 包引起，不同 release keystore、历史上架包或改过包名的安装包都会触发。**卸载会删除该 App 的本地数据且无法恢复**，只有在确认无保留价值或已完成导出后才执行 `adb uninstall`；执行前请先备份并确认升级路径。
 
-移动端 `.env` 用于 Metro 调试；`.env.production` 用于 release 构建，两者不要混淆。地图及 AI 开关参考 `.env.example`。
+移动端 `.env` 用于 Metro 调试；`.env.production` 用于 release 构建，两者不要混淆。地图配置参考 `.env.example`。
 
 移动端示例默认指向线上 API；如需连接本地 Java，应将开发用 `EXPO_PUBLIC_API_URL` 指向设备能够访问的主机或代理地址。设备里的 `localhost` 指设备自身；Android 模拟器常用 `10.0.2.2` 访问模拟器宿主机，但在 WSL、Windows 和真机之间还需核对实际转发与网络地址。Java 默认只监听回环地址；跨设备访问需显式调整 `SERVER_ADDRESS`，并用防火墙限制访问范围。Release 包禁用明文 HTTP，验收地址须使用有效的 HTTPS。
 
@@ -133,10 +133,9 @@ cd app/backend/java
 cd app/backend/python
 . .venv/bin/activate
 APP_ENV=test JWT_SECRET=test-only-secret-with-at-least-32-characters \
-DASHSCOPE_API_KEY= AI_CHAT_ENABLED=false python -m unittest discover -s tests -v
+DASHSCOPE_API_KEY= python -m unittest discover -s tests -v
 ```
 
-真实 PostgreSQL AI 回归使用模拟模型：先准备名称以 `_test` 结尾、已按首版结构初始化的隔离数据库，再设置 `DATABASE_URL`、测试用 `JWT_SECRET`，执行 `PYTHONPATH=. python tests/check_postgres_chat.py`。验证受限角色时，将 `DATABASE_URL` 设置为 AI 角色连接，另将 `TEST_ADMIN_DATABASE_URL` 设置为同一数据库的所有者连接，用于测试数据准备、清理及模拟连接中断。两个地址必须指向同一本地测试库，不能包含查询参数或片段。脚本会清理它创建的测试账户与会话，禁止指向生产数据库。
 
 跨 Java 和 Python 的冒烟脚本 `app/backend/java/scripts/smoke-auth-todos.py` 会创建账户、日程数据并停用测试账户，不会自动清理。仅在一次性本地测试数据库上运行，确认两个本地服务都连接该库并启用测试用开发验证码；脚本对 `TEST_DATABASE_URL` 拒绝查询参数和片段，但无法验证服务自身的数据库连接，运行前必须人工核对。
 
@@ -160,8 +159,6 @@ cd app/frontend/admin  && npm test     # 3 个文件
 | 移动端 | `real-name-url.test.mjs` | 实名认证 HTTPS 地址与回跳来源、路径校验 |
 | 移动端 | `api-session.test.mjs` | 权限拒绝与令牌失效区分、并发失效通知去重 |
 | 移动端 | `schedule.test.mjs` | 重复日程月末 clamp、远期日程、跳过日期、提醒排序 |
-| 移动端 | `chat-session.test.mjs` / `chat-stream.test.mjs` | 会话代际守卫、SSE 帧解析 |
-| 移动端 | `chat-link-safety.test.mjs` | 外链白名单（防 `javascript:` / `intent://` 注入） |
 | 移动端 | `expo-plugins.test.mjs` | 本地 Expo 插件解析与主清单安全标记 |
 | 移动端 | `navigation.test.mjs` / `transition.test.mjs` | 页面层级约束、**转场方向语义** |
 | 移动端 | `organization-calendar.test.mjs` / `todo-format.test.mjs` | 组织日历合并、待办文案 |

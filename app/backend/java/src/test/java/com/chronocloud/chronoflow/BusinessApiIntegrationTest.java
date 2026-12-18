@@ -115,9 +115,6 @@ class BusinessApiIntegrationTest {
         jdbc.update("DELETE FROM organizations");
         jdbc.update("DELETE FROM admin_accounts");
         jdbc.update("DELETE FROM tenants");
-        jdbc.update("DELETE FROM chat_messages");
-        jdbc.update("DELETE FROM chat_conversations");
-        jdbc.update("DELETE FROM agent_tool_call_audits");
         jdbc.update("DELETE FROM avatar_upload_intents");
         jdbc.update("DELETE FROM avatar_object_cleanups");
         jdbc.update("DELETE FROM email_bindings");
@@ -969,15 +966,12 @@ class BusinessApiIntegrationTest {
         jdbc.update("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES (?, 'owned', now(),'[]',now(),now())",userId);
         jdbc.update("INSERT INTO email_bindings(user_id,email,verified_at) VALUES (?, 'owner@example.test',now())",userId);
         jdbc.update("INSERT INTO avatar_upload_intents(id,user_id,object_key,expected_size,expires_at) VALUES ('upload-1',?,'avatars/staging/1/upload.jpg',20,now()+interval '5 minutes')",userId);
-        long conversationId=jdbc.queryForObject("INSERT INTO chat_conversations(user_id,title,compacted_message_count,context_tokens,created_at,updated_at) VALUES (?,'test',0,0,now(),now()) RETURNING id",Long.class,userId);
-        jdbc.update("INSERT INTO chat_messages(conversation_id,role,content,metadata,created_at) VALUES (?, 'user', 'private','{}',now())",conversationId);
         HttpHeaders headers=bearer(token(userId,null,Instant.now().plusSeconds(3600),true));
         ResponseEntity<String> response=http.exchange(uri("/auth/account"),HttpMethod.DELETE,new HttpEntity<>(null,headers),String.class);
         assertEquals(200,response.getStatusCode().value(),response.getBody());
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE id=?",Integer.class,userId));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM todos WHERE user_id=?",Integer.class,userId));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?",Integer.class,userId));
-        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM chat_messages WHERE conversation_id=?",Integer.class,conversationId));
         assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM avatar_object_cleanups",Integer.class));
     }
 

@@ -7,7 +7,7 @@
 | 移动端 | `app/frontend/mobile` | 日历、日程、待办、账户和租户申请 |
 | 管理后台 | `app/frontend/admin` | 平台、租户、组织及人员管理 |
 | 业务 API | `app/backend/java` | 账户、认证、日程、待办及管理 API |
-| AI API | `app/backend/python` | 可配置启用的对话、流式输出和工具 |
+| AI API | `app/backend/python` | 日程与待办快捷识别 |
 | 基础设施 | `infra` | PostgreSQL、杭州 Compose 与 Nginx 配置 |
 
 `docs/` 包含开发、架构、部署、接口与产品等技术文档。

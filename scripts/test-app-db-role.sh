@@ -43,20 +43,13 @@ docker exec -e 'APP_DB_PASSWORD=isolated@role:#password' "$container_id" \
 "${app[@]}" -c "SELECT current_user" | grep -qx 'chronoflow_app' || fail 'app connection is not using chronoflow_app'
 
 # Account deletion path from ProfileMapper: delete AI rows without read access to them.
-"${app[@]}" -c "DELETE FROM agent_tool_call_audits WHERE user_id=(SELECT id FROM users LIMIT 1)" >/dev/null
-"${app[@]}" -c "DELETE FROM chat_messages m USING chat_conversations c WHERE m.conversation_id=c.id AND c.user_id=(SELECT id FROM users LIMIT 1)" >/dev/null
-"${app[@]}" -c "DELETE FROM chat_conversations WHERE user_id=(SELECT id FROM users LIMIT 1)" >/dev/null
 
 # Runtime role must not be able to change structure or read other tenants' data.
 expect_denied 'CREATE TABLE public.should_fail (id int)'
 expect_denied 'ALTER TABLE public.users ADD COLUMN should_fail int'
 expect_denied 'TRUNCATE public.users'
-expect_denied 'SELECT * FROM public.chat_messages LIMIT 1'
-expect_denied 'INSERT INTO public.chat_messages(id,conversation_id,role,content,metadata,created_at) VALUES(1,1,'\''user'\'','\''x'\'','\''{}'\'',now())'
-expect_denied 'UPDATE public.chat_conversations SET title=title'
 expect_denied 'UPDATE public.audit_logs SET action=action'
 expect_denied 'DELETE FROM public.audit_logs'
-expect_denied "SELECT nextval('public.chat_messages_id_seq')"
 expect_denied 'CREATE ROLE should_fail_role'
 
 # Existing databases may already have widened grants; provisioning must refuse them.

@@ -18,7 +18,6 @@ fi
 docker exec -e 'AI_DB_PASSWORD=isolated@role:#password' "$container_id" psql -U postgres -d role_test -X -v ON_ERROR_STOP=1 -q -f /review/scripts/provision-ai-role.sql
 "${owner[@]}" -v 'ai_password=isolated@role:#password' -f /review/scripts/provision-ai-role.sql
 "${role[@]}" -c 'SELECT id, disabled FROM users LIMIT 1' >/dev/null
-"${role[@]}" -c 'SELECT id FROM chat_conversations LIMIT 1' >/dev/null
 "${owner[@]}" -c 'SELECT phone FROM users LIMIT 1; SELECT * FROM events LIMIT 1' >/dev/null
 if "${role[@]}" -c 'SELECT phone FROM users LIMIT 1' >/dev/null 2>&1; then
   echo 'AI role unexpectedly reads user phone numbers' >&2; exit 1

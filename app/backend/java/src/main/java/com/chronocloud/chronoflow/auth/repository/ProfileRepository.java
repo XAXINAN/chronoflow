@@ -26,7 +26,6 @@ public class ProfileRepository {
     public List<PendingAvatar> pendingAvatarKeys(long userId) { return mapper.pendingAvatarKeys(userId); }
     public void queueAvatarDeleteAt(String key, OffsetDateTime when) { mapper.queueAvatarDeleteAt(key, when); }
     public void deleteAccountData(long userId) {
-        mapper.deleteAudits(userId); mapper.deleteMessages(userId); mapper.deleteConversations(userId);
         mapper.deleteIntents(userId); mapper.deleteTodos(userId); mapper.deleteEvents(userId);
         mapper.deleteEmail(userId); mapper.deleteRealName(userId); mapper.deleteUser(userId);
     }

@@ -113,7 +113,7 @@ async function send<T>(path: string, token: string | undefined, init: ApiOptions
     }
   } catch (error) {
     if (timedOut) throw new ApiError(0, TIMEOUT_MESSAGE);
-    // 外部主动取消保持原样抛出，交由调用方判断（例如聊天流式中断）。
+    // 外部主动取消保持原样抛出，交由调用方判断。
     if (outerSignal?.aborted) throw error;
     throw new ApiError(0, '网络连接不可用，请检查网络后重试');
   } finally {

@@ -17,23 +17,6 @@ CREATE TABLE admin_audits (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(admin_id) REFERENCES admin_accounts (id)
 );
-CREATE TABLE agent_tool_call_audits (
-	id INTEGER NOT NULL, 
-	call_id VARCHAR(80) NOT NULL, 
-	user_id INTEGER NOT NULL, 
-	conversation_id INTEGER, 
-	tool_name VARCHAR(160) NOT NULL, 
-	status VARCHAR(24) NOT NULL, 
-	arguments JSON NOT NULL, 
-	result_summary TEXT, 
-	error_message TEXT, 
-	started_at DATETIME NOT NULL, 
-	completed_at DATETIME, 
-	duration_ms INTEGER, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(conversation_id) REFERENCES chat_conversations (id) ON DELETE SET NULL, 
-	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
-);
 CREATE TABLE audit_logs (
 	id INTEGER NOT NULL, 
 	actor_admin_id INTEGER, 
@@ -69,29 +52,6 @@ CREATE TABLE avatar_upload_intents (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
 	UNIQUE (object_key)
-);
-CREATE TABLE chat_conversations (
-	id INTEGER NOT NULL, 
-	user_id INTEGER NOT NULL, 
-	title VARCHAR(120) NOT NULL, 
-	memory_summary TEXT, 
-	compacted_message_count INTEGER NOT NULL, 
-	context_tokens INTEGER NOT NULL, 
-	last_compacted_at DATETIME, 
-	created_at DATETIME NOT NULL, 
-	updated_at DATETIME NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(user_id) REFERENCES users (id)
-);
-CREATE TABLE chat_messages (
-	id INTEGER NOT NULL, 
-	conversation_id INTEGER NOT NULL, 
-	role VARCHAR(16) NOT NULL, 
-	content TEXT NOT NULL, 
-	metadata JSON NOT NULL, 
-	created_at DATETIME NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(conversation_id) REFERENCES chat_conversations (id)
 );
 CREATE TABLE email_bindings (
 	id INTEGER NOT NULL, 
@@ -266,18 +226,12 @@ CREATE INDEX ix_verification_sends_ip_key ON verification_sends (ip_key);
 CREATE INDEX ix_verification_sends_sent_at ON verification_sends (sent_at);
 CREATE INDEX ix_verification_sends_subject_key ON verification_sends (subject_key);
 CREATE INDEX ix_admin_audits_admin_id ON admin_audits (admin_id);
-CREATE INDEX ix_chat_conversations_updated_at ON chat_conversations (updated_at);
-CREATE INDEX ix_chat_conversations_user_id ON chat_conversations (user_id);
 CREATE UNIQUE INDEX ix_email_bindings_email ON email_bindings (email);
 CREATE UNIQUE INDEX ix_email_bindings_user_id ON email_bindings (user_id);
 CREATE INDEX ix_events_start_at ON events (start_at);
 CREATE INDEX ix_events_user_id ON events (user_id);
 CREATE UNIQUE INDEX ix_real_name_verifications_user_id ON real_name_verifications (user_id);
 CREATE INDEX ix_todos_user_id ON todos (user_id);
-CREATE UNIQUE INDEX ix_agent_tool_call_audits_call_id ON agent_tool_call_audits (call_id);
-CREATE INDEX ix_agent_tool_call_audits_conversation_id ON agent_tool_call_audits (conversation_id);
-CREATE INDEX ix_agent_tool_call_audits_user_id ON agent_tool_call_audits (user_id);
-CREATE INDEX ix_chat_messages_conversation_id ON chat_messages (conversation_id);
 CREATE INDEX ix_revoked_user_tokens_expires_at ON revoked_user_tokens (expires_at);
 CREATE INDEX ix_avatar_upload_intents_user_id ON avatar_upload_intents (user_id);
 CREATE INDEX ix_avatar_upload_intents_expires_at ON avatar_upload_intents (expires_at);

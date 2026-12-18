@@ -22,15 +22,6 @@ export type TodoItem = {
   latitude?: number | null; longitude?: number | null;
   attachments?: AttachmentItem[];
 };
-export type ChatConversation = {
-  id: number; title: string; updated_at: string; message_count: number;
-  context_tokens: number; context_window_tokens: number; context_usage_percent: number;
-  compacted_message_count: number; last_compacted_at: string | null;
-};
-export type ChatToolCall = { id: string; name: string; status: 'started' | 'delta' | 'completed' | 'failed'; input?: unknown; output?: unknown };
-export type ChatToolCallAudit = { id: string; tool_name: string; status: ChatToolCall['status']; arguments: unknown; result_summary: string | null; error_message: string | null };
-export type ChatMessageItem = { id: number; role: 'user' | 'assistant'; content: string; metadata: { reasoning?: string[]; toolCallIds?: string[] }; created_at: string };
-
 /** 已加入的租户（/auth/me 的 tenant 字段）。 */
 export type TenantProfile = {
   tenant_code: string;

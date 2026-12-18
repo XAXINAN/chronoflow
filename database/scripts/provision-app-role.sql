@@ -4,7 +4,7 @@
 -- schema.sql) keeps owning the schema and stays reserved for db-init and
 -- migrations. The Java process must connect as chronoflow_app, which has no DDL,
 -- no TRUNCATE, no role attributes, no object ownership and an append-only or
--- delete-only view of audit/AI tables.
+-- append-only view of audit tables.
 --
 -- Run as the database owner/superuser, exactly like db-init:
 --   psql -X -v ON_ERROR_STOP=1 -v 'app_password=...' -f provision-app-role.sql
@@ -22,7 +22,6 @@
 --   CREATE TABLE public.should_fail (id int);    -- must fail: permission denied
 --   INSERT INTO public.audit_logs ...;           -- must work
 --   UPDATE public.audit_logs SET action = '';    -- must fail: append-only
---   SELECT * FROM public.chat_messages LIMIT 1;  -- must fail for the app role
 \set ON_ERROR_STOP on
 \if :{?app_password}
 \else
@@ -55,15 +54,13 @@ GRANT USAGE ON SCHEMA public TO chronoflow_app;
 
 -- Business tables: full DML, derived from the catalog so a newly added table is
 -- covered on the next provisioning run instead of surfacing as a runtime 500.
--- Audit tables are append-only and AI tables only support the account-deletion
--- cleanup; those are granted explicitly below.
+-- Audit tables are append-only and granted explicitly below.
 DO $$
 DECLARE
     tbl record;
     limited_table text;
     limited text[] := ARRAY[
-        'audit_logs', 'department_audits', 'admin_audits',
-        'chat_conversations', 'chat_messages', 'agent_tool_call_audits'
+        'audit_logs', 'department_audits', 'admin_audits'
     ];
 BEGIN
     FOREACH limited_table IN ARRAY limited LOOP
@@ -89,17 +86,8 @@ REVOKE ALL ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) 
 GRANT EXECUTE ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) TO chronoflow_app;
 GRANT EXECUTE ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) TO chronoflow_app;
 
--- AI conversation data belongs to the Python service. The Java account-deletion
--- path still needs to delete a user's conversations. PostgreSQL also requires
--- SELECT on the columns read by WHERE for a DELETE, so grant column-level reads
--- only: no message content or tool payload becomes readable.
-GRANT SELECT ON TABLE public.chat_conversations TO chronoflow_app;
-GRANT SELECT (conversation_id) ON TABLE public.chat_messages TO chronoflow_app;
-GRANT SELECT (user_id) ON TABLE public.agent_tool_call_audits TO chronoflow_app;
-GRANT DELETE ON TABLE public.chat_conversations, public.chat_messages, public.agent_tool_call_audits TO chronoflow_app;
-
 -- Sequence usage for tables the runtime role inserts into (INSERT would fail
--- otherwise). AI sequences stay ungranted because those tables are delete-only.
+-- otherwise).
 DO $$
 DECLARE
     sequence_name text;
@@ -112,7 +100,6 @@ BEGIN
           JOIN pg_namespace n ON n.oid = tbl.relnamespace
          WHERE d.deptype IN ('a', 'i')
            AND n.nspname = 'public'
-           AND tbl.relname NOT IN ('chat_conversations', 'chat_messages', 'agent_tool_call_audits')
     LOOP
         EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.%I TO chronoflow_app', sequence_name);
     END LOOP;
@@ -127,8 +114,7 @@ DECLARE
     col record;
     privilege_name text;
     limited text[] := ARRAY[
-        'audit_logs', 'department_audits', 'admin_audits',
-        'chat_conversations', 'chat_messages', 'agent_tool_call_audits'
+        'audit_logs', 'department_audits', 'admin_audits'
     ];
 BEGIN
     IF has_schema_privilege('chronoflow_app', 'public', 'CREATE') THEN
@@ -148,7 +134,6 @@ BEGIN
                   JOIN pg_class tbl ON tbl.oid = d.refobjid
                   JOIN pg_namespace n ON n.oid = tbl.relnamespace
                  WHERE d.deptype IN ('a', 'i') AND n.nspname = 'public'
-                   AND tbl.relname NOT IN ('chat_conversations', 'chat_messages', 'agent_tool_call_audits')
             ) AND (has_sequence_privilege('chronoflow_app', obj.oid, 'USAGE')
                    OR has_sequence_privilege('chronoflow_app', obj.oid, 'SELECT')
                    OR has_sequence_privilege('chronoflow_app', obj.oid, 'UPDATE')) THEN
@@ -162,29 +147,6 @@ BEGIN
                 IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
                     RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on append-only %', privilege_name, obj.relname;
                 END IF;
-            END LOOP;
-        ELSIF obj.relname = 'chat_conversations' THEN
-            FOREACH privilege_name IN ARRAY ARRAY['INSERT', 'UPDATE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
-                IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
-                    RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on %', privilege_name, obj.relname;
-                END IF;
-            END LOOP;
-        ELSIF obj.relname IN ('chat_messages', 'agent_tool_call_audits') THEN
-            FOREACH privilege_name IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
-                IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
-                    RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on %', privilege_name, obj.relname;
-                END IF;
-            END LOOP;
-            FOR col IN SELECT attnum, attname FROM pg_attribute
-                        WHERE attrelid = obj.oid AND attnum > 0 AND NOT attisdropped LOOP
-                FOREACH privilege_name IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'] LOOP
-                    IF has_column_privilege('chronoflow_app', obj.oid, col.attnum, privilege_name)
-                       AND NOT (privilege_name = 'SELECT' AND col.attname = CASE obj.relname
-                                    WHEN 'chat_messages' THEN 'conversation_id'
-                                    ELSE 'user_id' END) THEN
-                        RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on %.%', privilege_name, obj.relname, col.attname;
-                    END IF;
-                END LOOP;
             END LOOP;
         ELSE
             FOREACH privilege_name IN ARRAY ARRAY['TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP

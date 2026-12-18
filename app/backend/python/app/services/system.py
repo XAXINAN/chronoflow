@@ -16,9 +16,6 @@ def readiness():
             for query in (
                 "SELECT id, disabled FROM users WHERE 1=0",
                 "SELECT token_hash, expires_at FROM revoked_user_tokens WHERE 1=0",
-                "SELECT id FROM chat_conversations WHERE 1=0",
-                "SELECT id FROM chat_messages WHERE 1=0",
-                "SELECT id FROM agent_tool_call_audits WHERE 1=0",
             ):
                 connection.execute(text(query))
         database_ok = True

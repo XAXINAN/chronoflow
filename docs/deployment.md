@@ -14,7 +14,7 @@
 
 - 入口：`infra/hangzhou/compose.yaml`；服务包括 PostgreSQL、Java `java-api`、Python `api`，以及 `db-admin` profile 下的 `db-init`、`app-db-setup` 和 `ai-db-setup`。Java 和 Python 分别以各自模块目录作为构建上下文，使用模块内 `.dockerignore` 排除环境文件、凭据和构建产物。
 - Java 在本机默认仅监听回环地址；镜像通过 `SERVER_ADDRESS=0.0.0.0` 监听容器网络，杭州 Compose 的宿主机端口仍只绑定回环地址。自行覆盖该变量时需确认代理和健康检查仍可连接。
-- 路由：HTTP 重定向及上游 Host 使用固定域名 `chronocloud.top`；若部署域名变更，应同步调整证书、Nginx 和客户端配置。`infra/hangzhou/nginx.conf` 中，`/api/ai/*` 转发 Python，其他 `/api/*` 转发 Java；AI 流需关闭代理缓冲。旧客户端 `18443` 兼容入口也在该配置中。
+- 路由：HTTP 重定向及上游 Host 使用固定域名 `chronocloud.top`；若部署域名变更，应同步调整证书、Nginx 和客户端配置。`infra/hangzhou/nginx.conf` 中，`/api/ai/*` 转发 Python，其他 `/api/*` 转发 Java。旧客户端 `18443` 兼容入口也在该配置中。
 - Nginx 清除客户端提供的 `Forwarded` 并覆盖 `X-Forwarded-For`，Java 使用代理传递的来源地址进行限流。Java 上游只能由可信代理访问；新增代理或直接暴露服务前必须重新核对转发头信任边界。
 - 配置模板：`infra/hangzhou/java.env.example` 和 `infra/hangzhou/python.env.example`。服务器上的 `.env.hangzhou-mobile-api`、`.env.hangzhou-ai` 及 Compose 插值文件由运维安全维护，权限受限。Java 和 Python 的 `JWT_SECRET` 必须一致。
 - Compose 插值必须在服务器的 compose 环境文件或 `.compose-secrets` 中提供 `POSTGRES_PASSWORD`、`AI_DB_PASSWORD` 和 `APP_DB_PASSWORD`；`env_file` 只注入容器环境，不替代 `${...}` 插值。三个密码必须互不相同，且不提交到仓库。
@@ -85,15 +85,15 @@ curl -fsS 'https://chronocloud.top/api/app/version?platform=android'
 curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-frame|strict-transport'
 ```
 
-仅对全新空数据库，在确认目标环境和插值参数后使用 `--profile db-admin` 运行 `db-init`；AI 授权使用同一 profile 的 `ai-db-setup`。`ai-db-setup` 修改数据库权限和密码，并在事务中检查已有角色属性、角色成员关系及 public 表和序列的多余权限；发现问题会回滚并报错，需要管理员审查既有授权（包括 PUBLIC 授权）后再运行。该检查不能替代对其他 schema、函数和未来授权变更的持续审计。生产 AI 默认关闭；开启前先确认产品、模型与安全配置。
+仅对全新空数据库，在确认目标环境和插值参数后使用 `--profile db-admin` 运行 `db-init`；AI 授权使用同一 profile 的 `ai-db-setup`。`ai-db-setup` 修改数据库权限和密码，并在事务中检查已有角色属性、角色成员关系及 public 表和序列的多余权限；发现问题会回滚并报错，需要管理员审查既有授权（包括 PUBLIC 授权）后再运行。该检查不能替代对其他 schema、函数和未来授权变更的持续审计。
 
 ## 数据库角色与权限
 
 - 初始化超级用户（`POSTGRES_USER`）拥有 schema，并保留 DDL、`db-init` 和授权能力；业务服务不得使用该账号，也不要把它的密码写入 Java/Python 环境。
-- `database/scripts/provision-app-role.sql` 创建/更新 `chronoflow_app`：业务表 `SELECT/INSERT/UPDATE/DELETE`、对应序列 `USAGE/SELECT`，AI 会话表仅允许删除自身行所需的 `DELETE` 与最小列读取；显式拒绝 DDL、`TRUNCATE`、角色管理、对象所有权和允许列表之外的授权（包括 `PUBLIC` 授权）。`database/scripts/provision-ai-role.sql` 同理约束 AI 角色。
+- `database/scripts/provision-app-role.sql` 创建/更新 `chronoflow_app`：业务表 `SELECT/INSERT/UPDATE/DELETE`、对应序列 `USAGE/SELECT`；显式拒绝 DDL、`TRUNCATE`、角色管理、对象所有权和允许列表之外的授权（包括 `PUBLIC` 授权）。`database/scripts/provision-ai-role.sql` 同理约束 AI 角色。
 - 已有数据库的升级顺序：备份 → 结构增量迁移 → `docker compose --profile db-admin run --rm app-db-setup` → 在 `.env.hangzhou-mobile-api` 增加 `APP_DB_PASSWORD` → 重启 `java-api`。若先改环境再授权，Java 会因登录失败或权限不足启动/请求失败。
-- `chronoflow_app` 的业务表授权按当前 `public` 表自动生成；新增业务表后必须重新运行 `app-db-setup`（或 `provision-app-role.sql`），否则新表会以权限拒绝的形式暴露。`audit_logs`、`department_audits`、`admin_audits` 只授予 `SELECT/INSERT`，运行角色不能改写或删除审计；AI 会话表只授予删除自身行所需的权限。
-- 权限验证（在隔离副本或维护窗口内）：以业务角色连接后执行 `SELECT current_user`（应为 `chronoflow_app`）、插入并更新一条日程、`CREATE TABLE public.x (id int)`（必须失败）、`SELECT * FROM public.chat_messages`（必须失败）。`scripts/test-app-db-role.sh` 在一次性容器中自动执行同类检查。
+- `chronoflow_app` 的业务表授权按当前 `public` 表自动生成；新增业务表后必须重新运行 `app-db-setup`（或 `provision-app-role.sql`），否则新表会以权限拒绝的形式暴露。`audit_logs`、`department_audits`、`admin_audits` 只授予 `SELECT/INSERT`，运行角色不能改写或删除审计。
+- 权限验证（在隔离副本或维护窗口内）：以业务角色连接后执行 `SELECT current_user`（应为 `chronoflow_app`）、插入并更新一条日程、`CREATE TABLE public.x (id int)`（必须失败）。`scripts/test-app-db-role.sh` 在一次性容器中自动执行同类检查。
 - 回滚：`DROP OWNED BY chronoflow_app`（或撤销授权并 `ALTER ROLE chronoflow_app NOLOGIN`），再把 `SPRING_DATASOURCE_USERNAME/PASSWORD` 指回上一组已验证凭据；不要在业务角色上临时 `GRANT ALL`。
 
 ## 附件存储与清理
@@ -108,26 +108,6 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 
 升级已有数据库时按顺序执行迁移、重跑 `app-db-setup`（使 `chronoflow_app` 获得新表权限），再重启 `java-api`。附件清理关闭时，删除日程/待办或注销账号只会留下待清理记录，OSS 对象不会消失。
 
-## AI 流式超时预算
-
-`infra/hangzhou/nginx.conf` 的 AI 路由与模型配置必须作为一个整体调整：
-
-| 环节 | 配置 | 预算 |
-| --- | --- | --- |
-| 模型单次调用 | `QWEN_TIMEOUT_SECONDS` | 120s |
-| 模型重试 | `QWEN_MAX_RETRIES` | 2 次，最坏 3 x 120s = 360s |
-| Nginx 连接上游 | `proxy_connect_timeout` | 10s |
-| Nginx 向客户端发送 | `proxy_send_timeout` | 60s |
-| Nginx 读取上游 | `proxy_read_timeout` | 400s（360s + 40s 余量） |
-| 流式心跳 | Python SSE 注释帧 | 每 15s 一次 |
-| 移动端空闲超时 | `CHAT_STREAM_IDLE_TIMEOUT_MS` | 150s |
-
-Nginx 对 AI 路由关闭 `proxy_buffering`，用 `upstream chronoflow_ai` 复用连接（`keepalive 16`、HTTP/1.1 且清空 `Connection`）。流式期间只要 Python 保持发送心跳，`proxy_read_timeout` 不会触发；400s 只约束“上游完全无数据”的异常情况。修改模型超时或重试次数时，必须同步修改 Nginx 预算、`infra/hangzhou/python.env.example` 的注释和本表，并重新执行 `nginx -t`。
-
-Python 侧需要保持或补充以下行为（应用代码，不在基础设施配置内）：等待模型期间每 15s 输出一次 SSE 注释帧（例如 `: heartbeat
-
-`）；客户端断开时取消上游模型请求并释放会话租约；心跳帧不得改变现有事件名或客户端解析语义。移动端解析器需忽略注释帧。
-
 ## 重建镜像的前置条件
 
 构建前在目标环境确认基础镜像和依赖源可访问。Python 镜像按 `requirements.lock` 安装并校验哈希，优先使用阿里云 PyPI 镜像、回退 PyPI；镜像源滞后时仍需能访问 PyPI，或在可信机器按锁文件导入制品。此前有杭州服务器无法直连 Docker Hub 的记录，当前网络状态需重新验证；必要时使用经批准的镜像源，或在可信机器上保存并导入基础镜像。不要仅凭镜像时间与源码时间判断镜像内容；应根据版本标识、构建记录或镜像摘要核实。
@@ -141,7 +121,7 @@ Python 侧需要保持或补充以下行为（应用代码，不在基础设施�
 
 ## 日志与敏感数据
 
-AI 对话、流式请求、数据库就绪检查及租约释放失败仅记录异常类型和必要的用户标识，不输出异常正文或堆栈；头像回滚清理也不记录第三方异常正文。用户标识和其他服务日志仍须按敏感数据管理，并限制访问、配置保留期。杭州 Nginx 的访问日志省略查询字符串；错误日志、上游服务、第三方库和其他代理仍需单独检查，路径和用户标识也可能是敏感数据。旧版 `18443` 入口对响应设置 `no-store`。
+数据库就绪检查失败仅记录异常类型和必要的用户标识，不输出异常正文或堆栈；头像回滚清理也不记录第三方异常正文。用户标识和其他服务日志仍须按敏感数据管理，并限制访问、配置保留期。杭州 Nginx 的访问日志省略查询字符串；错误日志、上游服务、第三方库和其他代理仍需单独检查，路径和用户标识也可能是敏感数据。旧版 `18443` 入口对响应设置 `no-store`。
 
 ## 回滚和排障
 
@@ -149,7 +129,7 @@ AI 对话、流式请求、数据库就绪检查及租约释放失败仅记录�
 - 权限拒绝（`permission denied for table ...`）：确认 Java 实际连接用户（`SELECT current_user`），再按 `database/scripts/provision-app-role.sql` 的允许列表补齐并复跑脚本。不要在运行角色上直接 `GRANT ALL`，也不要改回初始化超级用户。
 - Nginx 故障：先检查 `nginx -t`、证书、上游监听端口与日志；恢复前一份已验证配置后重载。
 - `/ready` 失败：检查数据库连接、权限、首版表结构及服务日志；`/health` 仅说明进程存活。
-- AI 请求不可用：确认前后端开关、模型凭据、Python `/ready` 和网关路由；既有会话并发生成返回 409 属预期行为。
+- AI 请求不可用：确认模型凭据、Python `/ready` 和网关路由。
 - 账号注销后的头像仍存在：检查 `AVATAR_CLEANUP_ENABLED`、对象存储权限及 `avatar_object_cleanups` 中的重试任务；注销响应不等待对象存储删除完成。不要在日志或工单中暴露完整对象地址。
 - 附件对象未删除或上传后一直占用空间：检查 `ATTACHMENT_CLEANUP_ENABLED`、`attachment_object_cleanups` 的重试任务，以及未绑定附件是否超过 `ATTACHMENT_ORPHAN_HOURS`；同时确认 `chronoflow_app` 已获得附件表的 DML 和序列权限。
 - 客户端提示「短信发送失败」：先直接调用接口确认状态码。`429 {"detail":"请稍后再获取验证码"}` 表示触发了频率限制而非服务故障，等待冷却后重试；只有 5xx 才是服务商或服务端问题。

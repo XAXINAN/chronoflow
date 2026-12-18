@@ -91,44 +91,7 @@ CREATE SEQUENCE public.admin_audits_id_seq
 ALTER SEQUENCE public.admin_audits_id_seq OWNED BY public.admin_audits.id;
 
 
---
--- Name: agent_tool_call_audits; Type: TABLE; Schema: public; Owner: -
---
 
-CREATE TABLE public.agent_tool_call_audits (
-    id integer NOT NULL,
-    call_id character varying(80) NOT NULL,
-    user_id integer NOT NULL,
-    conversation_id integer,
-    tool_name character varying(160) NOT NULL,
-    status character varying(24) NOT NULL,
-    arguments json NOT NULL,
-    result_summary text,
-    error_message text,
-    started_at timestamp with time zone NOT NULL,
-    completed_at timestamp with time zone,
-    duration_ms integer
-);
-
-
---
--- Name: agent_tool_call_audits_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.agent_tool_call_audits_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: agent_tool_call_audits_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.agent_tool_call_audits_id_seq OWNED BY public.agent_tool_call_audits.id;
 
 
 --
@@ -217,75 +180,10 @@ CREATE TABLE public.avatar_upload_intents (
 );
 
 
---
--- Name: chat_conversations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.chat_conversations (
-    id integer NOT NULL,
-    user_id integer NOT NULL,
-    title character varying(120) NOT NULL,
-    memory_summary text,
-    compacted_message_count integer NOT NULL,
-    context_tokens integer NOT NULL,
-    last_compacted_at timestamp with time zone,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
-);
 
 
---
--- Name: chat_conversations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.chat_conversations_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
 
 
---
--- Name: chat_conversations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.chat_conversations_id_seq OWNED BY public.chat_conversations.id;
-
-
---
--- Name: chat_messages; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.chat_messages (
-    id integer NOT NULL,
-    conversation_id integer NOT NULL,
-    role character varying(16) NOT NULL,
-    content text NOT NULL,
-    metadata json NOT NULL,
-    created_at timestamp with time zone NOT NULL
-);
-
-
---
--- Name: chat_messages_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.chat_messages_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: chat_messages_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.chat_messages_id_seq OWNED BY public.chat_messages.id;
 
 
 --
@@ -788,12 +686,6 @@ ALTER TABLE ONLY public.admin_accounts ALTER COLUMN id SET DEFAULT nextval('publ
 ALTER TABLE ONLY public.admin_audits ALTER COLUMN id SET DEFAULT nextval('public.admin_audits_id_seq'::regclass);
 
 
---
--- Name: agent_tool_call_audits id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.agent_tool_call_audits ALTER COLUMN id SET DEFAULT nextval('public.agent_tool_call_audits_id_seq'::regclass);
-
 
 --
 -- Name: audit_logs id; Type: DEFAULT; Schema: public; Owner: -
@@ -809,18 +701,6 @@ ALTER TABLE ONLY public.audit_logs ALTER COLUMN id SET DEFAULT nextval('public.a
 ALTER TABLE ONLY public.avatar_object_cleanups ALTER COLUMN id SET DEFAULT nextval('public.avatar_object_cleanups_id_seq'::regclass);
 
 
---
--- Name: chat_conversations id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_conversations ALTER COLUMN id SET DEFAULT nextval('public.chat_conversations_id_seq'::regclass);
-
-
---
--- Name: chat_messages id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_messages ALTER COLUMN id SET DEFAULT nextval('public.chat_messages_id_seq'::regclass);
 
 
 --
@@ -930,13 +810,6 @@ ALTER TABLE ONLY public.admin_audits
     ADD CONSTRAINT admin_audits_pkey PRIMARY KEY (id);
 
 
---
--- Name: agent_tool_call_audits agent_tool_call_audits_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.agent_tool_call_audits
-    ADD CONSTRAINT agent_tool_call_audits_pkey PRIMARY KEY (id);
-
 
 --
 -- Name: audit_logs audit_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -978,20 +851,6 @@ ALTER TABLE ONLY public.avatar_upload_intents
     ADD CONSTRAINT avatar_upload_intents_pkey PRIMARY KEY (id);
 
 
---
--- Name: chat_conversations chat_conversations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_conversations
-    ADD CONSTRAINT chat_conversations_pkey PRIMARY KEY (id);
-
-
---
--- Name: chat_messages chat_messages_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_messages
-    ADD CONSTRAINT chat_messages_pkey PRIMARY KEY (id);
 
 
 --
@@ -1175,25 +1034,7 @@ CREATE UNIQUE INDEX ix_admin_accounts_username ON public.admin_accounts USING bt
 CREATE INDEX ix_admin_audits_admin_id ON public.admin_audits USING btree (admin_id);
 
 
---
--- Name: ix_agent_tool_call_audits_call_id; Type: INDEX; Schema: public; Owner: -
---
 
-CREATE UNIQUE INDEX ix_agent_tool_call_audits_call_id ON public.agent_tool_call_audits USING btree (call_id);
-
-
---
--- Name: ix_agent_tool_call_audits_conversation_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_agent_tool_call_audits_conversation_id ON public.agent_tool_call_audits USING btree (conversation_id);
-
-
---
--- Name: ix_agent_tool_call_audits_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_agent_tool_call_audits_user_id ON public.agent_tool_call_audits USING btree (user_id);
 
 
 --
@@ -1245,25 +1086,7 @@ CREATE INDEX ix_avatar_upload_intents_expires_at ON public.avatar_upload_intents
 CREATE INDEX ix_avatar_upload_intents_user_id ON public.avatar_upload_intents USING btree (user_id);
 
 
---
--- Name: ix_chat_conversations_updated_at; Type: INDEX; Schema: public; Owner: -
---
 
-CREATE INDEX ix_chat_conversations_updated_at ON public.chat_conversations USING btree (updated_at);
-
-
---
--- Name: ix_chat_conversations_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_chat_conversations_user_id ON public.chat_conversations USING btree (user_id);
-
-
---
--- Name: ix_chat_messages_conversation_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_chat_messages_conversation_id ON public.chat_messages USING btree (conversation_id);
 
 
 --
@@ -1519,20 +1342,6 @@ ALTER TABLE ONLY public.admin_audits
     ADD CONSTRAINT admin_audits_admin_id_fkey FOREIGN KEY (admin_id) REFERENCES public.admin_accounts(id);
 
 
---
--- Name: agent_tool_call_audits agent_tool_call_audits_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.agent_tool_call_audits
-    ADD CONSTRAINT agent_tool_call_audits_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.chat_conversations(id) ON DELETE SET NULL;
-
-
---
--- Name: agent_tool_call_audits agent_tool_call_audits_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.agent_tool_call_audits
-    ADD CONSTRAINT agent_tool_call_audits_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 
 --
@@ -1559,20 +1368,6 @@ ALTER TABLE ONLY public.avatar_upload_intents
     ADD CONSTRAINT avatar_upload_intents_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
 
 
---
--- Name: chat_conversations chat_conversations_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_conversations
-    ADD CONSTRAINT chat_conversations_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
-
---
--- Name: chat_messages chat_messages_conversation_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.chat_messages
-    ADD CONSTRAINT chat_messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.chat_conversations(id);
 
 
 --

@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 
-from ..agent.provider import llm_provider
+from ..services.provider import llm_provider
 from ..dependencies import AuthenticatedUser, user_from_token
 
 router = APIRouter()

@@ -106,8 +106,6 @@ def main() -> None:
     assert claims["sub"] == str(first["user"]["id"]) and "exp" in claims
     assert claims.get("type") == "user"
 
-    status, conversation = request(PYTHON_API, "POST", "/ai/conversations", token=token1)
-    assert status == 200 and conversation.get("id"), (status, conversation)
 
     due_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
     status, todo = request(JAVA_API, "POST", "/todos", {
@@ -126,9 +124,6 @@ def main() -> None:
 
     second = login("2" + suffix)
     token2 = second["access_token"]
-    assert request(PYTHON_API, "GET", f"/ai/conversations/{conversation['id']}/messages", token=token2) == (
-        404, {"detail": "会话不存在"}
-    )
     assert request(JAVA_API, "GET", "/todos", token=token2) == (200, [])
     assert request(JAVA_API, "DELETE", f"/todos/{todo['id']}", token=token2) == (
         404, {"detail": "Todo not found"}
@@ -136,12 +131,10 @@ def main() -> None:
     assert request(JAVA_API, "GET", "/todos")[0] == 401
     assert request(JAVA_API, "POST", "/auth/logout", token=token1) == (200, {"ok": True})
     assert request(JAVA_API, "GET", "/todos", token=token1)[0] == 401
-    assert request(PYTHON_API, "GET", "/ai/conversations", token=token1)[0] == 401
 
     with psycopg.connect(TEST_DATABASE_URL) as database:
         database.execute("UPDATE users SET disabled = true WHERE id = %s", (second["user"]["id"],))
     assert request(JAVA_API, "GET", "/todos", token=token2) == (403, {"detail": "Account disabled"})
-    assert request(PYTHON_API, "GET", "/ai/conversations", token=token2)[0] == 403
     print("PASS: Java/PostgreSQL auth, todo and Python AI identity contracts (OTP, HS256, shared revocation/disabled checks, isolation, patch, 404).")
 
 

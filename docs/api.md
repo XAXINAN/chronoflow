@@ -12,7 +12,7 @@
 | `/auth/*`、`/events`、`/todos`、`/me/tenants/*` | Java | 除上述公开接口外使用用户 Bearer 令牌 |
 | `/admin/login` | Java | 管理员登录 |
 | `/admin/*`、`/platform/*`、`/tenant/*` | Java | 管理员 Bearer 令牌及相应权限 |
-| `/ai/*` | Python | 启用功能后使用用户 Bearer 令牌 |
+| `/ai/*` | Python | 使用用户 Bearer 令牌 |
 
 管理员使用 `POST /admin/logout` 撤销当前管理员令牌；普通用户及部门管理员使用 `POST /auth/logout`。撤销成功后该令牌立即失效，其他令牌不受影响。网络故障时客户端仍可清除本地会话，但服务端令牌会在原到期时间前保持有效。
 
@@ -22,7 +22,7 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 
 `POST /auth/consent` 使用用户令牌提交 `{legal_policy_version, age_confirmed, accepted_at}` 记录最新同意版本。服务端按 `accepted_at` 比较，不接受比现有记录更旧的同意时间；重复或过期提交返回 `{"ok":true,"updated":false}`，非法请求体返回 422。
 
-网关示例：本地 Java 的 `/events` 对外为 `/api/events`；本地 Python 的 `/ai/chat` 对外为 `/api/ai/chat`。`/api/ai/*` 和其他路径由 Nginx 转发到不同服务。不要将用户令牌与管理员令牌混用。
+网关示例：本地 Java 的 `/events` 对外为 `/api/events`；本地 Python 的 `/ai/quick-entry` 对外为 `/api/ai/quick-entry`。`/api/ai/*` 和其他路径由 Nginx 转发到不同服务。不要将用户令牌与管理员令牌混用。
 
 ## 主要接口分组
 
@@ -32,15 +32,12 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 - 用户资料：`/auth/me`、`/auth/profile/*`、`/auth/realname*`、`/auth/phone-change/*`、`/auth/email/*` 和 `DELETE /auth/account`。
 - 用户租户申请：`/me/tenants`、`/me/tenants/lookup`、`/me/tenants/join`、`/me/tenants/requests`。
 - 管理：`/platform/tenants`、`/platform/accounts`、`/platform/admins`、`/platform/audit`，以及 `/tenant/orgs`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。
-- AI：会话列表和创建、消息列表、删除会话、`POST /ai/chat`、`POST /ai/chat/stream` 和工具审计。AI 关闭时这些路由不注册。
 
-AI 路由的正常响应及已处理的错误响应设置 `Cache-Control: no-store`。AI SSE 事件包括 `content.delta`、`reasoning.delta`、`tool.call`、`memory.compacted`、`complete` 和 `error`。同一既有会话并发生成返回 409；客户端应等待当前生成结束后重试。
 
-等待模型回复期间，服务端应周期性发送 SSE 注释帧（以 `:` 开头的行，例如 `: heartbeat`）保活；此类帧不是事件，客户端解析器必须忽略。超时预算（模型单次 120s、最多 2 次重试、Nginx 读超时 400s、移动端空闲超时 150s）见[部署与运维](deployment.md#ai-流式超时预算)。客户端在空闲超时或用户取消时应中断连接，服务端应取消上游模型请求并释放会话租约。
 
 `DELETE /auth/account` 对仍绑定租户管理员身份或部门账号的用户返回 409，须先解绑并按要求完成主管理员交接。成功响应表示数据库事务已完成；头像、附件和待上传对象会进入异步清理队列，成功响应不保证对象存储已即时删除。
 
-注销会删除个人日程、待办、附件、AI 会话及工具审计、邮箱、实名信息和用户行。组织反馈和部门审计按[产品文档](product.md#数据保留与注销)的有界保留期保留：`organization_feedback.author_user_id` 与部门审计的操作者 ID 置空；反馈读取路径在该字段为空时不再经 `account_id` 返回工号，`personnelNumber` 固定返回“已注销成员”，正文与处理记录保留。组织站内通知随用户删除。
+注销会删除个人日程、待办、附件、邮箱、实名信息和用户行。组织反馈和部门审计按[产品文档](product.md#数据保留与注销)的有界保留期保留：`organization_feedback.author_user_id` 与部门审计的操作者 ID 置空；反馈读取路径在该字段为空时不再经 `account_id` 返回工号，`personnelNumber` 固定返回“已注销成员”，正文与处理记录保留。组织站内通知随用户删除。
 
 ## 请求示例
 
@@ -98,7 +95,7 @@ curl -X POST "$BASE_URL/auth/request-code" \
 
 身份失效或缺少令牌通常返回 401，权限不足或账户停用返回 403，Java 认证数据库不可用返回 503（不应清除仍可能有效的本地会话），请求校验失败返回 422，实际业务冲突可能返回 409。错误 JSON 通常包含 `detail`；认证类错误另带 `code`（见「入口与身份」）。参数类型错误按目标类型返回 `int_parsing`、`datetime_parsing` 或 `bool_parsing`，`loc` 精确到参数名。调用方应同时处理字符串和结构化校验错误，不应依赖内部异常信息。
 
-Python 文档与 OpenAPI 端点默认不公开；仓库中的 `app/backend/python/contracts/` 保存开关开启和关闭时的快照。可从 Python 模块目录使用 `python scripts/export_openapi.py --output /tmp/ai-disabled.json`，或添加 `--ai-enabled` 生成启用快照。Java 的请求、响应和鉴权以源码及 PostgreSQL API 集成测试为准。
+Python 文档与 OpenAPI 端点默认不公开；可在 Python 模块目录运行 `python scripts/export_openapi.py` 导出接口快照。
 
 ## 组织与部门接口（开发中）
 

@@ -29,12 +29,6 @@ public interface ProfileMapper {
     @Insert("INSERT INTO avatar_object_cleanups(object_key,attempts,next_attempt_at,created_at) VALUES (#{key},0,#{when},now()) "
             + "ON CONFLICT (object_key) DO UPDATE SET next_attempt_at=GREATEST(avatar_object_cleanups.next_attempt_at, EXCLUDED.next_attempt_at)")
     void queueAvatarDeleteAt(@Param("key") String key, @Param("when") OffsetDateTime when);
-    @Delete("DELETE FROM agent_tool_call_audits WHERE user_id=#{userId}")
-    void deleteAudits(@Param("userId") long userId);
-    @Delete("DELETE FROM chat_messages m USING chat_conversations c WHERE m.conversation_id=c.id AND c.user_id=#{userId}")
-    void deleteMessages(@Param("userId") long userId);
-    @Delete("DELETE FROM chat_conversations WHERE user_id=#{userId}")
-    void deleteConversations(@Param("userId") long userId);
     @Delete("DELETE FROM avatar_upload_intents WHERE user_id=#{userId}")
     void deleteIntents(@Param("userId") long userId);
     @Delete("DELETE FROM todos WHERE user_id=#{userId}")

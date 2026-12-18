@@ -5,7 +5,7 @@
     "owner": "chronocloud",
     "scheme": "chronoflow",
     "icon": "./assets/icon.png",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "extra": {
@@ -92,7 +92,7 @@
     },
     "android": {
       "package": "com.chronocloud.chronoflow",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",

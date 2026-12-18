@@ -7,6 +7,7 @@ import { toLocalOffsetString } from '../../features/calendar/schedule';
 import { ATTACHMENT_MAX_COUNT, attachmentDraftKey, isPendingAttachment } from '../domain/attachments';
 import type { DraftAttachment } from '../domain/attachments';
 import { api } from '../services/api';
+import { quickEntryTomorrowFallback } from '../domain/quickEntry';
 import { pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl } from '../services/attachments';
 import type { PickedAttachment } from '../services/attachments';
 export type QuickDraft = { title: string; time: string; notes: string; place_name: string; address: string };
@@ -58,36 +59,29 @@ export function QuickEntry({ token, kind, attachments, busy, onAdd, onApply }: P
           return { name: item.file_name, mime_type: item.content_type, data: await file.base64() };
         } finally { if (temporary?.exists) temporary.delete(); }
       }));
-      const result = await api<QuickDraft>('/ai/quick-entry', token, { method: 'POST', body: JSON.stringify({ kind, text, files: encoded, local_now: toLocalOffsetString(new Date()) }), signal: controller.signal, timeoutMs: 180_000 });
-      if (alive.current) setDraft(result);
+      const requestTime = new Date();
+      const result = await api<QuickDraft>('/ai/quick-entry', token, { method: 'POST', body: JSON.stringify({ kind, text, files: encoded, local_now: toLocalOffsetString(requestTime) }), signal: controller.signal, timeoutMs: 180_000 });
+      if (alive.current) setDraft({ ...result, time: result.time || quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) });
     }
     catch (error) { if (alive.current) Alert.alert('识别失败', error instanceof Error ? error.message : '请稍后重试'); }
     finally { if (alive.current) setWorking(false); }
   }
   const fields = draft ? [['名称', draft.title], ['时间', draft.time], ['备注', draft.notes], ['地点', draft.place_name], ['详细地址', draft.address]].filter(([, value]) => !!value) : [];
   return <View style={s.card}>
-    <View style={s.header}>
-      <View style={s.mark}><MaterialDesignIcons name="text-box-outline" size={19} color="#282828" /></View>
-      <View style={s.headingGroup}><Text style={s.heading}>快速录入</Text><Text style={s.subheading}>文字、图片或文件 · 限 7.5 MB</Text></View>
-      {attachments.length > 0 && <Text style={s.attachmentCount}>{attachments.length} 个附件</Text>}
-    </View>
     <View style={s.editor}>
-      <TextInput value={text} onChangeText={value => { setText(value); setDraft(null); }} placeholder={kind === 'event' ? '写下日程，如明天下午三点开会' : '写下待办，如周五前提交报告'} placeholderTextColor="#929292" multiline editable={!working && !listening} maxLength={15000} style={s.input} textAlignVertical="top" />
+      <TextInput value={text} onChangeText={value => { setText(value); setDraft(null); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor="#929292" multiline editable={!working && !listening} maxLength={15000} style={s.input} textAlignVertical="top" />
       {!!attachments.length && <Text style={s.fileHint} numberOfLines={2}>{attachments.map(file => file.file_name).join('  ·  ')}</Text>}
-      <View style={s.toolbar}>
-        <View style={s.actions}>
-          <Pressable onPress={() => void choose('image')} disabled={working || busy} style={s.action} accessibilityRole="button" accessibilityLabel="添加图片"><MaterialDesignIcons name="image-outline" size={19} color="#555555" /><Text style={s.actionText}>图片</Text></Pressable>
-          <Pressable onPress={() => void choose('file')} disabled={working || busy} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={19} color="#555555" /><Text style={s.actionText}>文件</Text></Pressable>
-          <Pressable onPress={() => void voice()} disabled={working} style={s.action} accessibilityRole="button" accessibilityLabel={listening ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={listening ? 'stop-circle-outline' : 'microphone-outline'} size={19} color={listening ? '#a44338' : '#555555'} /><Text style={[s.actionText, listening && s.recording]}>{listening ? '停止' : '语音'}</Text></Pressable>
-        </View>
-      </View>
+      <View style={s.toolbar}><View style={s.actions}>
+        <Pressable onPress={() => void voice()} disabled={working} style={s.action} accessibilityRole="button" accessibilityLabel={listening ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={listening ? 'stop-circle-outline' : 'microphone-outline'} size={17} color="#555555" /><Text style={[s.actionText, listening && s.recording]}>{listening ? '停止' : '语音输入'}</Text></Pressable>
+        <Pressable onPress={() => void choose('image')} disabled={working || busy} style={s.action} accessibilityRole="button" accessibilityLabel="添加图片识别"><MaterialDesignIcons name="image-outline" size={17} color="#555555" /><Text style={s.actionText}>图片识别</Text></Pressable>
+        <Pressable onPress={() => void choose('file')} disabled={working || busy} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={17} color="#555555" /><Text style={s.actionText}>文件</Text></Pressable>
+      </View><Pressable onPress={() => void recognize()} disabled={working || busy || listening} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || listening) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
     </View>
-    <Pressable onPress={() => void recognize()} disabled={working || busy || listening} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || listening) && s.disabled, pressed && s.pressed]}><MaterialDesignIcons name="text-box-check-outline" size={17} color="#fff" /><Text style={s.recognizeText}>{working ? '处理中…' : '识别并预览'}</Text></Pressable>
-    {draft && <View style={s.preview}><View style={s.previewHeader}><Text style={s.previewTitle}>识别结果</Text><Text style={s.previewBadge}>待确认</Text></View>{fields.length ? fields.map(([label, value]) => <View key={label} style={s.previewRow}><Text style={s.previewLabel}>{label}</Text><Text style={s.previewValue}>{value}</Text></View>) : <Text style={s.empty}>没有识别到明确内容</Text>}{kind === 'todo' && !!draft.place_name && <Text style={s.notice}>待办地点需在下方地图中选择。</Text>}{kind === 'todo' && !!draft.notes && <Text style={s.notice}>待办没有备注字段，可将备注补充到名称。</Text>}{!!fields.length && <Pressable onPress={() => { onApply(draft); setDraft(null); }} accessibilityRole="button" style={s.apply}><Text style={s.applyText}>填入表单</Text><MaterialDesignIcons name="arrow-right" size={17} color="#282828" /></Pressable>}</View>}
+    {draft && <View style={s.preview}><View style={s.previewHeader}><Text style={s.previewTitle}>识别结果</Text><Text style={s.previewBadge}>待确认</Text></View>{fields.length ? fields.map(([label, value]) => <View key={label} style={s.previewRow}><Text style={s.previewLabel}>{label}</Text><Text style={s.previewValue}>{value}</Text></View>) : <Text style={s.empty}>暂无识别结果</Text>}{kind === 'todo' && !!draft.place_name && <Text style={s.notice}>待办地点需在下方地图中选择。</Text>}{kind === 'todo' && !!draft.notes && <Text style={s.notice}>待办没有备注字段，可将备注补充到名称。</Text>}{!!fields.length && <Pressable onPress={() => { onApply(draft); setDraft(null); }} accessibilityRole="button" style={s.apply}><Text style={s.applyText}>填入表单</Text><MaterialDesignIcons name="arrow-right" size={17} color="#282828" /></Pressable>}</View>}
   </View>;
 }
 const s = StyleSheet.create({
-  card: { borderRadius: 22, padding: 16, backgroundColor: '#f2f2f2', borderWidth: 1, borderColor: '#e5e5e5', marginBottom: 18 },
+  card: { borderRadius: 12, padding: 0, backgroundColor: '#ffffff', marginBottom: 18 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   mark: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#e5e5e5', alignItems: 'center', justifyContent: 'center' },
   headingGroup: { flex: 1, marginLeft: 10 }, heading: { fontSize: 16, fontWeight: '700', color: '#222222' }, subheading: { fontSize: 11, marginTop: 3, color: '#737373' },
@@ -95,9 +89,9 @@ const s = StyleSheet.create({
   editor: { backgroundColor: '#fff', borderRadius: 15, paddingHorizontal: 13, paddingTop: 3 },
   input: { minHeight: 82, paddingTop: 12, paddingBottom: 8, fontSize: 15, lineHeight: 22, color: '#242424' },
   fileHint: { color: '#707070', fontSize: 12, lineHeight: 18, paddingBottom: 8 },
-  toolbar: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#eeeeee', paddingVertical: 9 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 }, actionText: { color: '#555555', fontSize: 12, fontWeight: '600' }, recording: { color: '#a44338' },
-  recognize: { backgroundColor: '#282828', borderRadius: 13, marginTop: 11, minHeight: 43, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' }, recognizeText: { color: '#fff', fontSize: 14, fontWeight: '700' }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8 },
+  toolbar: { paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32, paddingHorizontal: 6, backgroundColor: '#f5f5f5', borderRadius: 4 }, actionText: { color: '#555555', fontSize: 12, fontWeight: '600' }, recording: { color: '#a44338' },
+  recognize: { backgroundColor: '#f5222d', borderRadius: 5, paddingHorizontal: 17, minHeight: 32, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' }, recognizeText: { color: '#fff', fontSize: 14, fontWeight: '700' }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8 },
   preview: { marginTop: 14, backgroundColor: '#fff', borderRadius: 15, padding: 14 }, previewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }, previewTitle: { color: '#222222', fontSize: 14, fontWeight: '700' }, previewBadge: { color: '#777777', fontSize: 11 },
   previewRow: { flexDirection: 'row', paddingTop: 9, gap: 10 }, previewLabel: { color: '#808080', fontSize: 12, width: 48 }, previewValue: { flex: 1, color: '#333333', fontSize: 13, lineHeight: 19 }, empty: { color: '#808080', fontSize: 13, paddingVertical: 9 }, notice: { color: '#666666', fontSize: 12, lineHeight: 18, marginTop: 8 },
   apply: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 13 }, applyText: { color: '#282828', fontSize: 13, fontWeight: '700' },

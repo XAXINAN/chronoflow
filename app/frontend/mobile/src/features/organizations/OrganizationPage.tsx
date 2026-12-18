@@ -1,3 +1,4 @@
+import { EmptyState } from '../../shared/components/EmptyState';
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -50,19 +51,14 @@ export function OrganizationPage({ token, page, onOpenPage, onBack, organization
     onRefresh={refreshCalendar}
   />;
   if (page === 'scope') return <View>
-    <Text style={styles.subtitle}>选择在个人日历显示的组织 · 仅本设备生效</Text>
     {calendarTruncated && <Text style={styles.subtitle}>组织内容较多，当前只加载了近期日程。</Text>}
     <View style={styles.card}>
-      {calendarError ? <Pressable onPress={() => void refreshCalendar()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : !calendarReady ? <Text style={styles.hint}>加载中…</Text> : organizations.length ? organizations.map(org => <Pressable key={org.id} onPress={() => void toggleScope(org.id)} disabled={scopeBusy} style={styles.row} accessibilityRole="checkbox" accessibilityState={{ checked: !hiddenOrganizations.includes(org.id), disabled: scopeBusy }}><View style={styles.scopeText}><Text style={styles.rowTitle}>{org.name}</Text>{!!org.code && <Text style={styles.entryHint}>组织 ID：{org.code}</Text>}</View><MaterialDesignIcons name={hiddenOrganizations.includes(org.id) ? 'checkbox-blank-outline' : 'checkbox-marked'} size={23} color="#282828" /></Pressable>) : <Text style={styles.hint}>暂无组织</Text>}
+      {calendarError ? <Pressable onPress={() => void refreshCalendar()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : !calendarReady ? <Text style={styles.hint}>加载中…</Text> : organizations.length ? organizations.map(org => <Pressable key={org.id} onPress={() => void toggleScope(org.id)} disabled={scopeBusy} style={styles.row} accessibilityRole="checkbox" accessibilityState={{ checked: !hiddenOrganizations.includes(org.id), disabled: scopeBusy }}><View style={styles.scopeText}><Text style={styles.rowTitle}>{org.name}</Text>{!!org.code && <Text style={styles.entryHint}>组织 ID：{org.code}</Text>}</View><MaterialDesignIcons name={hiddenOrganizations.includes(org.id) ? 'checkbox-blank-outline' : 'checkbox-marked'} size={23} color="#282828" /></Pressable>) : <EmptyState icon="calendar-blank-outline" label="暂无组织" card={false} />}
     </View>
   </View>;
   const pending = organizationTodos.todos.filter(todo => !todo.completed).length;
   const visibleCount = organizations.filter(org => !hiddenOrganizations.includes(org.id)).length;
   return <View style={styles.home}>
-    <View style={styles.intro}>
-      <View><Text style={styles.eyebrow}>共同的安排</Text><Text style={styles.heading}>组织</Text></View>
-      <View style={styles.introIcon}><MaterialDesignIcons name="account-group-outline" size={23} color="#282828" /></View>
-    </View>
     <Pressable onPress={() => onOpenPage('todos')} style={({ pressed }) => [styles.feature, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel="组织待办">
       <View style={styles.featureTop}><View style={styles.featureIcon}><MaterialDesignIcons name="clipboard-check-outline" size={22} color="#f5f5f5" /></View><MaterialDesignIcons name="arrow-top-right" size={21} color="#d5d5d5" /></View>
       <View style={styles.featureBottom}><View style={styles.featureCopy}><Text style={styles.featureLabel}>组织待办</Text><Text style={styles.featureDetail}>{organizationTodos.error ? '加载失败' : organizationTodos.ready ? (organizationTodos.truncated ? '待完成 · 部分内容' : '待完成') : '加载中'}</Text></View>{organizationTodos.ready && !organizationTodos.error && <Text style={styles.featureNumber}>{pending}</Text>}</View>
@@ -84,7 +80,8 @@ const styles = StyleSheet.create({
   intro: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 22, paddingHorizontal: 2 }, eyebrow: { color: '#808080', fontSize: 12, fontWeight: '600', marginBottom: 7, letterSpacing: 1 }, heading: { color: '#222222', fontSize: 30, fontWeight: '700', letterSpacing: 1 }, introIcon: { width: 44, height: 44, borderRadius: 16, backgroundColor: '#eeeeee', alignItems: 'center', justifyContent: 'center' },
   feature: { minHeight: 180, padding: 20, borderRadius: 24, backgroundColor: '#282828', justifyContent: 'space-between' }, featureTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, featureIcon: { width: 44, height: 44, borderRadius: 15, backgroundColor: '#505050', alignItems: 'center', justifyContent: 'center' }, featureBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 24 }, featureCopy: { flex: 1 }, featureLabel: { color: '#fff', fontSize: 20, fontWeight: '700' }, featureDetail: { color: '#d4d4d4', fontSize: 12, marginTop: 7 }, featureNumber: { color: '#f7f7f7', fontSize: 42, lineHeight: 48, fontWeight: '600' },
   tiles: { flexDirection: 'row', gap: 12, marginTop: 12 }, tile: { flex: 1, minHeight: 156, borderRadius: 22, padding: 17, justifyContent: 'space-between' }, scopeTile: { backgroundColor: '#eeeeee' }, accountTile: { backgroundColor: '#f4f4f4' }, tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 25 }, tileIcon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, scopeIcon: { backgroundColor: '#e0e0e0' }, accountIcon: { backgroundColor: '#e4e4e4' }, tileTitle: { color: '#242424', fontSize: 15, fontWeight: '700' }, tileDetail: { color: '#777777', fontSize: 11, marginTop: 6 }, pressed: { opacity: 0.78 },
-  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 20, paddingHorizontal: 15 },
+  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 20, paddingHorizontal: 16, marginTop: 8 },
+  empty: { minHeight: 150, alignItems: 'center', justifyContent: 'center', gap: 10 }, emptyText: { color: '#999999', fontSize: 14 },
   rowTitle: { color: '#262626', fontSize: 14, fontWeight: '600', flexShrink: 1 }, entryHint: { color: '#787878', fontSize: 12, marginTop: 5 },
   subtitle: { fontSize: 13, color: '#777777', marginTop: 20, marginBottom: 20, lineHeight: 20 }, row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, scopeText: { flex: 1 }, hint: { fontSize: 13, color: '#777777', lineHeight: 20, paddingVertical: 16 },
 });

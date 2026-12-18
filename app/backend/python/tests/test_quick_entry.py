@@ -28,6 +28,17 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.place_name, '教室')
         self.assertIn('地点：教室', str(calls))
 
+    async def test_tomorrow_without_time_preserves_date(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"title":"帮学生看挑战杯PPT","time":""}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        with patch('app.routers.quick_entry.llm_provider', return_value=provider):
+            result = await quick_entry(QuickEntryInput(kind='event', text='明天帮学生看挑战杯PPT', local_now='2026-12-31T17:56:00+08:00'), user=None)
+            ambiguous = await quick_entry(QuickEntryInput(kind='event', text='明天或者后天开会', local_now='2026-12-31T17:56:00+08:00'), user=None)
+        self.assertEqual(result.time, '2027-01-01')
+        self.assertEqual(ambiguous.time, '')
+
     async def test_pdf_image_and_text_share_one_model_call(self):
         calls = []
         class Model:

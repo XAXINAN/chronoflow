@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Divider, HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
+import { Button, Divider, HStack, Image, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
   background,
   buttonStyle,
@@ -199,21 +199,12 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
       </HStack>
     </HStack>
 
-    {props.accountId == null
-      ? <Text modifiers={[font({ size: 13 }), foregroundStyle('#8a918c'), padding({ vertical: 16 })]}>
-          打开 App 登录
-        </Text>
-      : activeTab === 'events'
-        ? (eventsEmpty
-            ? <Text modifiers={[font({ size: 13 }), foregroundStyle('#8a918c'), padding({ vertical: 16 })]}>
-                今天没有日程
-              </Text>
-            : visibleEvents.map(eventRow))
-        : (todosEmpty
-            ? <Text modifiers={[font({ size: 13 }), foregroundStyle('#8a918c'), padding({ vertical: 16 })]}>
-                没有未完成待办
-              </Text>
-            : visibleTodos.map(todoRow))}
+    {props.accountId == null || (activeTab === 'events' ? eventsEmpty : todosEmpty)
+      ? <HStack><Spacer /><VStack alignment="center" spacing={7} modifiers={[padding({ vertical: 14 })]}>
+          <Image systemName={activeTab === 'events' ? 'calendar' : 'checklist'} size={24} color="#a5a5a5" />
+          <Text modifiers={[font({ size: 13 }), foregroundStyle('#999999')]}>{props.accountId == null ? '打开 App 登录' : activeTab === 'events' ? '暂无日程' : '暂无待办'}</Text>
+        </VStack><Spacer /></HStack>
+      : activeTab === 'events' ? visibleEvents.map(eventRow) : visibleTodos.map(todoRow)}
 
     <HStack spacing={8} modifiers={[padding({ top: 4 })]}>
       <Text modifiers={[font({ size: 11 }), foregroundStyle('#8a918c'), lineLimit(1)]}>

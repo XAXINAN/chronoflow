@@ -69,6 +69,8 @@ module.exports = function withChronoflowWidget(config) {
     fs.mkdirSync(drawable, { recursive: true });
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget.xml'), path.join(layout, 'chrono_widget.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget_info.xml'), path.join(xml, 'chrono_widget_info.xml'));
+    fs.copyFileSync(path.join(root, 'native/widget/chrono_empty_calendar.xml'), path.join(drawable, 'chrono_empty_calendar.xml'));
+    fs.copyFileSync(path.join(root, 'native/widget/chrono_empty_todo.xml'), path.join(drawable, 'chrono_empty_todo.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_widget_bg.xml'), path.join(drawable, 'chrono_widget_bg.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_checkbox.xml'), path.join(drawable, 'chrono_checkbox.xml'));
     fs.copyFileSync(path.join(root, 'native/widget/chrono_checkbox_checked.xml'), path.join(drawable, 'chrono_checkbox_checked.xml'));

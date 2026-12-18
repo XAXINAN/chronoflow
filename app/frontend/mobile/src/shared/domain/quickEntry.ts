@@ -1,8 +1,28 @@
-/** Accept only a real, unambiguous local minute returned by recognition. */
-export function quickEntryDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
-  if (!match) return null;
-  const [, year, month, day, hour, minute] = match.map(Number);
+/** Parse a local date or local minute without inventing a time for date-only input. */
+export function quickEntryDate(value: string, fallback: Date = new Date()): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(value);
+  if (!match || !Number.isFinite(fallback.getTime())) return null;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const hour = match[4] === undefined ? fallback.getHours() : Number(match[4]);
+  const minute = match[5] === undefined ? fallback.getMinutes() : Number(match[5]);
   const date = new Date(year, month - 1, day, hour, minute);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && date.getMinutes() === minute ? date : null;
+}
+
+/** Preserve the existing form time when recognition only supplied a date. */
+export function quickEntryLocalValue(value: string, current: string): string | null {
+  const date = quickEntryDate(value, new Date(current));
+  if (!date) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Recover an unambiguous leading relative date if an older service omits it. */
+export function quickEntryTomorrowFallback(text: string, now: Date, hasFiles: boolean): string {
+  if (hasFiles || !Number.isFinite(now.getTime()) || !/^\s*明天(?=[\u4e00-\u9fff\s，,])/.test(text)) return '';
+  const rest = text.slice(text.indexOf('明天') + 2);
+  if (/今天|后天|大后天|昨天|下周|本周|这周|周[一二三四五六日天]|星期|\d+[月日号点时:：]|上午|下午|晚上|中午|凌晨|之前|以前|以后|之后|前后|截至|截止|取消|不要|不用|不是|或者|还是/.test(rest)) return '';
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
 }

@@ -11,7 +11,7 @@
  * 3. 返回顺序固定：流程 / 子页面逐级回退 → 标签主页 → 日历首页。
  * 4. 页面之间不重复堆叠；切到其他标签会进入该标签主页，返回时回到切换前的页面。
  */
-export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '任务条困惑' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '加入租户' | '关于' | '个人信息清单' | '第三方共享清单';
+export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '任务条困惑' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '关于' | '个人信息清单' | '第三方共享清单';
 export type OrganizationSubpage = 'scope' | 'accounts' | 'claim' | 'todos';
 export type CalendarSubpage = '日程编辑';
 export type AppTab = '日历' | '待办' | '组织' | '我的' | '统计';
@@ -22,21 +22,21 @@ export type NavigationState = { current: AppRoute; history: AppRoute[]; directio
 export const DEFAULT_TAB: AppTab = '日历';
 export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 组织: '组织', 我的: '我的', 统计: '统计' };
 export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
-  会员: '会员', 账号密码: '账号密码', 设置: '设置', 任务条: '任务条', 任务条困惑: '任务条困惑', 个人资料: '个人资料', 更换头像: '更换头像',
+  会员: '会员', 账号密码: '修改密码', 设置: '设置', 任务条: '任务条', 任务条困惑: '帮助', 个人资料: '个人资料', 更换头像: '更换头像',
   昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
-  加入租户: '加入租户', 关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
+  关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
 export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '身份管理', claim: '申领身份', todos: '组织待办' };
 export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程' };
 
 // 允许从哪些页面进入该子页面（只约束“向下进入”的方向，返回一律由返回栈逐级处理）。
-// 「我的」主页可进入 个人资料 / 设置 / 会员 三个入口；其余页面只能从各自唯一的上级进入。
+// 每个子页面只能从唯一的上级进入。
 const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> = {
   个人资料: ['设置'],
   更换头像: ['个人资料'], 昵称修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
-  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 加入租户: ['设置'], 任务条: ['设置'], 任务条困惑: ['设置', '任务条'],
+  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 任务条: ['设置'], 任务条困惑: ['任务条'],
 };
-const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['个人资料', '设置', '会员'];
+const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员'];
 const ORGANIZATION_ROOT_PAGES: OrganizationSubpage[] = ['scope', 'accounts', 'todos'];
 const ORGANIZATION_SUBPAGE_PARENT: Partial<Record<OrganizationSubpage, OrganizationSubpage[]>> = { claim: ['accounts'] };
 

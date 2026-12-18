@@ -1,11 +1,47 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import { styles } from '../../shared/styles/appStyles';
 import { api } from '../../shared/services/api';
-export function PersonalPasswordPage({token,onChanged}:{token:string;onChanged:()=>void}) {
-  const dialog=useAppDialog(); const [code,setCode]=useState(''); const [password,setPassword]=useState(''); const [again,setAgain]=useState(''); const [busy,setBusy]=useState(false);
-  async function request() {setBusy(true);try{await api('/me/password/request-code',token,{method:'POST'});dialog.alert('验证码已发送','请输入发送到个人账号手机号的验证码。');}catch(error){dialog.alert('发送失败',error instanceof Error ? error.message : '请稍后重试');}finally{setBusy(false);}}
-  async function save(){if(!code.trim() || password.length<12 || password!==again){dialog.alert('请检查输入','请输入验证码及至少 12 个字符的密码，并确保两次密码一致。');return;}setBusy(true);try{await api('/me/password',token,{method:'PUT',body:JSON.stringify({code:code.trim(),password})});setCode('');setPassword('');setAgain('');onChanged();}catch(error){dialog.alert('设置失败',error instanceof Error ? error.message : '请稍后重试');}finally{setBusy(false);}}
-  return <View style={styles.card}><Text style={styles.hint}>通过当前手机号验证后设置或重置个人账号密码。</Text><Pressable disabled={busy} onPress={() => void request()}><Text style={styles.link}>获取短信验证码</Text></Pressable><TextInput accessibilityLabel="短信验证码" value={code} onChangeText={setCode} placeholder="短信验证码" keyboardType="number-pad" editable={!busy} style={styles.input}/><TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder="新密码，至少 12 个字符" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.input}/><TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.input}/><Pressable disabled={busy} onPress={() => void save()} style={styles.button}><Text style={styles.buttonText}>保存密码</Text></Pressable></View>;
+
+export function PersonalPasswordPage({ token, onChanged }: { token: string; onChanged: () => void }) {
+  const dialog = useAppDialog();
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function request() {
+    setBusy(true);
+    try {
+      await api('/me/password/request-code', token, { method: 'POST' });
+      dialog.alert('验证码已发送', '请输入发送到个人账号手机号的验证码。');
+    } catch (error) {
+      dialog.alert('发送失败', error instanceof Error ? error.message : '请稍后重试');
+    } finally { setBusy(false); }
+  }
+
+  async function save() {
+    if (!code.trim() || password.length < 12 || password !== again) {
+      dialog.alert('请检查输入', '请输入验证码及至少 12 个字符的密码，并确保两次密码一致。');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api('/me/password', token, { method: 'PUT', body: JSON.stringify({ code: code.trim(), password }) });
+      setCode(''); setPassword(''); setAgain(''); onChanged();
+    } catch (error) {
+      dialog.alert('设置失败', error instanceof Error ? error.message : '请稍后重试');
+    } finally { setBusy(false); }
+  }
+
+  return <View style={[styles.profileCard, { paddingBottom: 15 }]}>
+    <View style={styles.emailBindRow}>
+      <TextInput accessibilityLabel="短信验证码" value={code} onChangeText={setCode} placeholder="请输入验证码" keyboardType="number-pad" editable={!busy} style={[styles.profileInput, styles.emailCodeInput]} />
+      <Pressable disabled={busy} onPress={() => void request()} style={[styles.profileAction, busy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>获取验证码</Text></Pressable>
+    </View>
+    <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder="请输入新密码（至少 12 个字符）" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.profileInput} />
+    <TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="请再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.profileInput} />
+    <Pressable disabled={busy} onPress={() => void save()} style={[styles.profileAction, busy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>保存密码</Text></Pressable>
+  </View>;
 }
-const styles=StyleSheet.create({card:{backgroundColor:'#fff',padding:18,borderRadius:20,borderWidth:1,borderColor:'#e5e5e5'},hint:{fontSize:13,color:'#777',lineHeight:20,marginBottom:12},link:{color:'#2f6b45',marginBottom:12},input:{borderWidth:1,borderColor:'#e3e3e3',borderRadius:13,paddingHorizontal:12,paddingVertical:12,fontSize:15,marginBottom:10,backgroundColor:'#f8f8f8'},button:{backgroundColor:'#222222',borderRadius:13,paddingVertical:13,alignItems:'center'},buttonText:{color:'#fff',fontWeight:'600'}});

@@ -400,7 +400,7 @@ export function TaskBarHelpScreen(props: Props) {
 const styles = StyleSheet.create({
   page: { paddingBottom: 28 },
   sectionTitle: { color: ink, fontSize: 13, fontWeight: '700', marginTop: 22, marginBottom: 9 },
-  card: { backgroundColor: '#fff', borderRadius: 18, paddingHorizontal: 16 },
+  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
   qaItem: { paddingVertical: 4 },
   rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   questionRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },

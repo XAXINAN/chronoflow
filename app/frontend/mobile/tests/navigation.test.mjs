@@ -18,7 +18,7 @@ state = back(state);
 assert.equal(state.current.organizationSubpage, null);
 state = navigate(state, { tab: '我的' });
 state = navigate(state, { tab: '我的', profileSubpage: '设置' });
-state = navigate(state, { tab: '我的', profileSubpage: '个人资料' });
+state = navigate(state, { tab: '我的', profileSubpage: '账号密码' });
 state = back(state);
 assert.equal(state.current.profileSubpage, '设置');
 state = back(state);
@@ -38,7 +38,11 @@ assert.equal(back(repeated).current.tab, '日历', '从标签主页再返回一�
 // —— 不允许在子页面之间横向跳级 ——
 const inProfile = navigate(initialNavigation, { tab: '我的' });
 const inSettings = navigate(inProfile, { tab: '我的', profileSubpage: '设置' });
-assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '个人资料' }), true, '设置 → 个人资料 属于向下进入');
+assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '个人资料' }), true, '个人资料从设置进入');
+assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '个人资料' }), false, '我的主页不能越级进入个人资料');
+assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '实名认证' }), false, '实名认证只能从个人资料进入');
+const profilePage = navigate(inSettings, { tab: '我的', profileSubpage: '个人资料' });
+assert.equal(canNavigate(profilePage.current, { tab: '我的', profileSubpage: '实名认证' }), true);
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '会员' }), false, '设置 不能横跳到 会员');
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '关于' }), true, '设置 → 关于 属于向下进入');
 const deep = navigate(navigate(inSettings, { tab: '我的', profileSubpage: '关于' }), { tab: '我的', profileSubpage: '更换头像' });
@@ -92,23 +96,15 @@ assert.equal(back(stack).current.profileSubpage, null, '一次返回即回到「
 
 console.log('navigation history tests passed');
 
-// 「任务条困惑」可从 设置 与 顶部任务条 两处进入，返回时回到来源页。
-let taskHelp = navigate(initialNavigation, { tab: '我的' });
-taskHelp = navigate(taskHelp, { tab: '我的', profileSubpage: '设置' });
-assert.equal(canNavigate(taskHelp.current, { tab: '我的', profileSubpage: '任务条困惑' }), true, '设置 → 任务条困惑 属于向下进入');
-taskHelp = navigate(taskHelp, { tab: '我的', profileSubpage: '任务条困惑' });
-assert.equal(taskHelp.current.profileSubpage, '任务条困惑');
-assert.equal(routeTitle(taskHelp.current), '任务条困惑');
-assert.equal(back(taskHelp).current.profileSubpage, '设置', '从任务条困惑返回应回到设置页');
-
+// 任务条帮助仅从任务条设置进入。
 let taskHelpFromSettings = navigate(initialNavigation, { tab: '我的' });
 taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '设置' });
+assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), false);
 taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条' });
-assert.equal(routeTitle(taskHelpFromSettings.current), '任务条');
-assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), true, '顶部任务条 → 任务条困惑 属于向下进入');
+assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), true);
 taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条困惑' });
-assert.equal(taskHelpFromSettings.current.profileSubpage, '任务条困惑');
-assert.equal(back(taskHelpFromSettings).current.profileSubpage, '任务条', '从任务条困惑返回应回到顶部任务条页');
+assert.equal(routeTitle(taskHelpFromSettings.current), '帮助');
+assert.equal(back(taskHelpFromSettings).current.profileSubpage, '任务条');
 
 // 不能从「我的」主页越级进入任务条困惑
 const profileHomeForHelp = navigate(initialNavigation, { tab: '我的' });

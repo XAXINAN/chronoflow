@@ -46,35 +46,3 @@ export type AccountProfile = {
   /** 当前生效的租户身份；未加入任何租户时为 null。 */
   tenant?: TenantProfile | null;
 };
-
-export type JoinLookupResult = {
-  lookup_token: string;
-  tenant_code: string;
-  tenant_name: string;
-  masked_name: string;
-  personnel_number_masked: string;
-  organizations: string[];
-  binding: 'available' | 'pending' | 'already_bound' | 'bound_elsewhere' | 'disabled';
-  message: string;
-};
-
-export type JoinRequestItem = {
-  id: number;
-  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
-  tenant_code: string | null;
-  tenant_name: string | null;
-  created_at: string;
-  reviewed_at: string | null;
-  decision_note: string | null;
-};
-
-export type MyTenant = {
-  tenant_id: number;
-  code: string | null;
-  name: string;
-  disabled: boolean;
-  person_name: string;
-  personnel_number: string;
-  tenant_roles: string[];
-  memberships: { organization_id: number; organization_name: string; organization_disabled: boolean; role: 'member' | 'manager' }[];
-};

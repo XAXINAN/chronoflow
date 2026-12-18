@@ -89,7 +89,7 @@ export default function MapPicker({ visible, onClose, onPick }: Props) {
           placeSearch.search(keyword,(status,result)=>{
             if(serial!==searchSerial || input.value.trim()!==keyword)return;
             results.replaceChildren();
-            if(status!=='complete'||!result.poiList?.pois?.length){const empty=document.createElement('div');empty.className='result';empty.textContent='没有找到地点，请换个关键词';results.appendChild(empty);return}
+            if(status!=='complete'||!result.poiList?.pois?.length){const empty=document.createElement('div');empty.className='result';empty.textContent='暂无搜索结果';results.appendChild(empty);return}
             result.poiList.pois.forEach(poi=>{const row=document.createElement('button');row.className='result';const name=document.createElement('span');name.textContent=poi.name||'未命名地点';row.appendChild(name);const address=document.createElement('small');address.textContent=typeof poi.address==='string'?poi.address:(poi.cityname||'');row.appendChild(address);row.onclick=()=>{const pos=poi.location;if(!pos)return;clearTimeout(searchTimer);++searchSerial;++geocodeSerial;input.value=poi.name||'地图所选位置';selectedSearchPoi=true;place={name:poi.name||'地图所选位置',latitude:pos.lat,longitude:pos.lng};pickButton.disabled=false;map.setZoom(17);map.setCenter(pos);results.style.display='none';input.blur()};results.appendChild(row)})
           });
         }

@@ -104,13 +104,6 @@ export function TaskBarSettingsScreen(props: Props) {
   };
 
   return <View style={styles.page}>
-    <View style={styles.heroCard}>
-      <MaterialDesignIcons name="view-dashboard-outline" size={27} color={accent} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.heroTitle}>任务条显示入口</Text>
-      </View>
-    </View>
-
     {!android && <Text style={styles.warning}>iPhone 暂不支持顶部任务条，可使用桌面小组件查看今日日程和待办。</Text>}
     {android && !props.available && <Text style={styles.warning}>当前版本暂不支持顶部任务条，请更新到最新版本。</Text>}
     {android && props.available && desktopWarning && <Text style={styles.warning}>桌面悬浮条已开启，但缺少悬浮窗权限；状态栏与锁屏入口不受影响。</Text>}
@@ -247,12 +240,12 @@ export function TaskBarSettingsScreen(props: Props) {
 
 const styles = StyleSheet.create({
   page: { paddingBottom: 28 },
-  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 20, backgroundColor: '#fff' },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 15, borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: '#fff' },
   heroTitle: { color: ink, fontSize: 18, fontWeight: '700' },
   heroBody: { color: muted, fontSize: 12, lineHeight: 19, marginTop: 5 },
   warning: { color: '#9a5b20', backgroundColor: '#fff5e8', borderRadius: 12, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
   sectionTitle: { color: ink, fontSize: 13, fontWeight: '700', marginTop: 22, marginBottom: 9 },
-  card: { backgroundColor: '#fff', borderRadius: 18, paddingHorizontal: 16 },
+  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
   attentionCard: { marginTop: 12 },
   statusRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, gap: 16 },
   lastRow: { borderBottomWidth: 0 },

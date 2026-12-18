@@ -1,3 +1,4 @@
+import { EmptyState } from '../../shared/components/EmptyState';
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -88,9 +89,7 @@ export function TodoScreen({ todos, todoBulkSelecting, todoBulkDeleting, selecte
     startTodoSelection, toggleTodoSelection, openTodoEditor, toggleTodo, deleteTodo };
 
   return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]}>
-    {todos.length === 0 ? <View style={styles.todoEmpty}>
-      <Text style={styles.emptySub}>还没有待办</Text>
-    </View> : null}
+    {todos.length === 0 ? <EmptyState icon="clipboard-check-outline" label="暂无待办" /> : null}
     {active.length > 0 && <>
       <View style={styles.listHeading}>
         <Text style={styles.listTitle}>进行中</Text>

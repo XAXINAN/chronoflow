@@ -106,8 +106,9 @@ public class ChronoWidget extends AppWidgetProvider {
             styleTab(views, R.id.tab_todos, false, "待办 0");
             views.setOnClickPendingIntent(R.id.tab_events, tabIntent(context, widgetId, TAB_EVENTS));
             views.setOnClickPendingIntent(R.id.tab_todos, tabIntent(context, widgetId, TAB_TODOS));
+            views.setImageViewResource(R.id.widget_empty_icon, R.drawable.chrono_empty_calendar);
             views.setTextViewText(R.id.widget_empty, "打开 App 登录");
-            views.setViewVisibility(R.id.widget_empty, View.VISIBLE);
+            views.setViewVisibility(R.id.widget_empty_state, View.VISIBLE);
             views.setViewVisibility(R.id.widget_footer, View.GONE);
             manager.updateAppWidget(widgetId, views);
             return;
@@ -165,8 +166,9 @@ public class ChronoWidget extends AppWidgetProvider {
             hideEventRows(views);
             int visible = renderTodos(views, allTodos, now, openApp, checking, context, widgetId);
             boolean empty = allTodos.isEmpty();
-            views.setTextViewText(R.id.widget_empty, "没有未完成待办");
-            views.setViewVisibility(R.id.widget_empty, empty ? View.VISIBLE : View.GONE);
+            views.setImageViewResource(R.id.widget_empty_icon, R.drawable.chrono_empty_todo);
+            views.setTextViewText(R.id.widget_empty, "暂无待办");
+            views.setViewVisibility(R.id.widget_empty_state, empty ? View.VISIBLE : View.GONE);
             int more = Math.max(0, allTodos.size() - visible);
             views.setTextViewText(R.id.footer_hint, more > 0 ? "还有 " + more + " 条待办" : "");
             views.setTextViewText(R.id.footer_action, "打开待办 ›");
@@ -175,8 +177,9 @@ public class ChronoWidget extends AppWidgetProvider {
             hideTodoRows(views);
             int visible = renderEvents(views, orderedEvents, now, openApp);
             boolean empty = orderedEvents.isEmpty();
-            views.setTextViewText(R.id.widget_empty, "今天没有日程");
-            views.setViewVisibility(R.id.widget_empty, empty ? View.VISIBLE : View.GONE);
+            views.setImageViewResource(R.id.widget_empty_icon, R.drawable.chrono_empty_calendar);
+            views.setTextViewText(R.id.widget_empty, "暂无日程");
+            views.setViewVisibility(R.id.widget_empty_state, empty ? View.VISIBLE : View.GONE);
             int more = Math.max(0, orderedEvents.size() - visible);
             views.setTextViewText(R.id.footer_hint, more > 0 ? "还有 " + more + " 项目程" : "");
             views.setTextViewText(R.id.footer_action, "打开日程 ›");

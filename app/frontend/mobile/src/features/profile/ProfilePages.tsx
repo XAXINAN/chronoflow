@@ -161,7 +161,6 @@ export function NicknamePage(props: {
   const disabled = !draft.trim() || busy || coolingDown;
   return (
     <>
-      <Text style={styles.profileSectionTitle}>昵称</Text>
       <View style={styles.profileCard}>
         <TextInput value={draft} onChangeText={setDraft} maxLength={20} placeholder="请输入昵称" style={styles.profileInput} />
         <Text style={styles.profileCaption}>
@@ -192,7 +191,6 @@ export function RealNamePage(props: {
     : account?.real_name_configured ? '未认证' : '暂不可用';
   return (
     <>
-      <Text style={styles.profileSectionTitle}>实名认证</Text>
       <View style={styles.profileCard}>
         {verified && (
           <>

@@ -46,6 +46,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.TextView
@@ -1357,18 +1358,19 @@ class TaskBarOverlayService : Service() {
         }
 
         if (visibleGroups.isEmpty()) {
-            card.addView(
-                label(
-                    if (pendingCount > 0) "已勾选 $pendingCount 项，等待回到时纪流同步" else "所有事项都完成了",
-                    11.5f,
-                    COLOR_MUTED,
-                    false,
-                ).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(16), 0, dp(12))
-                },
-                LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, dp(12))
+            }
+            empty.addView(ImageView(this).apply {
+                setImageResource(R.drawable.chrono_empty_tasks)
+                contentDescription = null
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            empty.addView(label(if (pendingCount > 0) "等待同步" else "暂无日程和待办", 11.5f, COLOR_MUTED, false).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
+            card.addView(empty, LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             return card
         }
 
@@ -1514,7 +1516,7 @@ class TaskBarOverlayService : Service() {
         val items = group?.items ?: snapshot.groups
             .filter { it.key != TaskBarModel.UNSCHEDULED }
             .flatMap { it.items }
-        if (items.isEmpty()) return "所有事项都完成了"
+        if (items.isEmpty()) return ""
         val today = items.count { isSameLocalDay(it.at, now) }
         val prefix = group?.let { "${it.label} · " }.orEmpty()
         return if (today > 0) {

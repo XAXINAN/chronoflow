@@ -1,3 +1,4 @@
+import { EmptyState } from '../../shared/components/EmptyState';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -94,11 +95,12 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, initia
     </View>
   </View>;
   return <View style={styles.section}>
-    <View style={styles.sectionHeader}><Text style={styles.heading}>我的租户管理员身份</Text><Pressable onPress={() => onOpenClaim?.('tenant')} accessibilityRole="button" accessibilityLabel="申领租户管理员身份" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>申领</Text></Pressable></View>
+    <Pressable onPress={() => onOpenClaim?.('department')} accessibilityRole="button" accessibilityLabel="申领身份" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>申领身份</Text></Pressable>
+    <View style={styles.sectionHeader}><Text style={styles.heading}>我的租户管理员身份</Text></View>
     {identitiesLoading ? <Text style={styles.hint}>加载中…</Text> : tenantIdentitiesError ? <Pressable onPress={() => void reload()} accessibilityRole="button"><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : tenantIdentities.length ? <View style={styles.card}>
       {tenantIdentities.map(item => <View key={`${item.tenantId}:${item.personnelNumber}`} style={styles.identity}><Text style={styles.title}>{item.name}</Text><Text style={styles.hint}>租户 ID：{item.code} · 工号/学号：{item.personnelNumber}</Text><Text style={styles.hint}>租户管理员</Text></View>)}
-    </View> : <Text style={styles.hint}>暂无租户管理员身份。</Text>}
-    <View style={styles.sectionHeader}><Text style={styles.heading}>我的部门账号</Text><Pressable onPress={() => onOpenClaim?.('department')} accessibilityRole="button" accessibilityLabel="添加部门账号" style={styles.addButton}><MaterialDesignIcons name="plus" size={16} color="#222222" /><Text style={styles.addText}>添加</Text></Pressable></View>
+    </View> : <EmptyState icon="account-key-outline" label="暂无管理员身份" compact />}
+    <View style={styles.sectionHeader}><Text style={styles.heading}>我的部门账号</Text></View>
     {identitiesLoading ? <Text style={styles.hint}>加载中…</Text> : identitiesError ? <Pressable onPress={() => void reload()}><Text style={styles.hint}>加载失败，点击重试</Text></Pressable> : identities.length ? <View style={styles.card}>
       {identities.map(item => <View key={item.id} style={styles.identity}>
         <Text style={styles.title}>{item.organizationName} · {item.departmentName}</Text>
@@ -110,7 +112,7 @@ export function DepartmentAccounts({ token, onChanged, claimMode = false, initia
         </View> : <Pressable disabled={busy} onPress={() => void requestUnbind(item)}><Text style={styles.link}>解绑部门账号</Text></Pressable>}
         {feedbackId === item.id ? <View><TextInput accessibilityLabel="反馈内容" value={feedback} onChangeText={setFeedback} placeholder="反馈内容" multiline maxLength={4000} editable={!busy} style={styles.input} /><Pressable disabled={busy} onPress={() => void submitFeedback(item)}><Text style={styles.link}>提交反馈</Text></Pressable></View> : <Pressable disabled={busy} onPress={() => { setFeedbackId(item.id); setFeedback(''); }}><Text style={styles.link}>向管理员反馈</Text></Pressable>}
       </View>)}
-    </View> : <View style={styles.empty}><Text style={styles.emptyTitle}>还没有部门账号</Text></View>}
+    </View> : <EmptyState icon="account-group-outline" label="暂无部门账号" compact />}
   </View>;
 }
 const styles = StyleSheet.create({
@@ -123,9 +125,9 @@ const styles = StyleSheet.create({
   section: { marginBottom: 20 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 9, marginHorizontal: 3 },
   heading: { fontSize: 13, fontWeight: '700', color: '#222222' },
-  addButton: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 6, paddingHorizontal: 9 },
+  addButton: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#ededed' },
   addText: { fontSize: 13, fontWeight: '600', color: '#222222' },
-  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 16, padding: 15 },
+  card: { backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 20, padding: 15 },
   identity: { marginBottom: 14, borderBottomWidth: 1, borderBottomColor: '#e5e5e5' },
   pageSubtitle: { fontSize: 13, color: '#777777', marginBottom: 20 },
   formLabel: { fontSize: 13, fontWeight: '700', color: '#222222', marginBottom: 7 },
@@ -135,7 +137,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 49, backgroundColor: '#f6f6f6', borderRadius: 13, paddingHorizontal: 14, fontSize: 14, color: '#222222', marginBottom: 16 },
   button: { backgroundColor: '#222222', borderRadius: 15, height: 52, justifyContent: 'center', alignItems: 'center' },
   buttonText: { color: '#ffffff', fontWeight: '700', fontSize: 15 },
-  empty: { minHeight: 180, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  emptyTitle: { color: '#222222', fontSize: 22, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
+  empty: { minHeight: 86, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e5e5e5', borderRadius: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  emptyTitle: { color: '#999999', fontSize: 14, textAlign: 'center' },
   emptyHint: { color: '#777777', fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: 'center' },
 });

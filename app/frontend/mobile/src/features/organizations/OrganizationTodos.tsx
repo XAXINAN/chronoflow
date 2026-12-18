@@ -1,5 +1,6 @@
+import { EmptyState } from '../../shared/components/EmptyState';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { styles } from '../../shared/styles/appStyles';
 import type { OrganizationTodo } from './organizationCalendar';
@@ -27,7 +28,6 @@ type Props = {
 export function OrganizationTodos({ todos, ready, error, truncated, busy, focusedTodoId = null, onToggle, onRefresh }: Props) {
   if (error) {
     return <View>
-      <Text style={styles.profileSectionTitle}>组织待办</Text>
       <View style={styles.profileCard}>
         <Pressable onPress={onRefresh} style={styles.profileAction} accessibilityRole="button">
           <Text style={styles.profileActionText}>加载失败，点击重试</Text>
@@ -37,8 +37,7 @@ export function OrganizationTodos({ todos, ready, error, truncated, busy, focuse
   }
   if (!ready) {
     return <View>
-      <Text style={styles.profileSectionTitle}>组织待办</Text>
-      <View style={styles.profileCard}><Text style={styles.profileHint}>加载中…</Text></View>
+      <View style={local.empty}><Text style={local.emptyText}>加载中…</Text></View>
     </View>;
   }
   const active = todos.filter(todo => !todo.completed);
@@ -62,25 +61,24 @@ export function OrganizationTodos({ todos, ready, error, truncated, busy, focuse
     </View>
   </View>;
 
-  return <View style={styles.todoContent}>
-    <Text style={styles.profileSectionTitle}>组织待办</Text>
-    {todos.length === 0 && <View style={styles.profileCard}>
-      <Text style={styles.profileHint}>当前没有组织发布的待办。</Text>
-    </View>}
+  return <View style={local.page}>
+    {todos.length === 0 && <EmptyState icon="clipboard-check-outline" label="暂无待办" />}
     {active.length > 0 && <>
       <View style={styles.listHeading}>
         <Text style={styles.listTitle}>进行中</Text>
         <Text style={styles.listCount}>{active.length}</Text>
       </View>
-      {active.map(row)}
+      <View style={local.card}>{active.map(row)}</View>
     </>}
     {done.length > 0 && <>
       <View style={[styles.listHeading, { marginTop: active.length > 0 ? 26 : 0 }]}>
         <Text style={styles.listTitle}>已完成</Text>
         <Text style={styles.listCount}>{done.length}</Text>
       </View>
-      {done.map(row)}
+      <View style={local.card}>{done.map(row)}</View>
     </>}
     {truncated && <Text style={styles.profileHint}>内容较多，当前只加载了近期可用的组织内容。</Text>}
   </View>;
 }
+
+const local = StyleSheet.create({ page: { paddingTop: 8, paddingBottom: 24 }, card: { backgroundColor: '#ffffff', borderRadius: 20, borderWidth: 1, borderColor: '#e5e5e5', paddingHorizontal: 15 }, empty: { backgroundColor: '#ffffff', borderRadius: 20, borderWidth: 1, borderColor: '#e5e5e5', minHeight: 150, alignItems: 'center', justifyContent: 'center', gap: 10 }, emptyText: { color: '#999999', fontSize: 14 } });

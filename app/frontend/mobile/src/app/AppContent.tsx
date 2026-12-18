@@ -29,7 +29,7 @@ import { useAppDialog } from '../shared/components/AppDialog';
 import { KeyboardAwareScrollView } from '../shared/components/KeyboardAwareScrollView';
 import { AttachmentField } from '../shared/components/AttachmentField';
 import { QuickEntry } from '../shared/components/QuickEntry';
-import { quickEntryDate } from '../shared/domain/quickEntry';
+import { quickEntryDate, quickEntryLocalValue } from '../shared/domain/quickEntry';
 import { PageTransition } from '../shared/components/PageTransition';
 import { getSessionToken, removeSessionToken } from '../shared/services/sessionStorage';
 import { acceptPrivacyConsentOnServer, flushPendingConsent } from '../features/auth/consent';
@@ -48,7 +48,6 @@ import { boundDownloadStatus } from '../features/updates/updateBinding';
 import { DefaultAvatar, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from '../features/profile/ProfilePages';
 import { UserAvatar } from '../shared/components/UserAvatar';
 import { AvatarPage } from '../features/profile/AvatarPage';
-import { JoinTenantPage } from '../features/tenants/JoinTenantPage';
 import { OrganizationPage } from '../features/organizations/OrganizationPage';
 import { useOrganizationCalendar } from '../features/organizations/useOrganizationCalendar';
 import { hiddenOrganizationsKey, visibleOrganizationContent } from '../features/organizations/organizationCalendar';
@@ -131,7 +130,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     currentToken.current = value;
     setTokenState(value);
   }
-  // 加入租户页需要真实 token 字符串；未登录时不可进入该页。
   const sessionToken = token ?? '';
   const [booting, setBooting] = useState(true);
   const [permissionsBusy, setPermissionsBusy] = useState(false);
@@ -660,7 +658,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     <View style={{ flex: 1 }}>
     {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onApply={draft => {
         if (draft.title) setTitle(draft.title);
-        if (quickEntryDate(draft.time)) setStartAt(draft.time);
+        const recognizedStart = quickEntryLocalValue(draft.time, startAt);
+        if (recognizedStart) setStartAt(recognizedStart);
         if (draft.notes) setNotes(draft.notes);
         if (draft.place_name) { setPlaceText(draft.place_name); setPlace(null); setPlaceSearchOpen(false); }
         if (draft.address) setManualAddress(draft.address);
@@ -670,7 +669,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
       <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
       {editor && mapConsent.accepted && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
-      {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>没有找到地点，请换个关键词</Text>}</ScrollView>}
+      {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>暂无搜索结果</Text>}</ScrollView>}
       <Text style={styles.formLabel}>详细地址</Text><TextInput value={manualAddress} onChangeText={setManualAddress} placeholder="门牌号、楼栋等" style={styles.formInput} />
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>重复</Text><Text style={styles.helper}>{repeat ? `每 ${repeatEvery || '1'} ${({ day: '天', week: '周', month: '月', year: '年' } as const)[repeatUnit]}重复` : '不重复'}</Text></View><Pressable onPress={() => setRepeat(!repeat)} style={[styles.switch, repeat && styles.switchOn]}><View style={[styles.switchKnob, repeat && styles.switchKnobOn]} /></Pressable></View>
       {repeat && <View style={styles.recurBox}><Text style={styles.helper}>每隔 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.recurRow}><TextInput value={repeatEvery} onChangeText={setRepeatEvery} keyboardType="number-pad" style={[styles.formInput, { width: 70, textAlign: 'center' }]} />{(['day', 'week', 'month', 'year'] as const).map((unit, i) => <Pressable key={unit} onPress={() => setRepeatUnit(unit)} style={[styles.unitChip, repeatUnit === unit && styles.unitChipActive]}><Text style={[styles.unitText, repeatUnit === unit && styles.unitTextActive]}>{['天', '周', '月', '年'][i]}</Text></Pressable>)}</View>
@@ -710,7 +709,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         onTakePhoto={() => void addEventAttachments('camera')}
         onAddFiles={() => void addEventAttachments('documents')}
         onRemove={removeEventAttachment} />
-      <Text style={styles.attachmentSectionHint}>单个不超过 15MB · 支持图片、PDF、Office 和文本</Text>
+
       </View>
       </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View> : <CalendarScreen events={calendarEvents} currentItems={currentItems} eventSearchResults={eventSearchResults}
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
@@ -722,15 +721,14 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       {profileSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}
       <KeyboardAwareScrollView ref={profileScrollRef} contentContainerStyle={styles.content}>
       {!profileSubpage && <>
-      <Pressable onPress={() => navigateProfileSubpage('个人资料')} style={styles.profileHero} accessibilityRole="button" accessibilityLabel="个人资料">
+      <View style={styles.profileHero}>
         <UserAvatar url={account?.avatar_url} size={48} boxSize={70} />
         <View style={styles.profileHeroDetails}>
           <Text style={styles.profileName}>{account?.nickname || (account?.phone ? `${account.phone.slice(-4)}用户` : '时纪流用户')}</Text>
           <Text style={styles.profilePhone}>{account?.phone || '账号信息加载中'}</Text>
           <Text style={styles.profileId}>账号 ID：{account?.id ?? '—'}</Text>
         </View>
-        <MaterialDesignIcons name="chevron-right" size={22} color="#b0b0b0" />
-      </Pressable>
+      </View>
       <View style={styles.settingsActionGroupSingle}>
         <NavRow icon="crown-outline" label="会员" onPress={() => navigateProfileSubpage('会员')} />
         <NavRow icon="cog-outline" label="设置" onPress={() => navigateProfileSubpage('设置')} last />
@@ -750,52 +748,21 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
       </>}
       {profileSubpage === '设置' && <>
-        {systemCalendar.available && <>
-          <Text style={styles.profileSectionTitle}>日历</Text>
-          <View style={styles.profileCard}>
-            <NavRow icon="calendar-sync-outline" label="同步到系统日历" value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'} onPress={() => { void systemCalendar.toggle(); }} last />
-          </View>
-          <Text style={styles.profileHint}>开启后，日程和未完成待办会单向写入手机自带日历（待办按截止日全天显示）；关闭或退出登录会移除由时纪流写入的条目。</Text>
-        </>}
-
-        {Platform.OS === 'android' && <>
-          <Text style={styles.profileSectionTitle}>桌面</Text>
-          <View style={styles.profileCard}>
-            <NavRow icon="widgets-outline" label="添加桌面组件" value="今日日程与待办"
-              onPress={() => Alert.alert('添加桌面组件',
-                '若桌面没有弹出添加提示，请长按桌面空白处 → 小组件 → 时纪流，把 4×2 组件拖到桌面。',
-                [
-                  { text: '取消', style: 'cancel' },
-                  { text: '尝试一键添加', onPress: () => { void pinWidget(); } },
-                ])} last />
-          </View>
-        </>}
-
         <Text style={styles.profileSectionTitle}>账号</Text>
-        <View style={styles.profileCard}>
-          <NavRow icon="account-box-outline" label="个人资料" value={account?.phone || ''} onPress={() => navigateProfileSubpage('个人资料')} />
-          <NavRow icon="shield-check-outline" label="实名认证" value={account?.real_name_verified ? account.real_name || '已认证' : '未认证'} onPress={() => navigateProfileSubpage('实名认证')} />
-          <NavRow icon="lock-outline" label="账号密码" onPress={() => navigateProfileSubpage('账号密码')} />
-          <NavRow icon="school-outline" label="加入租户" value={account?.tenant ? account.tenant.tenant_name : '未加入'} onPress={() => navigateProfileSubpage('加入租户')} last />
+        <View style={[styles.settingsActionGroupSingle, { marginTop: 0 }]}>
+          <NavRow icon="account-box-outline" label="个人资料" onPress={() => navigateProfileSubpage('个人资料')} />
+          <NavRow icon="lock-outline" label="修改密码" onPress={() => navigateProfileSubpage('账号密码')} last />
         </View>
 
-        <Text style={styles.profileSectionTitle}>任务栏</Text>
-        <View style={styles.profileCard}>
-          <NavRow
-            icon="view-dashboard-outline"
-            label="顶部任务条"
-            onPress={() => navigateProfileSubpage('任务条')}
-          />
-          <NavRow
-            icon="help-circle-outline"
-            label="任务条困惑"
-            onPress={() => navigateProfileSubpage('任务条困惑')}
-            last
-          />
+        <Text style={styles.profileSectionTitle}>日历与桌面</Text>
+        <View style={[styles.settingsActionGroupSingle, { marginTop: 0 }]}>
+          {systemCalendar.available && <NavRow icon="calendar-sync-outline" label="同步到系统日历" value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'} onPress={() => { void systemCalendar.toggle(); }} />}
+          {Platform.OS === 'android' && <NavRow icon="widgets-outline" label="添加桌面组件" onPress={() => Alert.alert('添加桌面组件', '若桌面没有弹出添加提示，请长按桌面空白处 → 小组件 → 时纪流，把 4×2 组件拖到桌面。', [{ text: '取消', style: 'cancel' }, { text: '尝试一键添加', onPress: () => { void pinWidget(); } }])} />}
+          <NavRow icon="view-dashboard-outline" label="顶部任务条" onPress={() => navigateProfileSubpage('任务条')} last />
         </View>
 
         <Text style={styles.profileSectionTitle}>隐私与关于</Text>
-        <View style={styles.profileCard}>
+        <View style={[styles.settingsActionGroupSingle, { marginTop: 0 }]}>
           <NavRow icon="clipboard-text-outline" label="个人信息清单" onPress={() => navigateProfileSubpage('个人信息清单')} />
           <NavRow icon="share-variant-outline" label="第三方共享清单" onPress={() => navigateProfileSubpage('第三方共享清单')} />
           <NavRow icon="information-outline" label="关于" value={`版本 ${APP_VERSION}`} onPress={() => navigateProfileSubpage('关于')} last />
@@ -803,7 +770,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
         <View style={styles.settingsActionGroup}>
           <Pressable onPress={() => Alert.alert('注销账号', '账号及关联的日程、待办、邮箱绑定和实名资料将被永久删除，无法恢复。', [{ text: '取消', style: 'cancel' }, { text: '确认注销', style: 'destructive', onPress: requestAccountDeletion }])} style={styles.settingsAction}>
-            <Text style={styles.settingsActionText}>注销账号</Text>
+            <Text style={[styles.settingsActionText, { color: '#c93b32' }]}>注销账号</Text>
           </Pressable>
           <Pressable onPress={() => void logout()} style={styles.settingsAction}>
             <Text style={styles.settingsActionText}>退出登录</Text>
@@ -841,11 +808,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         usageAccess={taskBar.usageAccess}
         notificationsAllowed={taskBar.notificationsAllowed}
         itemCount={taskBar.itemCount}
-      />}
-      {profileSubpage === '加入租户' && !!sessionToken && <JoinTenantPage
-        token={sessionToken}
-        account={account}
-        onChanged={() => { if (token) void load(token).catch(() => {}); }}
       />}
       {profileSubpage === '个人资料' && <PersonalProfilePage
         account={account}
@@ -981,8 +943,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           {updateSupported && <Pressable disabled={appUpdateBusy} onPress={() => void checkAppUpdate()} accessibilityRole="button" accessibilityLabel="检查更新" style={[styles.profileAction, appUpdateBusy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>{appUpdateBusy ? '正在检查…' : '检查更新'}</Text></Pressable>}
         </View>
       </>}
-      {profileSubpage === '个人信息清单' && <><Text style={styles.profileSectionTitle}>已收集个人信息清单</Text><PrivacyDisclosureScreen kind="collected" /></>}
-      {profileSubpage === '第三方共享清单' && <><Text style={styles.profileSectionTitle}>与第三方共享个人信息清单</Text><PrivacyDisclosureScreen kind="shared" /></>}
+      {profileSubpage === '个人信息清单' && <PrivacyDisclosureScreen kind="collected" />}
+      {profileSubpage === '第三方共享清单' && <PrivacyDisclosureScreen kind="shared" />}
       </KeyboardAwareScrollView>
     </>}
     {tab === '待办' && !todoComposerOpen && <Pressable onPress={() => setTodoComposerOpen(true)} accessibilityRole="button" accessibilityLabel="添加待办" style={[styles.todoFab, { bottom: 20 + insets.bottom + (todoKeyboardVisible ? 0 : 68) }]}><MaterialDesignIcons name="plus" size={28} color="#ffffff" /></Pressable>}
@@ -993,7 +955,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           <KeyboardAwareScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
             {todoComposerOpen && <QuickEntry token={token} kind="todo" attachments={todoAttachments} busy={todoAttachmentBusy} onAdd={addTodoQuickAttachments} onApply={draft => {
               if (draft.title) setNewTodo(draft.title);
-              const due = quickEntryDate(draft.time);
+              const due = quickEntryDate(draft.time, todoDueAt ?? new Date());
               if (due) setTodoDueAt(due);
             }} />}
             <Text style={styles.formLabel}>待办名称 <Text style={{ color: '#d43838' }}>*</Text></Text><TextInput ref={todoInputRef} value={newTodo} onChangeText={setNewTodo} placeholder="待办名称" style={styles.formInput} multiline maxLength={TODO_TITLE_MAX_LENGTH} />
@@ -1003,7 +965,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
             {todoPlace && <Pressable onPress={() => setTodoPlace(null)} accessibilityRole="button"><Text style={styles.helper}>清除地点</Text></Pressable>}
             <View style={styles.attachmentSection}><View style={styles.attachmentSectionHeader}><View><Text style={styles.attachmentSectionTitle}>附件</Text></View><Text style={styles.attachmentSectionCount}>{todoAttachments.length} / {ATTACHMENT_MAX_COUNT}</Text></View>
               <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy} progress={todoAttachmentProgress} onAddImages={() => void addTodoAttachments('images')} onTakePhoto={() => void addTodoAttachments('camera')} onAddFiles={() => void addTodoAttachments('documents')} onRemove={removeTodoAttachment} />
-              <Text style={styles.attachmentSectionHint}>单个不超过 15MB · 支持图片、PDF、Office 和文本</Text></View>
+              </View>
           </KeyboardAwareScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

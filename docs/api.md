@@ -69,7 +69,11 @@ curl -X POST "$BASE_URL/auth/request-code" \
 
 通过 `POST /events` 提交时使用 `Authorization: Bearer <用户令牌>`；标题和时间为必填，地点为选填。地点名称可以单独提交；经纬度可以不填，若填写则必须同时提供且附带地点名称。`GET /events` 可选用带偏移的 `start`、`end` 参数筛选。创建待办可提交 `{"title":"准备会议","completed":false}`，时间和地点字段可选。具体边界和重复规则以服务端校验为准。
 
-### 附件
+### 批量添加日程
+
+`POST /events/batch` 使用用户令牌，接收 `{ "request_id": "唯一请求标识", "events": [...] }`，每批 1 至 20 条，日程字段与 `POST /events` 一致。服务在一个事务中创建所有日程；同一用户以相同请求标识和内容重试会返回已有结果，内容不一致返回 409。批量接口不绑定识别附件。请求标识按账号隔离，注销账号时随之删除。
+
+## 附件
 
 个人日程与待办支持**最多 5 个附件，单个不超过 15 MB**。允许的类型：`image/jpeg`、`image/png`、`image/webp`、`application/pdf`、Word（`.doc/.docx`）、Excel（`.xls/.xlsx`）、PowerPoint（`.ppt/.pptx`）和 `text/plain`。附件私有存储在对象存储中，读取使用短期签名地址。
 

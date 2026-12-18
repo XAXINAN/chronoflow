@@ -26,3 +26,10 @@ export function quickEntryTomorrowFallback(text: string, now: Date, hasFiles: bo
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
 }
+
+export type RecognizedEntry = { title: string; time: string; notes: string; place_name: string; address: string };
+
+/** Accept both the current single-result response and the multi-result response. */
+export function recognizedEntries(result: RecognizedEntry & { items?: RecognizedEntry[] }): RecognizedEntry[] {
+  return Array.isArray(result.items) && result.items.length > 0 ? result.items : [result];
+}

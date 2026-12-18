@@ -29,6 +29,7 @@ import { useAppDialog } from '../shared/components/AppDialog';
 import { KeyboardAwareScrollView } from '../shared/components/KeyboardAwareScrollView';
 import { AttachmentField } from '../shared/components/AttachmentField';
 import { QuickEntry } from '../shared/components/QuickEntry';
+import { syncEventToSystemCalendar } from '../features/calendar/systemCalendar';
 import { quickEntryDate, quickEntryLocalValue } from '../shared/domain/quickEntry';
 import { PageTransition } from '../shared/components/PageTransition';
 import { getSessionToken, removeSessionToken } from '../shared/services/sessionStorage';
@@ -656,7 +657,14 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color="#242424" /></Pressable>}
   </View>}
     <View style={{ flex: 1 }}>
-    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onApply={draft => {
+    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onBatchSaved={async saved => {
+        for (const item of saved) await syncEventToSystemCalendar(item);
+        if (!editing) {
+          for (const attachment of eventAttachments) removeEventAttachment(attachment);
+          setEditor(false);
+        }
+        if (token) await load(token);
+      }} onApply={draft => {
         if (draft.title) setTitle(draft.title);
         const recognizedStart = quickEntryLocalValue(draft.time, startAt);
         if (recognizedStart) setStartAt(recognizedStart);

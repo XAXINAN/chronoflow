@@ -2,6 +2,8 @@ package com.chronocloud.chronoflow.event.controller;
 
 import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.event.model.EventRequest;
+import com.chronocloud.chronoflow.event.model.EventBatchRequest;
+import com.chronocloud.chronoflow.event.service.EventBatchService;
 import com.chronocloud.chronoflow.event.model.SkipRequest;
 import com.chronocloud.chronoflow.event.service.EventService;
 
@@ -18,7 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class EventController {
     private final EventService service;
-    public EventController(EventService service) { this.service = service; }
+    private final EventBatchService batches;
+    public EventController(EventService service, EventBatchService batches) { this.service = service; this.batches = batches; }
 
     /**
      * Lists events with an optional time range. When {@code limit}/{@code offset}
@@ -37,6 +40,8 @@ public class EventController {
     }
     @PostMapping("/events")
     public Map<String, Object> create(@Valid @RequestBody EventRequest body) { return service.create(userId(), body); }
+    @PostMapping("/events/batch")
+    public List<Map<String, Object>> createBatch(@Valid @RequestBody EventBatchRequest body) { return batches.create(userId(), body); }
     @PutMapping("/events/{event_id}")
     public Map<String, Object> update(@PathVariable long event_id, @Valid @RequestBody EventRequest body) { return service.update(userId(), event_id, body); }
     @DeleteMapping("/events/{event_id}")

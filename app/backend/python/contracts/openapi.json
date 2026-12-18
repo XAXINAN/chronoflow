@@ -135,6 +135,42 @@
         ],
         "title": "InputFile"
       },
+      "QuickEntryDraft": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title",
+            "default": ""
+          },
+          "time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Time",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Notes",
+            "default": ""
+          },
+          "place_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Place Name",
+            "default": ""
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Address",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "QuickEntryDraft"
+      },
       "QuickEntryInput": {
         "properties": {
           "kind": {
@@ -203,6 +239,19 @@
             "maxLength": 500,
             "title": "Address",
             "default": ""
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuickEntryDraft"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Items"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
           }
         },
         "type": "object",

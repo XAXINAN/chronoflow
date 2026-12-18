@@ -1346,6 +1346,42 @@ class BusinessApiIntegrationTest {
     }
 
     @Test
+    void eventBatchIsAtomicAndIdempotent() throws Exception {
+        long user = createUser("13800139821");
+        long other = createUser("13800139822");
+        String access = token(user, null, Instant.now().plusSeconds(3600), true);
+        String otherAccess = token(other, null, Instant.now().plusSeconds(3600), true);
+        var first = Map.of("title", "会议", "start_at", "2027-01-01T09:00:00+08:00");
+        var second = Map.of("title", "复盘", "start_at", "2027-01-02T10:00:00+08:00");
+        var payload = Map.of("request_id", "batch-request-123456789", "events", List.of(first, second));
+        var created = send(HttpMethod.POST, "/events/batch", payload, access);
+        assertEquals(200, created.getStatusCode().value(), created.getBody());
+        assertEquals(2, json(created).size());
+        var replay = send(HttpMethod.POST, "/events/batch", payload, access);
+        assertEquals(200, replay.getStatusCode().value());
+        assertEquals(json(created).get(0).path("id"), json(replay).get(0).path("id"));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?", Integer.class, user));
+        assertEquals(409, send(HttpMethod.POST, "/events/batch", Map.of("request_id", "batch-request-123456789", "events", List.of(first)), access).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.POST, "/events/batch", payload, otherAccess).getStatusCode().value());
+        var invalid = Map.of("title", "错误地点", "start_at", "2027-01-02T10:00:00+08:00", "latitude", 30.0);
+        assertEquals(422, send(HttpMethod.POST, "/events/batch", Map.of("request_id", "batch-request-failure-123", "events", List.of(first, invalid)), access).getStatusCode().value());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?", Integer.class, user));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM event_batch_requests WHERE user_id=? AND request_id=?", Integer.class, user, "batch-request-failure-123"));
+        var concurrent = Map.of("request_id", "batch-request-concurrent-123", "events", List.of(first, second));
+        var ready = new CountDownLatch(2); var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var one = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/events/batch", concurrent, access); });
+            var two = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/events/batch", concurrent, access); });
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
+            var responseOne = one.get(15, TimeUnit.SECONDS); var responseTwo = two.get(15, TimeUnit.SECONDS);
+            assertEquals(200, responseOne.getStatusCode().value(), responseOne.getBody());
+            assertEquals(200, responseTwo.getStatusCode().value(), responseTwo.getBody());
+            assertEquals(json(responseOne).get(0).path("id"), json(responseTwo).get(0).path("id"));
+        }
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?", Integer.class, user));
+    }
+
+    @Test
     void eventsCrudTimezoneRangeRecurrenceSkipAndOwnership() throws Exception {
         long firstId = createUser("13800139008");
         long secondId = createUser("13800139009");

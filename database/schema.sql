@@ -1913,3 +1913,12 @@ CREATE TABLE public.tenant_administrator_identities (
     CHECK (status <> 'active' OR password_hash IS NULL)
 );
 CREATE INDEX tenant_administrator_identities_user ON public.tenant_administrator_identities(user_id) WHERE status='active';
+
+-- Idempotency records for atomic multi-event creation.
+CREATE TABLE public.event_batch_requests (
+    user_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    request_id varchar(100) NOT NULL,
+    payload_hash varchar(64) NOT NULL,
+    event_ids text NOT NULL,
+    PRIMARY KEY (user_id, request_id)
+);

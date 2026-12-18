@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { eventBatchPayload } from '../src/shared/domain/eventBatch.ts';
+const a = { title: '开会', time: '2027-01-01T09:30', notes: '', place_name: '', address: '' };
+const b = { title: '复盘', time: '2027-01-02T10:00', notes: '', place_name: '', address: '' };
+assert.deepEqual(eventBatchPayload([a, b]).map(item => item.title), ['开会', '复盘']);
+assert.match(eventBatchPayload([a])[0].start_at, /^2027-01-01T09:30:00[+-]\d\d:\d\d$/);
+assert.throws(() => eventBatchPayload([{ ...a, time: '2027-01-01' }]), /日期和时间/);
+assert.throws(() => eventBatchPayload([{ ...a, time: '2027-02-30T10:00' }]), /无效/);
+assert.throws(() => eventBatchPayload([{ ...a, title: ' ' }]), /名称/);
+assert.throws(() => eventBatchPayload([]), /1 至 20/);

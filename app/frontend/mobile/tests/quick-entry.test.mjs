@@ -12,3 +12,9 @@ assert.equal(quickEntryTomorrowFallback('明天帮学生看挑战杯PPT', now, f
 assert.equal(quickEntryTomorrowFallback('明天或者后天开会', now, false), '');
 assert.equal(quickEntryTomorrowFallback('明天下午开会', now, false), '');
 assert.equal(quickEntryTomorrowFallback('明天开会', now, true), '');
+
+const { recognizedEntries } = await import('../src/shared/domain/quickEntry.ts');
+const first = { title: '会议', time: '2027-01-01T09:00', notes: '', place_name: '', address: '' };
+const second = { title: '复盘', time: '2027-01-02', notes: '', place_name: '', address: '' };
+assert.deepEqual(recognizedEntries(first), [first]);
+assert.deepEqual(recognizedEntries({ ...first, items: [first, second] }), [first, second]);

@@ -160,5 +160,6 @@ iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；
 | `20261210_organization_feedback_retention.sql` | 反馈保留与去标识策略的列注释 |
 | `20261212_event_todo_attachments.sql` | 个人日程/待办附件、上传意图与对象清理队列 |
 | `20261218_remove_conversations.sql` | 删除已停用功能的历史数据 |
+| `20261218_event_batch_requests.sql` | 批量日程的幂等请求记录 |
 
 迁移与基线需保持同步；执行前备份，并在隔离副本验证。

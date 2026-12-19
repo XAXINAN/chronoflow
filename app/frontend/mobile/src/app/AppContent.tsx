@@ -876,6 +876,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         overlayPermission={taskBar.overlayPermission}
         usageAccess={taskBar.usageAccess}
         notificationsAllowed={taskBar.notificationsAllowed}
+        batteryOptimizationIgnored={taskBar.batteryOptimizationIgnored}
         lockScreenHideTitles={taskBar.lockScreenHideTitles}
         pendingCount={taskBar.pendingCount}
         onToggleDesktop={taskBar.setDesktopEnabled}
@@ -883,6 +884,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         onRequestOverlay={taskBar.requestOverlayPermission}
         onRequestUsage={taskBar.requestUsagePermission}
         onRequestNotification={taskBar.requestNotificationPermission}
+        onRequestBatteryOptimization={taskBar.requestBatteryOptimizationSetting}
+        onOpenBackgroundSettings={taskBar.requestBackgroundSettings}
         onRestart={taskBar.restart}
         onToggleLockScreenPrivacy={taskBar.setLockScreenPrivacy}
         onRetryPending={taskBar.retryPendingCompletions}

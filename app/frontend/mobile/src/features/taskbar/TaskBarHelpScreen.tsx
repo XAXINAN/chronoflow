@@ -4,6 +4,11 @@ import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import appConfig from '../../../app.json';
 import { accent, ink, line, muted, success } from '../../shared/styles/theme';
+import {
+  identifyTaskBarDevice,
+  orderedTaskBarDeviceGuides,
+  taskBarDeviceStepsText,
+} from './deviceGuide';
 import { taskBarDiagnostics } from './native';
 
 type Props = {
@@ -25,6 +30,27 @@ const FEEDBACK_MAX_LENGTH = 500;
 
 const FEEDBACK_CATEGORIES = ['机型设置缺失', '任务条不显示', '重复或残留', '刷新不同步', '其他'] as const;
 type FeedbackCategory = typeof FEEDBACK_CATEGORIES[number];
+
+const ANDROID_DEVICE = Platform.OS === 'android'
+  ? (Platform.constants as unknown as { Manufacturer?: string; Brand?: string; Model?: string })
+  : {};
+const CURRENT_DEVICE_GUIDE = identifyTaskBarDevice({
+  manufacturer: ANDROID_DEVICE.Manufacturer,
+  brand: ANDROID_DEVICE.Brand,
+  model: ANDROID_DEVICE.Model,
+});
+const DEVICE_FAQ_ITEMS: FaqItem[] = [
+  ...orderedTaskBarDeviceGuides(CURRENT_DEVICE_GUIDE).map(guide => ({
+    id: `device-${guide.key}`,
+    question: `${guide.key === CURRENT_DEVICE_GUIDE.key ? '本机 · ' : ''}${guide.brand}怎么设置？`,
+    answer: taskBarDeviceStepsText(guide),
+  })),
+  {
+    id: 'paths-note',
+    question: '为什么我找不到上面写的菜单？',
+    answer: '不同品牌和系统版本的菜单名称、层级可能略有差异；可在“我的 → 任务条 → 本机后台保活”点按钮尝试直达，或在系统设置搜索「自启动」「后台运行」「电池优化」「悬浮窗」。',
+  },
+];
 
 const FAQ_SECTIONS: FaqSection[] = [
   {
@@ -68,12 +94,12 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'kill-reason',
         question: '为什么划掉后台后任务条消失了？',
-        answer: '这是系统清理后台导致的，前台服务不能保证绝对保活。重新打开时纪流后任务条会自动恢复。',
+        answer: '先区分三种情况：①打开时纪流、锁屏或息屏时任务条会主动隐藏，回到桌面会恢复，这是正常设计；②在其他 App 里消失，可能是该 App（如银行、视频、游戏）启用了隐藏悬浮窗，这是系统安全限制，无法绕过，可以改用状态栏/锁屏入口；③回到桌面后仍长时间不出现，通常是系统省电策略清理了后台服务，请按下方机型设置允许自启动、后台活动并把电池策略设为不限制。',
       },
       {
         id: 'keep-alive',
         question: '怎样降低被系统清理的概率？',
-        answer: '按机型在系统设置中允许时纪流的自启动、关联启动、后台活动，并把电池策略设为不限制（不优化电池 / 允许后台运行）。',
+        answer: '在“我的 → 任务条 → 权限设置”里把“电池优化”设为不限制；再到“本机后台保活”点“打开本机自启动 / 后台设置”，按机型允许自启动、关联启动和后台活动。部分系统还支持在最近任务里锁定时纪流。普通第三方 App 无法绕过系统清理，但这样能明显降低被清理的概率。',
       },
       {
         id: 'swipe-close-confirm',
@@ -99,6 +125,11 @@ const FAQ_SECTIONS: FaqSection[] = [
         id: 'usage-access',
         question: '使用情况访问是做什么的？会读取内容吗？',
         answer: '使用情况访问是可选的，仅用于判断当前在桌面还是其他 App，从而决定显示完整胶囊还是缩短细条；它只识别前台应用包名，不读取任何应用内容。不授权也能用，只是不会自动收成细条。',
+      },
+      {
+        id: 'overlay-hidden-by-app',
+        question: '为什么进入某些 App 后悬浮条会消失？',
+        answer: '银行、支付、视频、游戏和部分安全页面会主动隐藏其他应用的悬浮窗，这是 Android 的系统安全限制。此时悬浮窗权限仍然有效，退出该 App 后会自动恢复；如果不想受它影响，可以同时开启「状态栏与锁屏」入口。',
       },
     ],
   },
@@ -184,43 +215,7 @@ const FAQ_SECTIONS: FaqSection[] = [
   },
   {
     title: '各机型设置',
-    items: [
-      {
-        id: 'huawei-honor',
-        question: '华为 / 荣耀怎么设置？',
-        answer: '设置 → 应用 → 应用启动管理 → 时纪流：关闭自动管理，允许自启动、关联启动、后台活动；再到电池 / 耗电管理中设为不限制后台活动。',
-      },
-      {
-        id: 'xiaomi',
-        question: '小米 / Redmi 怎么设置？',
-        answer: '设置 → 应用设置 → 应用管理 → 时纪流：开启自启动，省电策略选择「无限制」或「不限制」，并允许后台弹出界面。',
-      },
-      {
-        id: 'oppo',
-        question: 'OPPO / 一加 / realme 怎么设置？',
-        answer: '设置 → 应用管理 → 时纪流 → 耗电管理：允许自启动、允许前台服务、允许后台运行；在最近任务中锁定时纪流，避免一键清理。',
-      },
-      {
-        id: 'vivo',
-        question: 'vivo / iQOO 怎么设置？',
-        answer: '设置 → 应用与权限 → 应用管理 → 时纪流：允许自启动、关联启动和后台高耗电；在电池设置中允许时纪流后台运行。',
-      },
-      {
-        id: 'samsung',
-        question: '三星怎么设置？',
-        answer: '设置 → 应用 → 时纪流 → 电池：选择「不受限制」；在应用权限中允许「显示在其他应用上层」（悬浮窗）和通知权限。',
-      },
-      {
-        id: 'pixel',
-        question: 'Pixel / 原生 Android 怎么设置？',
-        answer: '设置 → 应用 → 时纪流：允许「显示在其他应用上层」（悬浮窗）和通知权限；电池中选择「不受限制」。若系统支持锁定最近任务，可在最近任务中锁定时纪流。',
-      },
-      {
-        id: 'paths-note',
-        question: '为什么我找不到上面写的菜单？',
-        answer: '不同品牌和系统版本的菜单名称、层级可能略有差异；请优先在系统设置中搜索「自启动」「后台运行」「电池优化」「悬浮窗」等关键词。',
-      },
-    ],
+    items: DEVICE_FAQ_ITEMS,
   },
   {
     title: '隐私与数据',
@@ -258,7 +253,7 @@ function formatDiagnosticsText(diag: Record<string, unknown>): string {
 }
 
 export function TaskBarHelpScreen(props: Props) {
-  const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
+  const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({ [`device-${CURRENT_DEVICE_GUIDE.key}`]: true });
   const [formOpen, setFormOpen] = useState(false);
   const [category, setCategory] = useState<FeedbackCategory>(FEEDBACK_CATEGORIES[0]);
   const [message, setMessage] = useState('');
@@ -295,6 +290,7 @@ export function TaskBarHelpScreen(props: Props) {
           overlayPermission: props.overlayPermission,
           notificationPermission: props.notificationsAllowed,
           usageAccess: props.usageAccess,
+          batteryOptimizationIgnored: diag.batteryOptimizationIgnored === true,
           itemCount: props.itemCount,
         },
       };

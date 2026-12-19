@@ -2,6 +2,11 @@ import React from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { accent, ink, line, muted, success } from '../../shared/styles/theme';
+import {
+  identifyTaskBarDevice,
+  orderedTaskBarDeviceGuides,
+  taskBarDeviceStepsText,
+} from './deviceGuide';
 
 type AbilityLevel = '必需' | '建议' | '可选';
 
@@ -14,6 +19,7 @@ type Props = {
   overlayPermission: boolean;
   usageAccess: boolean;
   notificationsAllowed: boolean;
+  batteryOptimizationIgnored: boolean;
   lockScreenHideTitles: boolean;
   pendingCount: number;
   onToggleDesktop: (value: boolean) => Promise<boolean>;
@@ -21,6 +27,8 @@ type Props = {
   onRequestOverlay: () => Promise<boolean>;
   onRequestUsage: () => Promise<boolean>;
   onRequestNotification: () => Promise<boolean>;
+  onRequestBatteryOptimization: () => Promise<boolean>;
+  onOpenBackgroundSettings: () => Promise<boolean>;
   onRestart: () => Promise<boolean>;
   onToggleLockScreenPrivacy: (value: boolean) => Promise<boolean>;
   onRetryPending: () => Promise<void>;
@@ -35,32 +43,15 @@ const COLOR_RULES = [
   { label: '远期', range: '30 天以上', color: '#4F73D9' },
 ] as const;
 
-const DEVICE_TIPS = [
-  {
-    brand: '华为 / 荣耀',
-    path: '设置 → 应用 → 应用启动管理 → 时纪流：关闭自动管理，允许自启动、关联启动、后台活动，并把电池策略设为不限制。',
-  },
-  {
-    brand: '小米 / Redmi',
-    path: '设置 → 应用设置 → 应用管理 → 时纪流：开启自启动，省电策略设为「无限制」，并允许后台弹出界面。',
-  },
-  {
-    brand: 'OPPO / 一加 / realme',
-    path: '设置 → 应用管理 → 时纪流 → 耗电管理：允许自启动、前台服务和后台运行；最近任务中锁定时纪流。',
-  },
-  {
-    brand: 'vivo / iQOO',
-    path: '设置 → 应用与权限 → 应用管理 → 时纪流：允许自启动、关联启动和后台高耗电；电池设置中允许后台运行。',
-  },
-  {
-    brand: '三星',
-    path: '设置 → 应用 → 时纪流 → 电池：选择「不受限制」；应用权限中允许悬浮窗和通知。',
-  },
-  {
-    brand: 'Pixel / 原生 Android',
-    path: '设置 → 应用 → 时纪流：允许悬浮窗和通知；电池选择「不受限制」；若系统支持，在最近任务中锁定时纪流。',
-  },
-] as const;
+const ANDROID_DEVICE = Platform.OS === 'android'
+  ? (Platform.constants as unknown as { Manufacturer?: string; Brand?: string; Model?: string })
+  : {};
+const CURRENT_DEVICE_GUIDE = identifyTaskBarDevice({
+  manufacturer: ANDROID_DEVICE.Manufacturer,
+  brand: ANDROID_DEVICE.Brand,
+  model: ANDROID_DEVICE.Model,
+});
+const ORDERED_DEVICE_GUIDES = orderedTaskBarDeviceGuides(CURRENT_DEVICE_GUIDE);
 
 function PermissionRow({
   label,
@@ -69,6 +60,8 @@ function PermissionRow({
   granted,
   onPress,
   last,
+  grantedLabel,
+  actionLabel,
 }: {
   label: string;
   level: AbilityLevel;
@@ -76,6 +69,8 @@ function PermissionRow({
   granted: boolean;
   onPress: () => void;
   last?: boolean;
+  grantedLabel?: string;
+  actionLabel?: string;
 }) {
   const badgeStyle = level === '必需'
     ? styles.badgeRequired
@@ -83,7 +78,7 @@ function PermissionRow({
   const badgeTextStyle = level === '必需'
     ? styles.badgeTextRequired
     : level === '建议' ? styles.badgeTextRecommended : styles.badgeTextOptional;
-  const buttonLabel = granted ? '已授权 · 去设置' : '去授权';
+  const buttonLabel = granted ? (grantedLabel ?? '已授权 · 去设置') : (actionLabel ?? '去授权');
 
   return <View style={[styles.permissionRow, last && styles.lastRow]}>
     <View style={styles.permissionText}>
@@ -99,7 +94,7 @@ function PermissionRow({
       onPress={onPress}
       style={[styles.permissionButton, granted && styles.permissionButtonGranted]}
       accessibilityRole="button"
-      accessibilityLabel={granted ? `${label}已授权，打开系统设置` : `去授权${label}`}
+      accessibilityLabel={granted ? `${label}${grantedLabel ?? '已授权'}，打开系统设置` : `${actionLabel ?? '去授权'}${label}`}
     >
       <Text style={[styles.permissionButtonText, granted && styles.permissionButtonTextGranted]}>{buttonLabel}</Text>
     </Pressable>
@@ -111,6 +106,7 @@ export function TaskBarSettingsScreen(props: Props) {
   const enabled = props.desktopEnabled || props.statusEnabled;
   const desktopWarning = props.desktopEnabled && !props.overlayPermission;
   const statusWarning = props.statusEnabled && !props.notificationsAllowed;
+  const backgroundWarning = android && props.available && enabled && !props.batteryOptimizationIgnored;
   const canRestart = android && props.available && enabled && !props.running && !desktopWarning && !statusWarning
     && (props.statusEnabled || props.overlayPermission);
 
@@ -130,6 +126,18 @@ export function TaskBarSettingsScreen(props: Props) {
     });
   };
 
+  const handleBatteryOptimization = () => {
+    void props.onRequestBatteryOptimization().catch(error => {
+      Alert.alert('无法打开电池优化设置', error instanceof Error ? error.message : '请手动进入系统设置将时纪流设为不限制电池。');
+    });
+  };
+
+  const handleBackgroundSettings = () => {
+    void props.onOpenBackgroundSettings().catch(error => {
+      Alert.alert('无法打开本机后台设置', error instanceof Error ? error.message : '请手动进入系统设置，把时纪流加入后台白名单。');
+    });
+  };
+
   return <View style={styles.page}>
     <View style={styles.heroCard}>
       <MaterialDesignIcons name="view-dashboard-outline" size={27} color={accent} />
@@ -143,6 +151,7 @@ export function TaskBarSettingsScreen(props: Props) {
     {android && !props.available && <Text style={styles.warning}>当前版本暂不支持顶部任务条，请更新到最新版本。</Text>}
     {android && props.available && desktopWarning && <Text style={styles.warning}>桌面悬浮条已开启，但缺少悬浮窗权限；状态栏与锁屏入口不受影响。</Text>}
     {android && props.available && statusWarning && <Text style={styles.warning}>状态栏与锁屏任务卡需要通知权限，请前往下方权限设置授权。</Text>}
+    {backgroundWarning && <Text style={styles.warning}>检测到 {CURRENT_DEVICE_GUIDE.brand}：系统可能限制后台运行。建议把电池策略设为「不限制」，并在下方按本机指引允许自启动和后台活动，避免任务条被系统清理。</Text>}
 
     <Text style={styles.sectionTitle}>显示入口</Text>
     <View style={styles.card}>
@@ -228,6 +237,23 @@ export function TaskBarSettingsScreen(props: Props) {
         onPress={() => handlePermission(props.notificationsAllowed, props.onRequestNotification)}
       />
       <PermissionRow
+        label="电池优化"
+        level="建议"
+        hint="设为「不限制」可降低后台服务被系统清理、任务条消失的概率；部分机型还需允许自启动和后台活动。"
+        granted={props.batteryOptimizationIgnored}
+        onPress={handleBatteryOptimization}
+        grantedLabel="已设置 · 去设置"
+        actionLabel="去设置"
+      />
+      <PermissionRow
+        label="自启动 / 后台运行"
+        level="建议"
+        hint={`当前识别为 ${CURRENT_DEVICE_GUIDE.brand}；点击优先打开本机厂商后台管理页，找不到时回退到应用详情。`}
+        granted={false}
+        onPress={handleBackgroundSettings}
+        actionLabel="去设置"
+      />
+      <PermissionRow
         label="使用情况访问"
         level="可选"
         hint="仅用于桌面悬浮条判断当前在桌面还是其他 App，决定完整胶囊或细条；不授权也能用。"
@@ -235,6 +261,31 @@ export function TaskBarSettingsScreen(props: Props) {
         onPress={() => handlePermission(props.usageAccess, props.onRequestUsage)}
         last
       />
+    </View>
+
+    <Text style={styles.sectionTitle}>本机后台保活</Text>
+    <View style={styles.card}>
+      <View style={[styles.deviceRow, styles.lastRow]}>
+        <View style={styles.deviceTitleLine}>
+          <Text style={styles.deviceBrand}>{CURRENT_DEVICE_GUIDE.brand}</Text>
+          <View style={styles.deviceCurrentBadge}>
+            <Text style={styles.deviceCurrentBadgeText}>本机</Text>
+          </View>
+        </View>
+        {CURRENT_DEVICE_GUIDE.steps.map((step, index) => <Text key={step} style={styles.devicePath}>
+          {index + 1}. {step}
+        </Text>)}
+      </View>
+      <Pressable
+        onPress={handleBackgroundSettings}
+        style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="打开本机自启动和后台设置"
+      >
+        <MaterialDesignIcons name="cog-transfer-outline" size={17} color={ink} />
+        <Text style={styles.settingsButtonText}>打开本机自启动 / 后台设置</Text>
+      </Pressable>
+      <Text style={styles.caption}>不同品牌入口不同。按钮会优先打开厂商设置页，找不到时自动回退到应用详情或电池优化列表。</Text>
     </View>
 
     <Text style={styles.sectionTitle}>锁屏与隐私</Text>
@@ -267,14 +318,28 @@ export function TaskBarSettingsScreen(props: Props) {
 
     <Text style={styles.sectionTitle}>各机型设置</Text>
     <View style={styles.card}>
-      {DEVICE_TIPS.map((tip, index) => <View
-        key={tip.brand}
-        style={[styles.deviceRow, index === DEVICE_TIPS.length - 1 && styles.lastRow]}
+      {ORDERED_DEVICE_GUIDES.map((guide, index) => <View
+        key={guide.key}
+        style={[styles.deviceRow, index === ORDERED_DEVICE_GUIDES.length - 1 && styles.lastRow]}
       >
-        <Text style={styles.deviceBrand}>{tip.brand}</Text>
-        <Text style={styles.devicePath}>{tip.path}</Text>
+        <View style={styles.deviceTitleLine}>
+          <Text style={styles.deviceBrand}>{guide.brand}</Text>
+          {guide.key === CURRENT_DEVICE_GUIDE.key && <View style={styles.deviceCurrentBadge}>
+            <Text style={styles.deviceCurrentBadgeText}>本机</Text>
+          </View>}
+        </View>
+        <Text style={styles.devicePath}>{taskBarDeviceStepsText(guide)}</Text>
       </View>)}
     </View>
+    <Pressable
+      onPress={handleBackgroundSettings}
+      style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}
+      accessibilityRole="button"
+      accessibilityLabel="打开本机后台和自启动设置"
+    >
+      <MaterialDesignIcons name="cog-transfer-outline" size={17} color={ink} />
+      <Text style={styles.settingsButtonText}>打开本机后台 / 自启动设置</Text>
+    </Pressable>
     <Pressable
       onPress={openSystemSettings}
       style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}
@@ -349,7 +414,10 @@ const styles = StyleSheet.create({
   permissionButtonTextGranted: { color: success },
   helpLine: { color: '#5f665f', fontSize: 12, lineHeight: 20, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   deviceRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
-  deviceBrand: { color: ink, fontSize: 12, fontWeight: '600', marginBottom: 3 },
+  deviceTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 3 },
+  deviceBrand: { color: ink, fontSize: 12, fontWeight: '600' },
+  deviceCurrentBadge: { borderRadius: 6, backgroundColor: accent, paddingHorizontal: 6, paddingVertical: 2 },
+  deviceCurrentBadgeText: { color: '#fff', fontSize: 9, fontWeight: '700' },
   devicePath: { color: '#5f665f', fontSize: 11.5, lineHeight: 18 },
   settingsButton: { height: 44, marginTop: 10, borderRadius: 14, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   settingsButtonPressed: { opacity: 0.72 },

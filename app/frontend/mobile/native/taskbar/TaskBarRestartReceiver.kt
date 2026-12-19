@@ -51,7 +51,6 @@ internal object TaskBarRestartScheduler {
     const val ACTION_WATCHDOG = "com.chronocloud.chronoflow.TASKBAR_WATCHDOG"
     private const val TAG = "ChronoFlowTaskBar"
     private const val PERIOD_MS = 15 * 60 * 1000L
-    private const val ONE_SHOT_WINDOW_MS = 30_000L
     private const val REQUEST_ONESHOT = 7314
     private const val REQUEST_PERIODIC = 7315
 
@@ -59,10 +58,9 @@ internal object TaskBarRestartScheduler {
         if (!TaskBarOverlayService.canRun(context)) return
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         try {
-            alarm.setWindow(
+            alarm.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 System.currentTimeMillis() + delayMs.coerceAtLeast(1_000L),
-                ONE_SHOT_WINDOW_MS,
                 pending(context, REQUEST_ONESHOT),
             )
         } catch (error: Throwable) {

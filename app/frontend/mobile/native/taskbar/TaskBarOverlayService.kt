@@ -56,8 +56,10 @@ import com.chronocloud.chronoflow.MainActivity
 import com.chronocloud.chronoflow.R
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -103,17 +105,12 @@ class TaskBarOverlayService : Service() {
         private const val USAGE_ACCESS_CACHE_MS = 5_000L
         private const val USAGE_STATS_FALLBACK_INTERVAL_MS = 60_000L
 
-        /** 与旧版一致：桌面胶囊高 30dp，触摸区 48dp；其他 App 细条高 14dp，触摸区 40dp。 */
+        /** 桌面胶囊高 30dp；细条与完整胶囊共用 48dp 窗口高度和顶部锚点。 */
         private const val FULL_PILL_HEIGHT_DP = 30
         private const val FULL_TOUCH_TARGET_HEIGHT_DP = 48
         private const val COMPACT_PILL_HEIGHT_DP = 6
-        private const val COMPACT_TOUCH_TARGET_HEIGHT_DP = 40
         private const val HORIZONTAL_TOUCH_PADDING_DP = 12
         private const val FULL_PILL_TOP_GAP_DP = 4
-        private const val COMPACT_STATUS_BAR_OVERLAP_DP = 26
-
-        /** 其他 App 里的细条离状态栏底部再上移多少 dp（负值=往上顶，0=贴底）。 */
-        private const val COMPACT_PILL_TOP_GAP_DP = -3
 
         @Volatile
         private var active: TaskBarOverlayService? = null
@@ -144,6 +141,15 @@ class TaskBarOverlayService : Service() {
         }
 
         internal fun isRunning(): Boolean = active != null
+
+        /** 判断本 App 是否真的有前台可见 Activity；前台服务本身不算前台。 */
+        internal fun isAppInForeground(context: Context): Boolean {
+            val manager = context.getSystemService(ActivityManager::class.java) ?: return false
+            val own = manager.runningAppProcesses
+                ?.firstOrNull { it.processName == context.packageName }
+                ?: return false
+            return own.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
 
         internal fun refresh(context: Context) {
             val service = active ?: return
@@ -193,6 +199,9 @@ class TaskBarOverlayService : Service() {
     private var lastCardParamsSignature: String? = null
     private var lastCardSignature: String? = null
     private val handler = Handler(Looper.getMainLooper())
+    /** 跟踪真正处于 started 状态的 Activity，避免多 Activity 或后台同步把 appVisible 卡在 true。 */
+    private val startedActivities: MutableSet<Activity> =
+        Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
 
     private val watchdog = object : Runnable {
         override fun run() {
@@ -226,27 +235,33 @@ class TaskBarOverlayService : Service() {
     private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
         override fun onActivityStarted(activity: Activity) {
+            startedActivities.add(activity)
             lifecycleObserved = true
             appVisible = true
             usageAccessCheckedAt = 0L
             render()
         }
         override fun onActivityResumed(activity: Activity) {
+            startedActivities.add(activity)
             lifecycleObserved = true
             appVisible = true
             render()
         }
         override fun onActivityPaused(activity: Activity) = Unit
         override fun onActivityStopped(activity: Activity) {
+            startedActivities.remove(activity)
             lifecycleObserved = true
-            appVisible = false
+            appVisible = startedActivities.isNotEmpty()
+            if (!appVisible && cachedScene == Scene.OWN_APP) cachedScene = Scene.UNKNOWN
             sceneCheckedAt = 0L
             handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 120L)
         }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) {
+            startedActivities.remove(activity)
             lifecycleObserved = true
-            appVisible = false
+            appVisible = startedActivities.isNotEmpty()
+            if (!appVisible && cachedScene == Scene.OWN_APP) cachedScene = Scene.UNKNOWN
             sceneCheckedAt = 0L
             handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 120L)
         }
@@ -336,21 +351,27 @@ class TaskBarOverlayService : Service() {
         }
         when (intent?.action) {
             ACTION_START -> {
-                lifecycleObserved = true
-                appVisible = true
                 usageAccessCheckedAt = 0L
                 sceneCheckedAt = 0L
                 launcherPackages = null
-                expanded = false
-                cardShowAll = false
-                selectedGroupKey = null
-                forceFullUntil = 0L
-                clearStopConfirmState()
-                handler.removeCallbacks(collapse)
-                // 回到 App 之后，通知卡片重新跟随最紧急的一组。
-                cardGroupKey = null
-                notificationListOpen = true
-                lastNotificationSignature = ""
+                val foreground = isOwnAppForeground()
+                if (foreground) {
+                    lifecycleObserved = true
+                    appVisible = true
+                    expanded = false
+                    cardShowAll = false
+                    selectedGroupKey = null
+                    forceFullUntil = 0L
+                    clearStopConfirmState()
+                    handler.removeCallbacks(collapse)
+                    // 回到 App 之后，通知卡片重新跟随最紧急的一组。
+                    cardGroupKey = null
+                    notificationListOpen = true
+                    lastNotificationSignature = ""
+                } else {
+                    // 后台同步也可能发来 ACTION_START；此时不能把悬浮条误判成“在 App 内”。
+                    appVisible = false
+                }
             }
             ACTION_SELECT_GROUP -> {
                 val requested = intent.getStringExtra("group")
@@ -397,6 +418,7 @@ class TaskBarOverlayService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         lifecycleObserved = true
+        startedActivities.clear()
         appVisible = false
         sceneCheckedAt = 0L
         taskRemovedAt = System.currentTimeMillis()
@@ -581,13 +603,10 @@ class TaskBarOverlayService : Service() {
         // 顶部胶囊/细条独占一个悬浮窗，且尺寸恒定不变（只原地替换内容）：
         // 展开/收起/切组时这个窗口不会 resize，因此不会触发系统的窗口位移动画，
         // 也不会出现「先移除旧窗再加新窗」造成的闪烁或双胶囊残影。
-        val compact = presentation == Presentation.COMPACT
-        val barWidth = if (compact) {
-            compactBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2)
-        } else {
-            collapsedBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2)
-        }
-        val barHeight = dp(if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
+        // 细条和完整胶囊共用同一个悬浮窗尺寸，切换时窗口不做 resize / 位移。
+        val barWidth = collapsedBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2)
+        // 细条与完整胶囊共用窗口高度和顶部锚点，切换时只改变宽度，避免纵向重排造成抖动。
+        val barHeight = dp(FULL_TOUCH_TARGET_HEIGHT_DP)
         val barParams = windowParams().apply {
             width = barWidth
             height = barHeight
@@ -820,16 +839,12 @@ class TaskBarOverlayService : Service() {
         if (power?.isInteractive == false) return false
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (keyguard?.isKeyguardLocked == true) return false
-        if (!lifecycleObserved) {
-            val manager = getSystemService(ActivityManager::class.java)
-            val own = manager?.runningAppProcesses
-                ?.firstOrNull { it.processName == packageName }
-            if (own?.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
-                return false
-            }
-        }
+        if (!lifecycleObserved && isOwnAppForeground()) return false
         return true
     }
+
+    private fun isOwnAppForeground(): Boolean =
+        startedActivities.isNotEmpty() || isAppInForeground(this)
 
     private fun hideWindowIfNeeded() {
         if (!expanded && rootView == null && cardView == null) return
@@ -843,7 +858,9 @@ class TaskBarOverlayService : Service() {
     }
 
     private fun currentScene(): Scene {
-        if (!hasUsageAccess()) return Scene.UNKNOWN
+        if (lifecycleObserved && appVisible) return rememberScene(Scene.OWN_APP)
+        if (!appVisible && cachedScene == Scene.OWN_APP) cachedScene = Scene.UNKNOWN
+        if (!hasUsageAccess()) return cachedScene
         val elapsed = SystemClock.elapsedRealtime()
         if (sceneCheckedAt > 0L && elapsed - sceneCheckedAt < SCENE_CACHE_MS) return cachedScene
         sceneCheckedAt = elapsed
@@ -869,6 +886,11 @@ class TaskBarOverlayService : Service() {
             @Suppress("DEPRECATION")
             UsageEvents.Event.MOVE_TO_BACKGROUND
         }
+        val stopped = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_STOPPED
+        } else {
+            -1
+        }
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             when (event.eventType) {
@@ -877,12 +899,23 @@ class TaskBarOverlayService : Service() {
                     foreground = event.packageName
                     sawActivityEvent = true
                 }
-                paused -> {
+                paused, stopped -> {
                     if (event.packageName == foreground) {
                         foreground = null
                         sawActivityEvent = true
                     }
                 }
+            }
+        }
+        if (foreground == packageName) {
+            if (taskRemovedAt > 0L && now - taskRemovedAt < 5_000L) {
+                return rememberScene(Scene.LAUNCHER)
+            }
+            // 生命周期已经确认 App 不在前台时，UsageStats 残留的本 App 事件不能把任务条藏掉。
+            if (lifecycleObserved && !appVisible) {
+                foreground = null
+            } else {
+                return rememberScene(Scene.OWN_APP)
             }
         }
         if (foreground == null && sawActivityEvent) {
@@ -904,15 +937,21 @@ class TaskBarOverlayService : Service() {
             } catch (_: Throwable) {
                 null
             }
-            foreground = stats
+            val latest = stats
                 ?.asSequence()
                 ?.filterNot { isSystemUiPackage(it.packageName) }
                 ?.maxByOrNull { it.lastTimeUsed }
-                ?.packageName
+            foreground = latest?.packageName
+            if (foreground == packageName && lifecycleObserved && !appVisible) {
+                foreground = null
+            }
         }
-        if (foreground == null) return cachedScene
+        if (foreground == null) {
+            return if (cachedScene == Scene.OWN_APP && !appVisible) rememberScene(Scene.UNKNOWN) else cachedScene
+        }
         val scene = when {
-            foreground == packageName && now - taskRemovedAt < 5_000L -> Scene.LAUNCHER
+            foreground == packageName && taskRemovedAt > 0L && now - taskRemovedAt < 5_000L -> Scene.LAUNCHER
+            foreground == packageName && lifecycleObserved && !appVisible -> Scene.UNKNOWN
             foreground == packageName -> Scene.OWN_APP
             isLauncherPackage(foreground) -> Scene.LAUNCHER
             else -> Scene.OTHER_APP
@@ -1005,7 +1044,7 @@ class TaskBarOverlayService : Service() {
                 buildCompactBar(snapshot),
                 LinearLayout.LayoutParams(
                     compactBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2),
-                    dp(COMPACT_TOUCH_TARGET_HEIGHT_DP),
+                    dp(FULL_TOUCH_TARGET_HEIGHT_DP),
                 ).apply { gravity = rootBarGravity() },
             )
             return root
@@ -1071,7 +1110,7 @@ class TaskBarOverlayService : Service() {
     }
 
     private fun buildCompactBar(snapshot: TaskBarModel.Snapshot): View {
-        // 40dp 只作为可点/可滑的触摸区，真正可见的细条按 COMPACT_PILL_HEIGHT_DP 居中绘制。
+        // 与完整胶囊共用 48dp 触摸区；可见细条保持原尺寸，切换时窗口不 resize。
         val touch = FrameLayout(this)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1089,13 +1128,16 @@ class TaskBarOverlayService : Service() {
             colorBar,
             LinearLayout.LayoutParams(0, dp(3), 1f),
         )
+        val portraitTop = (FULL_TOUCH_TARGET_HEIGHT_DP - FULL_PILL_HEIGHT_DP) / 2
         touch.addView(
             row,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(COMPACT_PILL_HEIGHT_DP),
-                pillGravity(),
-            ),
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply {
+                if (!isLandscape()) topMargin = dp(portraitTop)
+            },
         )
         var hasDown = false
         touch.setOnTouchListener { _, event ->
@@ -1794,26 +1836,19 @@ class TaskBarOverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            val compact = presentation == Presentation.COMPACT
-            val touchHeight = dp(if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
-            val pillHeight = dp(if (compact) COMPACT_PILL_HEIGHT_DP else FULL_PILL_HEIGHT_DP)
+            val touchHeight = dp(FULL_TOUCH_TARGET_HEIGHT_DP)
+            val pillHeight = dp(FULL_PILL_HEIGHT_DP)
             if (isLandscape()) {
                 // 横屏：可见条顶部 = 当前可见顶部安全区 + 2dp；窗口 y 直接等于可见条顶部，
-                // 触摸区向下保留 48dp / 40dp。
+                // 触摸区向下保留 48dp。
                 val top = landscapeTopInsetPx()
                 lastLandscapeTopInset = top
                 y = top + dp(2)
             } else {
                 val touchPadding = (touchHeight - pillHeight) / 2
                 val topInset = statusBarInsetPx()
-                val pillTop = if (compact) {
-                    // 细条贴着状态栏底边（可调 COMPACT_PILL_TOP_GAP_DP）：状态栏窗口更靠上，
-                    // 顶进状态栏太多会点不到，所以只允许小幅度上移。
-                    topInset + dp(COMPACT_PILL_TOP_GAP_DP)
-                } else {
-                    // 桌面完整胶囊落在状态栏下方，和旧版位置一致。
-                    topInset + dp(FULL_PILL_TOP_GAP_DP)
-                }
+                // 细条和完整胶囊都落在状态栏下方，并使用同一个窗口顶部位置。
+                val pillTop = topInset + dp(FULL_PILL_TOP_GAP_DP)
                 y = (pillTop - touchPadding).coerceAtLeast(0)
             }
             title = "时纪流顶部任务条"

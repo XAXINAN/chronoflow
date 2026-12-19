@@ -1,5 +1,7 @@
 /** 附件规则（纯函数，可单测）。 */
 
+import type { AttachmentItem } from '../models/api';
+
 export const ATTACHMENT_MAX_COUNT = 5;
 export const ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
 
@@ -16,6 +18,48 @@ export const ATTACHMENT_MIME_TYPES = [
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'text/plain',
 ] as const;
+
+/** 本地已选但尚未上传成功的附件；保存日程/待办前再补传。 */
+export type PendingAttachment = {
+  pending: true;
+  localId: string;
+  uri: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  image: boolean;
+};
+
+export type DraftAttachment = AttachmentItem | PendingAttachment;
+
+let pendingAttachmentSequence = 0;
+
+export function createPendingAttachment(input: {
+  uri: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}): PendingAttachment {
+  pendingAttachmentSequence += 1;
+  const contentType = normalizeAttachmentMime(input.mimeType, input.name) ?? input.mimeType.trim().toLowerCase();
+  return {
+    pending: true,
+    localId: `pending-${Date.now()}-${pendingAttachmentSequence}`,
+    uri: input.uri,
+    file_name: input.name.trim() || `attachment-${Date.now()}`,
+    content_type: contentType,
+    size_bytes: Math.max(0, Math.floor(input.size)),
+    image: contentType.startsWith('image/'),
+  };
+}
+
+export function isPendingAttachment(item: DraftAttachment): item is PendingAttachment {
+  return (item as Partial<PendingAttachment>).pending === true;
+}
+
+export function attachmentDraftKey(item: DraftAttachment): string {
+  return isPendingAttachment(item) ? item.localId : `attachment-${item.id}`;
+}
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -102,7 +146,7 @@ export function attachmentTypeMessage(): string {
   return '仅支持 JPG/PNG/WebP 图片、PDF、Word、Excel、PowerPoint 或文本文件。';
 }
 
-/** 保存时按草稿顺序提交附件 ID。 */
-export function attachmentIds(items: readonly { id: number }[]): number[] {
-  return items.map(item => item.id);
+/** 保存时按草稿顺序提交已上传附件 ID；本地待上传项不能混进请求。 */
+export function attachmentIds(items: readonly (DraftAttachment | { id: number })[]): number[] {
+  return items.flatMap(item => 'id' in item ? [item.id] : []);
 }

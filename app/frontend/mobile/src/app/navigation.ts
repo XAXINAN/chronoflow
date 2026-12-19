@@ -11,7 +11,7 @@
  * 3. 返回顺序固定：流程 / 子页面逐级回退 → 标签主页 → 日历首页。
  * 4. 页面之间不重复堆叠；切到其他标签会进入该标签主页，返回时回到切换前的页面。
  */
-export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '加入租户' | '关于' | '个人信息清单' | '第三方共享清单';
+export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '任务条困惑' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '加入租户' | '关于' | '个人信息清单' | '第三方共享清单';
 export type OrganizationSubpage = 'scope' | 'accounts' | 'claim' | 'todos';
 export type ChatSubpage = '图片草稿';
 export type CalendarSubpage = '日程编辑' | '图片草稿';
@@ -23,7 +23,7 @@ export type NavigationState = { current: AppRoute; history: AppRoute[]; directio
 export const DEFAULT_TAB: AppTab = '日历';
 export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 组织: '组织', 纪灵: '纪灵', 我的: '我的', 统计: '统计' };
 export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
-  会员: '会员', 账号密码: '账号密码', 设置: '设置', 任务条: '任务条', 个人资料: '个人资料', 更换头像: '更换头像',
+  会员: '会员', 账号密码: '账号密码', 设置: '设置', 任务条: '任务条', 任务条困惑: '任务条困惑', 个人资料: '个人资料', 更换头像: '更换头像',
   昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   加入租户: '加入租户', 关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
@@ -35,7 +35,7 @@ export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程
 const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> = {
   个人资料: ['设置'],
   更换头像: ['个人资料'], 昵称修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
-  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 加入租户: ['设置'], 任务条: ['设置'],
+  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 加入租户: ['设置'], 任务条: ['设置'], 任务条困惑: ['设置', '任务条'],
 };
 const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['个人资料', '设置', '会员'];
 const ORGANIZATION_ROOT_PAGES: OrganizationSubpage[] = ['scope', 'accounts', 'todos'];
@@ -103,6 +103,18 @@ export function navigate(state: NavigationState, input: RouteInput): NavigationS
 export function navigateTab(state: NavigationState, tab: AppTab): NavigationState {
   if (state.current.tab === tab && !isSubpage(state.current)) return state;
   return navigate(state, { tab });
+}
+
+/**
+ * 外部入口（任务条、通知）直达目标页：清空旧历史，不沿用上次停留的页面。
+ * 组织待办属于组织标签的子页，保留组织首页作为返回层级。
+ */
+export function deepLinkNavigation(input: RouteInput): NavigationState {
+  const current = resolveRoute(input);
+  const history = current.tab === '组织' && current.organizationSubpage
+    ? [homeRoute('组织')]
+    : [];
+  return { current, history, direction: 'forward' };
 }
 
 /** 逐级返回：先流程 / 子页面，再标签主页，最后日历首页。 */

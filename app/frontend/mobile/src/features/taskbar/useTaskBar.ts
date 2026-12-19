@@ -5,25 +5,36 @@ import { Alert, AppState, Platform } from 'react-native';
 import { api, ApiError } from '../../shared/services/api';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import type { OrganizationContent } from '../organizations/organizationCalendar';
-import { buildTaskBarPayload } from './model';
+import { buildTaskBarPayload, summarizeTaskBarPayload } from './model';
 import {
   ackTaskBarCompletions,
   canDrawTaskBarOverlay,
   clearTaskBar,
-  consumeTaskBarUserStopped,
+  getTaskBarDisplayModes,
+  getTaskBarLockScreenPrivacy,
   hasTaskBarUsageAccess,
+  isTaskBarIgnoringBatteryOptimizations,
   isTaskBarOverlayRunning,
+  openTaskBarBackgroundSettings,
   readPendingTaskBarCompletions,
+  requestTaskBarIgnoreBatteryOptimizations,
   requestTaskBarOverlayPermission,
   requestTaskBarUsageAccess,
+  setTaskBarDisplayModes,
+  setTaskBarLockScreenPrivacy,
   startTaskBarOverlay,
   stopTaskBarOverlay,
   taskBarNativeAvailable,
   updateTaskBar,
 } from './native';
+import type { PendingTaskBarCompletion } from './native';
 
 const ENABLED_KEY = 'chronoflow-taskbar-enabled-v1';
+const DESKTOP_KEY = 'chronoflow-taskbar-desktop-v1';
+const STATUS_KEY = 'chronoflow-taskbar-status-v1';
 const appEnabledKey = (userId: number) => `${ENABLED_KEY}-${userId}`;
+const appDesktopKey = (userId: number) => `${DESKTOP_KEY}-${userId}`;
+const appStatusKey = (userId: number) => `${STATUS_KEY}-${userId}`;
 const SHUTDOWN_FLUSH_TIMEOUT_MS = 2_500;
 
 type Options = {
@@ -56,21 +67,43 @@ async function settleWithin(promise: Promise<unknown>, timeoutMs: number) {
 }
 
 export function useTaskBar({ token, userId, events, todos, organizationItems, reload }: Options) {
-  const [enabled, setEnabledState] = useState(false);
+  const [desktopEnabled, setDesktopEnabledState] = useState(false);
+  const [statusEnabled, setStatusEnabledState] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [overlayPermission, setOverlayPermission] = useState(false);
   const [usageAccess, setUsageAccess] = useState(false);
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
+  const [batteryOptimizationIgnored, setBatteryOptimizationIgnored] = useState(false);
   const [running, setRunning] = useState(false);
+  const [lockScreenHideTitles, setLockScreenHideTitles] = useState(false);
+  const [pendingItems, setPendingItems] = useState<PendingTaskBarCompletion[]>([]);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const desktopEnabledRef = useRef(false);
+  const statusEnabledRef = useRef(false);
   const enabledRef = useRef(false);
   const stoppedByUserRef = useRef(false);
+  const busyRef = useRef(false);
   const flushPromiseRef = useRef<Promise<void> | null>(null);
+  const failureNoticeRef = useRef('');
+  const enabled = desktopEnabled || statusEnabled;
 
-  const setEnabled = useCallback((value: boolean) => {
-    enabledRef.current = value;
-    setEnabledState(value);
+  const applyModes = useCallback((desktop: boolean, status: boolean) => {
+    desktopEnabledRef.current = desktop;
+    statusEnabledRef.current = status;
+    enabledRef.current = desktop || status;
+    setDesktopEnabledState(desktop);
+    setStatusEnabledState(status);
   }, []);
+
+  const persistModes = useCallback(async (desktop: boolean, status: boolean) => {
+    if (userId == null) return;
+    await Promise.all([
+      AsyncStorage.setItem(appEnabledKey(userId), desktop || status ? '1' : '0'),
+      AsyncStorage.setItem(appDesktopKey(userId), desktop ? '1' : '0'),
+      AsyncStorage.setItem(appStatusKey(userId), status ? '1' : '0'),
+    ]).catch(() => undefined);
+  }, [userId]);
 
   const payload = useMemo(() => buildTaskBarPayload({
     events,
@@ -84,18 +117,24 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       setOverlayPermission(false);
       setUsageAccess(false);
       setNotificationsAllowed(false);
+      setBatteryOptimizationIgnored(false);
+      setLockScreenHideTitles(false);
       return;
     }
-    const [overlay, usage, notification, isRunning] = await Promise.all([
+    const [overlay, usage, notification, batteryIgnored, isRunning, hideTitles] = await Promise.all([
       canDrawTaskBarOverlay(),
       hasTaskBarUsageAccess(),
       notificationPermission(false),
+      isTaskBarIgnoringBatteryOptimizations(),
       isTaskBarOverlayRunning(),
+      getTaskBarLockScreenPrivacy().catch(() => false),
     ]);
     setOverlayPermission(overlay);
     setUsageAccess(usage);
     setNotificationsAllowed(notification);
+    setBatteryOptimizationIgnored(batteryIgnored);
     setRunning(isRunning);
+    setLockScreenHideTitles(hideTitles);
   }, []);
 
   const requestNotificationPermission = useCallback(async () => {
@@ -116,26 +155,50 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
     return requested;
   }, []);
 
+  const requestBatteryOptimizationSetting = useCallback(async () => {
+    const requested = await requestTaskBarIgnoreBatteryOptimizations();
+    if (requested && taskBarNativeAvailable) {
+      setBatteryOptimizationIgnored(await isTaskBarIgnoringBatteryOptimizations().catch(() => false));
+    }
+    return requested;
+  }, []);
+
+  const requestBackgroundSettings = useCallback(async () => {
+    return openTaskBarBackgroundSettings();
+  }, []);
+
   const sync = useCallback(async () => {
     if (stoppedByUserRef.current || !enabledRef.current || !token || userId == null || !taskBarNativeAvailable) return;
-    await updateTaskBar(payload);
-    if (await canDrawTaskBarOverlay()) {
-      setOverlayPermission(true);
-      const started = await startTaskBarOverlay();
-      setRunning(started);
+    const modes = await getTaskBarDisplayModes().catch(() => null);
+    if (modes?.userStopped) {
+      stoppedByUserRef.current = true;
+      applyModes(false, false);
+      await persistModes(false, false);
+      setRunning(false);
+      return;
     }
-  }, [payload, token, userId]);
+    await updateTaskBar(payload);
+    setLastUpdatedAt(Date.now());
+    // 原生端会按当前入口判断：仅状态栏/锁屏不需要悬浮窗权限也会启动服务。
+    const started = await startTaskBarOverlay(false);
+    setRunning(started);
+  }, [applyModes, payload, persistModes, token, userId]);
 
-  const flushCompletions = useCallback(() => {
+  const flushCompletions = useCallback((notifyFailure = true) => {
     if (!token) return Promise.resolve();
     // 同一时刻只允许一个提交任务。关闭开关或退出登录必须等待正在进行的提交，
     // 否则 clearTaskBar 可能先清掉队列，用户刚在悬浮条上勾掉的待办就丢了。
     if (flushPromiseRef.current) return flushPromiseRef.current;
     const task = (async () => {
       const pending = await readPendingTaskBarCompletions();
-      if (!pending.length) return;
+      setPendingItems(pending);
+      if (!pending.length) {
+        failureNoticeRef.current = '';
+        return;
+      }
       const acknowledged: string[] = [];
       let changed = false;
+      let failed = 0;
       for (const item of pending) {
         try {
           if (item.source === 'personal') {
@@ -152,13 +215,39 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
           // 404 说明事项已经被删除，继续保留队列只会永远重试。
           if (error instanceof ApiError && error.status === 404) {
             acknowledged.push(item.key);
+          } else {
+            failed += 1;
           }
         }
       }
-      if (changed) await reload(token);
-      // 先把最新快照拉回来，再确认本地队列。否则 reload 失败时队列已清空，
-      // 旧快照会让刚勾掉的待办在悬浮条上重新出现。
-      if (acknowledged.length) await ackTaskBarCompletions(acknowledged);
+      const notifyRemaining = (remaining: PendingTaskBarCompletion[]) => {
+        if (!remaining.length) {
+          failureNoticeRef.current = '';
+          return;
+        }
+        const signature = remaining.map(item => item.key).sort().join(',');
+        if (!notifyFailure || failureNoticeRef.current === signature) return;
+        failureNoticeRef.current = signature;
+        Alert.alert(
+          '任务条勾选尚未同步',
+          `有 ${remaining.length} 项勾选记录已保存在本机。请检查网络后到任务条设置中重试，也可以在任务条或通知栏里点“撤销”。`,
+        );
+      };
+      try {
+        if (changed) await reload(token);
+        // 先把最新快照拉回来，再确认本地队列。否则 reload 失败时队列已清空，
+        // 旧快照会让刚勾掉的待办在悬浮条上重新出现。
+        if (acknowledged.length) await ackTaskBarCompletions(acknowledged);
+      } catch (error) {
+        const remaining = await readPendingTaskBarCompletions().catch(() => pending);
+        setPendingItems(remaining);
+        if (failed > 0 || remaining.length) notifyRemaining(remaining);
+        throw error;
+      }
+      const remaining = await readPendingTaskBarCompletions().catch(() =>
+        pending.filter(item => !acknowledged.includes(item.key)));
+      setPendingItems(remaining);
+      if (failed > 0 || remaining.length) notifyRemaining(remaining);
     })();
     flushPromiseRef.current = task;
     void task.finally(() => {
@@ -170,50 +259,87 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
   /** 退出账号、会话失效或用户关闭任务条时唯一的清理入口。 */
   const shutdown = useCallback(async () => {
     stoppedByUserRef.current = true;
-    if (userId != null) {
-      await AsyncStorage.setItem(appEnabledKey(userId), '0').catch(() => undefined);
-    }
+    await persistModes(false, false);
+    applyModes(false, false);
+    setRunning(false);
     // 先尽力提交用户在原生界面上的勾选，再停止服务并清空账号相关的本地队列。
     await settleWithin(flushCompletions().catch(() => undefined), SHUTDOWN_FLUSH_TIMEOUT_MS);
     if (taskBarNativeAvailable) {
       await stopTaskBarOverlay().catch(() => undefined);
       await clearTaskBar().catch(() => undefined);
     }
-    setEnabled(false);
-    setRunning(false);
-  }, [flushCompletions, setEnabled, userId]);
+    setPendingItems([]);
+    setLastUpdatedAt(null);
+  }, [applyModes, flushCompletions, persistModes]);
 
-  // 读取开关；开关按账号隔离，换账号不会继承上一个人的任务条状态。
+  // 读取两个显示入口；按账号保留偏好，并兼容旧版单开关。
   useEffect(() => {
     let active = true;
     setReady(false);
     if (userId == null || Platform.OS !== 'android') {
       stoppedByUserRef.current = false;
-      setEnabled(false);
+      applyModes(false, false);
+      setPendingItems([]);
+      setLockScreenHideTitles(false);
+      setLastUpdatedAt(null);
+      setRunning(false);
       setReady(true);
       return () => { active = false; };
     }
     void (async () => {
       try {
-        const [value, stopped] = await Promise.all([
+        const [legacy, storedDesktop, storedStatus, modes] = await Promise.all([
           AsyncStorage.getItem(appEnabledKey(userId)),
-          consumeTaskBarUserStopped(),
+          AsyncStorage.getItem(appDesktopKey(userId)),
+          AsyncStorage.getItem(appStatusKey(userId)),
+          taskBarNativeAvailable ? getTaskBarDisplayModes() : Promise.resolve(null),
         ]);
         if (!active) return;
-        stoppedByUserRef.current = stopped;
-        const nextEnabled = value === '1' && !stopped;
-        setEnabled(nextEnabled);
-        if (value === '1' && stopped) await AsyncStorage.setItem(appEnabledKey(userId), '0');
+        if (modes?.userStopped) {
+          stoppedByUserRef.current = true;
+          applyModes(false, false);
+          await persistModes(false, false);
+          setReady(true);
+          return;
+        }
+        stoppedByUserRef.current = false;
+        let desktop = false;
+        let status = false;
+        if (modes?.configured) {
+          desktop = modes.desktopEnabled;
+          status = modes.statusEnabled;
+          // 旧版开启但原生尚未迁移时，保持用户原来的“两个入口都开”的体验。
+          if (!desktop && !status && storedDesktop === null && storedStatus === null && legacy === '1') {
+            desktop = true;
+            status = true;
+            await setTaskBarDisplayModes(true, true, false).catch(() => false);
+          }
+        } else if (storedDesktop !== null || storedStatus !== null) {
+          desktop = storedDesktop === '1';
+          status = storedStatus === '1';
+          if (taskBarNativeAvailable) await setTaskBarDisplayModes(desktop, status, false).catch(() => false);
+        } else if (legacy === '1') {
+          desktop = true;
+          status = true;
+          if (taskBarNativeAvailable) await setTaskBarDisplayModes(true, true, false).catch(() => false);
+        }
+        if (!active) return;
+        applyModes(desktop, status);
+        await persistModes(desktop, status);
+        if (!desktop && !status && modes?.running) {
+          await stopTaskBarOverlay().catch(() => undefined);
+          await clearTaskBar().catch(() => undefined);
+        }
         setReady(true);
       } catch {
         if (active) {
-          setEnabled(false);
+          applyModes(false, false);
           setReady(true);
         }
       }
     })();
     return () => { active = false; };
-  }, [setEnabled, userId]);
+  }, [applyModes, persistModes, userId]);
 
   // 数据变化 -> 只更新快照；服务是否启动由权限和开关决定。
   useEffect(() => {
@@ -221,91 +347,206 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
     void sync().catch(() => undefined);
   }, [ready, sync]);
 
-  // App 回前台：权限可能刚在系统设置里改变；同时补同步用户在悬浮窗上完成的待办。
+  // App 回前台或原生手势/通知入口改变时，对账两个显示入口、权限与待同步勾选。
   useEffect(() => {
     if (!ready || !token || userId == null) return;
-    const handleActive = () => {
-      void (async () => {
-        // 悬浮条上滑或通知卡片被删除时，原生侧只停止服务；回到 App 后必须把开关同步为关闭。
-        const stopped = await consumeTaskBarUserStopped().catch(() => false);
-        if (stopped) {
-          await shutdown();
-          return;
-        }
+    const reconcile = async (flush: boolean) => {
+      if (busyRef.current) return;
+      const modes = await getTaskBarDisplayModes().catch(() => null);
+      if (!modes) return;
+      if (modes.userStopped) {
+        if (desktopEnabledRef.current || statusEnabledRef.current) await shutdown();
+        else setRunning(false);
+        return;
+      }
+      stoppedByUserRef.current = false;
+      if (modes.desktopEnabled !== desktopEnabledRef.current || modes.statusEnabled !== statusEnabledRef.current) {
+        applyModes(modes.desktopEnabled, modes.statusEnabled);
+        await persistModes(modes.desktopEnabled, modes.statusEnabled);
+      }
+      setRunning(modes.running);
+      if (flush) {
         await refreshPermissions().catch(() => undefined);
         await flushCompletions().catch(() => undefined);
         await sync().catch(() => undefined);
+      }
+    };
+    const checkNativeState = () => {
+      if (AppState.currentState !== 'active') return;
+      void reconcile(false);
+    };
+    const handleActive = () => {
+      void (async () => {
+        await reconcile(true);
       })();
     };
     handleActive();
+    // 原生悬浮条滑动关闭、通知卡片删除时只改动对应入口，前台低频对账一次即可同步 UI。
+    const modePoll = setInterval(checkNativeState, 1_200);
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') handleActive();
     });
-    return () => subscription.remove();
-  }, [flushCompletions, ready, refreshPermissions, shutdown, sync, token, userId]);
+    return () => {
+      clearInterval(modePoll);
+      subscription.remove();
+    };
+  }, [applyModes, flushCompletions, persistModes, ready, refreshPermissions, shutdown, sync, token, userId]);
 
-  // 退出登录 / 关闭开关：先停服务，再清本地快照。顺序不能反，否则通知会在关闭前一瞬间闪回 0 项。
-  useEffect(() => {
-    if (!ready) return;
-    if (enabled) return;
-    void (async () => {
-      if (taskBarNativeAvailable) {
-        await stopTaskBarOverlay().catch(() => undefined);
-        await clearTaskBar().catch(() => undefined);
-      }
-      setRunning(false);
-    })();
-  }, [enabled, ready]);
-
-  const setTaskBarEnabled = useCallback(async (next: boolean) => {
+  const setDesktopMode = useCallback(async (next: boolean) => {
     if (!taskBarNativeAvailable || userId == null) return false;
+    if (!next && !statusEnabledRef.current) {
+      await shutdown();
+      return true;
+    }
     setBusy(true);
+    busyRef.current = true;
     stoppedByUserRef.current = false;
     try {
-      if (!next) {
-        await shutdown();
-        return true;
+      if (next) {
+        const overlay = await canDrawTaskBarOverlay();
+        // 只请求桌面悬浮条需要的权限；通知权限由状态栏/锁屏入口单独管理。
+        if (!overlay) await requestOverlayPermission();
       }
-      await requestNotificationPermission();
-      const overlay = await canDrawTaskBarOverlay();
-      if (!overlay) await requestOverlayPermission();
-      setEnabled(true);
-      await AsyncStorage.setItem(appEnabledKey(userId), '1');
+      const status = statusEnabledRef.current;
+      const saved = await setTaskBarDisplayModes(next, status, true);
+      if (!saved) throw new Error('任务条设置未能保存，请稍后重试。');
+      applyModes(next, status);
+      await persistModes(next, status);
       await updateTaskBar(payload);
-      if (await canDrawTaskBarOverlay()) {
-        const started = await startTaskBarOverlay();
-        setRunning(started);
-      }
+      setLastUpdatedAt(Date.now());
+      setRunning(await isTaskBarOverlayRunning());
       await refreshPermissions();
       return true;
     } catch (error) {
-      if (next) {
-        setEnabled(false);
-        await AsyncStorage.setItem(appEnabledKey(userId), '0').catch(() => undefined);
-        setRunning(false);
-      }
-      Alert.alert('任务条设置失败', error instanceof Error ? error.message : '请稍后重试。');
+      Alert.alert('桌面任务条设置失败', error instanceof Error ? error.message : '请稍后重试。');
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
-  }, [payload, refreshPermissions, requestNotificationPermission, requestOverlayPermission, setEnabled, shutdown, userId]);
+  }, [applyModes, payload, persistModes, refreshPermissions, requestOverlayPermission, shutdown, userId]);
+
+  const setStatusMode = useCallback(async (next: boolean) => {
+    if (!taskBarNativeAvailable || userId == null) return false;
+    if (!next && !desktopEnabledRef.current) {
+      await shutdown();
+      return true;
+    }
+    setBusy(true);
+    busyRef.current = true;
+    stoppedByUserRef.current = false;
+    try {
+      if (next) await requestNotificationPermission();
+      const desktop = desktopEnabledRef.current;
+      const saved = await setTaskBarDisplayModes(desktop, next, true);
+      if (!saved) throw new Error('任务条设置未能保存，请稍后重试。');
+      applyModes(desktop, next);
+      await persistModes(desktop, next);
+      await updateTaskBar(payload);
+      setLastUpdatedAt(Date.now());
+      setRunning(await isTaskBarOverlayRunning());
+      await refreshPermissions();
+      return true;
+    } catch (error) {
+      Alert.alert('状态栏与锁屏设置失败', error instanceof Error ? error.message : '请稍后重试。');
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [applyModes, payload, persistModes, refreshPermissions, requestNotificationPermission, shutdown, userId]);
+
+  const restartTaskBar = useCallback(async () => {
+    if (!taskBarNativeAvailable || !enabledRef.current) return false;
+    setBusy(true);
+    busyRef.current = true;
+    stoppedByUserRef.current = false;
+    try {
+      await updateTaskBar(payload);
+      setLastUpdatedAt(Date.now());
+      const started = await startTaskBarOverlay(true);
+      setRunning(started);
+      await refreshPermissions();
+      if (!started) {
+        Alert.alert(
+          '任务条未能启动',
+          desktopEnabledRef.current && !statusEnabledRef.current
+            ? '请先开启桌面悬浮条的悬浮窗权限，并检查系统是否限制了后台运行。'
+            : '请检查通知权限以及系统是否限制了后台运行。',
+        );
+      }
+      return started;
+    } catch (error) {
+      Alert.alert('重启任务条失败', error instanceof Error ? error.message : '请稍后重试。');
+      return false;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, [payload, refreshPermissions]);
+
+  const setLockScreenPrivacy = useCallback(async (hideTitles: boolean) => {
+    if (!taskBarNativeAvailable) return false;
+    try {
+      const saved = await setTaskBarLockScreenPrivacy(hideTitles);
+      if (saved) setLockScreenHideTitles(hideTitles);
+      return saved;
+    } catch (error) {
+      Alert.alert('保存锁屏设置失败', error instanceof Error ? error.message : '请稍后重试。');
+      return false;
+    }
+  }, []);
+
+  const retryPendingCompletions = useCallback(async () => {
+    if (!taskBarNativeAvailable) return;
+    const previousNotice = failureNoticeRef.current;
+    await flushCompletions(false).catch(() => undefined);
+    const remaining = await readPendingTaskBarCompletions().catch(() => []);
+    setPendingItems(remaining);
+    if (!remaining.length) {
+      failureNoticeRef.current = '';
+      Alert.alert('同步完成', '任务条里的勾选已经同步到时纪流。');
+      return;
+    }
+    if (failureNoticeRef.current === previousNotice) {
+      Alert.alert(
+        '仍有待同步事项',
+        `还有 ${remaining.length} 项未同步。请检查网络后重试，或在任务条或通知栏里点“撤销”。`,
+      );
+    }
+  }, [flushCompletions]);
+
+  const pendingKeys = useMemo(() => new Set(pendingItems.map(item => item.key)), [pendingItems]);
+  const summary = summarizeTaskBarPayload(payload.items, pendingKeys, Date.now());
 
   return {
     available: taskBarNativeAvailable,
     ready,
     enabled,
+    desktopEnabled,
+    statusEnabled,
     busy,
     running,
     overlayPermission,
     usageAccess,
     notificationsAllowed,
-    itemCount: payload.items.length,
-    setEnabled: setTaskBarEnabled,
+    batteryOptimizationIgnored,
+    lockScreenHideTitles,
+    itemCount: summary.total,
+    summary,
+    pendingCount: pendingItems.length,
+    lastUpdatedAt,
+    setDesktopEnabled: setDesktopMode,
+    setStatusEnabled: setStatusMode,
+    setLockScreenPrivacy,
+    retryPendingCompletions,
     shutdown,
     requestOverlayPermission,
     requestUsagePermission,
     requestNotificationPermission,
+    requestBatteryOptimizationSetting,
+    requestBackgroundSettings,
     refreshPermissions,
+    restart: restartTaskBar,
   };
 }

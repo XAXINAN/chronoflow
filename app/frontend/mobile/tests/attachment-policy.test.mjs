@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,
+  attachmentDraftKey,
   attachmentIds,
   attachmentKind,
   attachmentLimitMessage,
@@ -10,7 +11,9 @@ import {
   attachmentTypeMessage,
   canAddAttachment,
   classifyAttachmentSize,
+  createPendingAttachment,
   formatFileSize,
+  isPendingAttachment,
   normalizeAttachmentMime,
   remainingAttachmentSlots,
 } from '../src/shared/domain/attachments.ts';
@@ -58,3 +61,20 @@ assert.match(attachmentTypeMessage(), /PDF/);
 
 // 提交顺序必须与草稿一致。
 assert.deepEqual(attachmentIds([{ id: 9 }, { id: 3 }, { id: 7 }]), [9, 3, 7]);
+
+// 分享图片先作为本地 pending 附件保留，提交时只能带已上传的附件 ID。
+const pending = createPendingAttachment({
+  uri: 'file:///cache/shared/shot.png',
+  name: 'shot.png',
+  mimeType: 'application/octet-stream',
+  size: 123.9,
+});
+assert.equal(isPendingAttachment(pending), true);
+assert.equal(pending.content_type, 'image/png');
+assert.equal(pending.image, true);
+assert.equal(pending.size_bytes, 123);
+assert.match(pending.localId, /^pending-/);
+assert.equal(isPendingAttachment({ id: 1, file_name: 'a.png', content_type: 'image/png', size_bytes: 1, image: true, url: null, created_at: '' }), false);
+assert.match(attachmentDraftKey(pending), /^pending-/);
+assert.equal(attachmentDraftKey({ id: 4 }), 'attachment-4');
+assert.deepEqual(attachmentIds([pending, { id: 4 }]), [4]);

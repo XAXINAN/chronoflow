@@ -9,8 +9,10 @@ import {
   attachmentSizeMessage,
   attachmentTypeMessage,
   classifyAttachmentSize,
+  isPendingAttachment,
   normalizeAttachmentMime,
 } from '../domain/attachments';
+import type { DraftAttachment, PendingAttachment } from '../domain/attachments';
 import { API_URL, api, ApiError } from './api';
 
 export const ATTACHMENT_UPLOAD_TIMEOUT_MS = 120_000;
@@ -34,6 +36,12 @@ type UploadTicket = {
 
 export type AttachmentUploadResult = {
   added: AttachmentItem[];
+  failures: { name: string; message: string }[];
+};
+
+export type PendingAttachmentUploadResult = {
+  attachments: DraftAttachment[];
+  complete: boolean;
   failures: { name: string; message: string }[];
 };
 
@@ -187,6 +195,48 @@ export async function uploadPickedAttachments(
     }
   }
   return { added, failures };
+}
+
+/** 保存前把本地待上传附件逐个补传；成功的替换成服务端附件，失败的继续留在草稿里。 */
+export async function uploadPendingAttachments(
+  token: string,
+  items: readonly DraftAttachment[],
+  onProgress?: (current: number, total: number) => void,
+): Promise<PendingAttachmentUploadResult> {
+  const pending = items.filter(isPendingAttachment);
+  if (!pending.length) return { attachments: [...items], complete: true, failures: [] };
+
+  const uploaded = new Map<string, AttachmentItem>();
+  const failures: { name: string; message: string }[] = [];
+  for (let index = 0; index < pending.length; index += 1) {
+    const item = pending[index];
+    onProgress?.(index + 1, pending.length);
+    try {
+      uploaded.set(item.localId, await uploadAttachment(token, pendingAttachmentToPicked(item)));
+    } catch (error) {
+      failures.push({ name: item.file_name, message: attachmentErrorMessage(error) });
+    }
+  }
+
+  const attachments: DraftAttachment[] = [];
+  for (const item of items) {
+    if (!isPendingAttachment(item)) {
+      attachments.push(item);
+      continue;
+    }
+    const ready = uploaded.get(item.localId);
+    attachments.push(ready ?? item);
+  }
+  return { attachments, complete: failures.length === 0, failures };
+}
+
+function pendingAttachmentToPicked(item: PendingAttachment): PickedAttachment {
+  return {
+    uri: item.uri,
+    name: item.file_name,
+    mimeType: item.content_type,
+    size: item.size_bytes,
+  };
 }
 
 /** 旧后端没有附件接口时返回 404；区分提示，避免误报“内容已删除”。 */

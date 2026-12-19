@@ -103,3 +103,26 @@ assert.equal(canNavigate(initialNavigation.current, { tab: '纪灵', chatSubpage
 let imageDraft = navigate(initialNavigation, { tab: '日历', calendarSubpage: '图片草稿' });
 assert.equal(routeTitle(imageDraft.current), '图片草稿');
 assert.equal(back(imageDraft).current.calendarSubpage, null);
+
+// 「任务条困惑」可从 设置 与 顶部任务条 两处进入，返回时回到来源页。
+let taskHelp = navigate(initialNavigation, { tab: '我的' });
+taskHelp = navigate(taskHelp, { tab: '我的', profileSubpage: '设置' });
+assert.equal(canNavigate(taskHelp.current, { tab: '我的', profileSubpage: '任务条困惑' }), true, '设置 → 任务条困惑 属于向下进入');
+taskHelp = navigate(taskHelp, { tab: '我的', profileSubpage: '任务条困惑' });
+assert.equal(taskHelp.current.profileSubpage, '任务条困惑');
+assert.equal(routeTitle(taskHelp.current), '任务条困惑');
+assert.equal(back(taskHelp).current.profileSubpage, '设置', '从任务条困惑返回应回到设置页');
+
+let taskHelpFromSettings = navigate(initialNavigation, { tab: '我的' });
+taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '设置' });
+taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条' });
+assert.equal(routeTitle(taskHelpFromSettings.current), '任务条');
+assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), true, '顶部任务条 → 任务条困惑 属于向下进入');
+taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条困惑' });
+assert.equal(taskHelpFromSettings.current.profileSubpage, '任务条困惑');
+assert.equal(back(taskHelpFromSettings).current.profileSubpage, '任务条', '从任务条困惑返回应回到顶部任务条页');
+
+// 不能从「我的」主页越级进入任务条困惑
+const profileHomeForHelp = navigate(initialNavigation, { tab: '我的' });
+assert.equal(canNavigate(profileHomeForHelp.current, { tab: '我的', profileSubpage: '任务条困惑' }), false, '我的主页不能直接进入任务条困惑');
+assert.equal(navigate(profileHomeForHelp, { tab: '我的', profileSubpage: '任务条困惑' }).current.profileSubpage, null);

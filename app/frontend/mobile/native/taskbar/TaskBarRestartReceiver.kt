@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 
 /**
@@ -16,7 +15,7 @@ import android.util.Log
  * 前台服务一起清掉。这里补两条恢复路径：
  * <ul>
  *   <li>开机、应用更新、系统快速启动时重新拉起；</li>
- *   <li>每 15 分钟检查一次，只要用户开关仍开启且悬浮窗权限还在，就恢复服务。</li>
+ *   <li>每 15 分钟检查一次，只要任一显示入口仍可展示，就恢复服务。</li>
  * </ul>
  *
  * <p>只使用非精确闹钟，不需要 SCHEDULE_EXACT_ALARM；恢复失败不会影响用户开关。
@@ -25,7 +24,7 @@ class TaskBarRestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action !in ACCEPTED_ACTIONS) return
-        if (!TaskBarStore.isWanted(context) || !Settings.canDrawOverlays(context)) {
+        if (!TaskBarOverlayService.canRun(context)) {
             TaskBarRestartScheduler.cancel(context)
             return
         }
@@ -52,18 +51,16 @@ internal object TaskBarRestartScheduler {
     const val ACTION_WATCHDOG = "com.chronocloud.chronoflow.TASKBAR_WATCHDOG"
     private const val TAG = "ChronoFlowTaskBar"
     private const val PERIOD_MS = 15 * 60 * 1000L
-    private const val ONE_SHOT_WINDOW_MS = 30_000L
     private const val REQUEST_ONESHOT = 7314
     private const val REQUEST_PERIODIC = 7315
 
     fun scheduleRestart(context: Context, delayMs: Long) {
-        if (!TaskBarStore.isWanted(context) || !Settings.canDrawOverlays(context)) return
+        if (!TaskBarOverlayService.canRun(context)) return
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         try {
-            alarm.setWindow(
+            alarm.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 System.currentTimeMillis() + delayMs.coerceAtLeast(1_000L),
-                ONE_SHOT_WINDOW_MS,
                 pending(context, REQUEST_ONESHOT),
             )
         } catch (error: Throwable) {
@@ -72,7 +69,7 @@ internal object TaskBarRestartScheduler {
     }
 
     fun ensurePeriodic(context: Context) {
-        if (!TaskBarStore.isWanted(context) || !Settings.canDrawOverlays(context)) {
+        if (!TaskBarOverlayService.canRun(context)) {
             cancel(context)
             return
         }

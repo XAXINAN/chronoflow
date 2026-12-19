@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useShareIntentContext } from 'expo-share-intent';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import type { PickedAttachment } from '../../shared/services/attachments';
+import type { SharedImage } from '../../shared/domain/sharedImage';
 
 type IncomingShareHandlers = {
   token: string | null;
-  onEvent: (shared: PickedAttachment) => void;
-  onTodo: (shared: PickedAttachment) => void;
+  onEvent: (shared: SharedImage) => void;
+  onTodo: (shared: SharedImage) => void;
 };
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -41,7 +41,7 @@ export function useIosIncomingShare(handlers: IncomingShareHandlers): void {
       }]);
       return;
     }
-    const shared: PickedAttachment = {
+    const shared: SharedImage = {
       uri: file.path,
       name: file.fileName || `screenshot-${Date.now()}.jpg`,
       mimeType: file.mimeType,
@@ -50,7 +50,7 @@ export function useIosIncomingShare(handlers: IncomingShareHandlers): void {
     busy.current = true;
     Alert.alert(
       '收到截图',
-      `把「${shared.name}」作为附件添加到？`,
+      `把「${shared.name}」识别并添加为？`,
       [
         {
           text: '取消',

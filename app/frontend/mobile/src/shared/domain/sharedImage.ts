@@ -4,7 +4,13 @@ export type SharedImage = {
   name: string;
   mimeType: string;
   size: number;
+  /** 供识别接口使用的压缩副本；原图仍通过 uri 上传为附件。 */
+  recognitionUri?: string;
+  recognitionMimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
+  recognitionSize?: number;
 };
+
+const RECOGNITION_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 /**
  * 解析原生分享模块返回的 JSON。只接受本地 file:// 图片，避免把外部 URI
@@ -24,10 +30,23 @@ export function parseSharedImagePayload(raw: string | null | undefined): SharedI
   if (typeof item.name !== 'string' || !item.name.trim()) return null;
   if (typeof item.mimeType !== 'string' || !item.mimeType.startsWith('image/')) return null;
   if (!Number.isSafeInteger(item.size) || (item.size as number) <= 0) return null;
-  return {
+  const result: SharedImage = {
     uri: item.uri,
     name: item.name.trim(),
     mimeType: item.mimeType,
     size: item.size as number,
   };
+  if (
+    typeof item.recognitionUri === 'string'
+    && item.recognitionUri.startsWith('file://')
+    && typeof item.recognitionMimeType === 'string'
+    && RECOGNITION_MIMES.has(item.recognitionMimeType)
+    && Number.isSafeInteger(item.recognitionSize)
+    && (item.recognitionSize as number) > 0
+  ) {
+    result.recognitionUri = item.recognitionUri;
+    result.recognitionMimeType = item.recognitionMimeType as SharedImage['recognitionMimeType'];
+    result.recognitionSize = item.recognitionSize as number;
+  }
+  return result;
 }

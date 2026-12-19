@@ -8,6 +8,15 @@ export type PendingTaskBarCompletion = {
   id: number;
 };
 
+export type TaskBarDisplayModes = {
+  desktopEnabled: boolean;
+  statusEnabled: boolean;
+  configured: boolean;
+  userStopped: boolean;
+  running: boolean;
+  overlayPermission: boolean;
+};
+
 type NativeTaskBar = {
   update(payloadJson: string): Promise<boolean>;
   clear(): Promise<boolean>;
@@ -15,10 +24,17 @@ type NativeTaskBar = {
   requestOverlayPermission(): Promise<boolean>;
   hasUsageAccess(): Promise<boolean>;
   requestUsageAccess(): Promise<boolean>;
-  startOverlay(): Promise<boolean>;
+  isIgnoringBatteryOptimizations(): Promise<boolean>;
+  requestIgnoreBatteryOptimizations(): Promise<boolean>;
+  openBackgroundSettings(): Promise<boolean>;
+  getDisplayModes(): Promise<TaskBarDisplayModes>;
+  setDisplayModes(desktopEnabled: boolean, statusEnabled: boolean, userInitiated: boolean): Promise<boolean>;
+  startOverlay(userInitiated: boolean): Promise<boolean>;
   stopOverlay(): Promise<boolean>;
   isOverlayRunning(): Promise<boolean>;
-  consumeUserStopped(): Promise<boolean>;
+  isUserStopped(): Promise<boolean>;
+  getLockScreenPrivacy(): Promise<boolean>;
+  setLockScreenPrivacy(hideTitles: boolean): Promise<boolean>;
   pendingCompletions(): Promise<string>;
   ackCompletions(keysJson: string): Promise<boolean>;
   diagnostics(): Promise<Record<string, unknown>>;
@@ -60,8 +76,39 @@ export async function requestTaskBarUsageAccess() {
   return native ? native.requestUsageAccess() : false;
 }
 
-export async function startTaskBarOverlay() {
-  return native ? native.startOverlay() : false;
+export async function isTaskBarIgnoringBatteryOptimizations() {
+  return native ? native.isIgnoringBatteryOptimizations() : false;
+}
+
+export async function requestTaskBarIgnoreBatteryOptimizations() {
+  return native ? native.requestIgnoreBatteryOptimizations() : false;
+}
+
+export async function openTaskBarBackgroundSettings() {
+  return native ? native.openBackgroundSettings() : false;
+}
+
+export async function getTaskBarDisplayModes(): Promise<TaskBarDisplayModes> {
+  if (!native) {
+    return {
+      desktopEnabled: false,
+      statusEnabled: false,
+      configured: false,
+      userStopped: false,
+      running: false,
+      overlayPermission: false,
+    };
+  }
+  return native.getDisplayModes();
+}
+
+export async function setTaskBarDisplayModes(desktopEnabled: boolean, statusEnabled: boolean, userInitiated = true) {
+  if (!native) return false;
+  return native.setDisplayModes(desktopEnabled, statusEnabled, userInitiated);
+}
+
+export async function startTaskBarOverlay(userInitiated = false) {
+  return native ? native.startOverlay(userInitiated) : false;
 }
 
 export async function stopTaskBarOverlay() {
@@ -73,8 +120,17 @@ export async function isTaskBarOverlayRunning() {
   return native ? native.isOverlayRunning() : false;
 }
 
-export async function consumeTaskBarUserStopped() {
-  return native ? native.consumeUserStopped() : false;
+export async function isTaskBarUserStopped() {
+  return native ? native.isUserStopped() : false;
+}
+
+export async function getTaskBarLockScreenPrivacy() {
+  return native ? native.getLockScreenPrivacy() : false;
+}
+
+export async function setTaskBarLockScreenPrivacy(hideTitles: boolean) {
+  if (!native) return false;
+  return native.setLockScreenPrivacy(hideTitles);
 }
 
 export async function readPendingTaskBarCompletions(): Promise<PendingTaskBarCompletion[]> {

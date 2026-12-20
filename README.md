@@ -4,8 +4,8 @@
 
 | 模块 | 目录 | 职责 |
 | --- | --- | --- |
-| 移动端 | `app/frontend/mobile` | 日历、日程、待办、账户和租户申请 |
-| 管理后台 | `app/frontend/admin` | 平台、租户、组织及人员管理 |
+| 移动端 | `app/frontend/mobile` | 日历、日程、待办和账户 |
+| 管理后台 | `app/frontend/admin` | 平台管理员、个人账户及审计管理 |
 | 业务 API | `app/backend/java` | 账户、认证、日程、待办及管理 API |
 | AI API | `app/backend/python` | 日程与待办快捷识别 |
 | 基础设施 | `infra` | PostgreSQL、杭州 Compose 与 Nginx 配置 |

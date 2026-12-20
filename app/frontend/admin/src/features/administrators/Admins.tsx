@@ -42,6 +42,4 @@ export function Admins({ me }: { me: AdminMe }) {
 const ROLE_LABELS: Record<string, string> = {
   super_admin: '超级管理员',
   platform_admin: '平台管理员',
-  tenant_admin: '租户管理员',
-  department_admin: '部门管理员',
 };

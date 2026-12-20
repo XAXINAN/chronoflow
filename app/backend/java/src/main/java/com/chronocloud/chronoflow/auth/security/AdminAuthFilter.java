@@ -30,7 +30,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.equals("/admin/login") || !(path.startsWith("/admin/")
-                || path.startsWith("/platform/") || path.startsWith("/tenant/"));
+                || path.startsWith("/platform/"));
     }
 
     @Override
@@ -64,7 +64,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 UserAuthFilter.invalidToken(response);
                 return;
             }
-            if (!"super_admin".equals(account.role()) && !"tenant_admin".equals(account.role())) {
+            if (!"super_admin".equals(account.role())) {
                 UserAuthFilter.writeError(response, 403, "当前账号没有管理权限");
                 return;
             }
@@ -82,13 +82,6 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 // last disable/credential change even after re-enabling.
                 UserAuthFilter.invalidToken(response);
                 return;
-            }
-            if (account.tenantId() != null) {
-                var tenant = mapper.tenant(account.tenantId());
-                if (tenant == null || tenant.disabled() || tenant.legacy()) {
-                    UserAuthFilter.writeError(response, 403, "所属租户已停用，请联系平台管理员");
-                    return;
-                }
             }
         } catch (DataAccessException exception) {
             SecurityContextHolder.clearContext();

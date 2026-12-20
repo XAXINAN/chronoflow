@@ -55,7 +55,7 @@ export function useAdmins({ me }: { me: AdminMe }) {
       body: disabling
         ? <p>停用后该账号将立即失去平台管理后台的访问权限，无法再登录。此操作会写入审计日志。</p>
         : <p>恢复后该账号可重新登录平台管理后台。此操作会写入审计日志。</p>,
-      // 与账号/租户停用保持一致：必须填写原因，否则审计无法追溯。
+      // 与账号停用保持一致：必须填写原因，否则审计无法追溯。
       requireReason: true,
       reasonLabel: `${disabling ? '停用' : '恢复'}原因（必填，将写入审计）`,
       confirmText: disabling ? '确认停用' : '确认恢复',

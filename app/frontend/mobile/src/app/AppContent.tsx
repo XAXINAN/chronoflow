@@ -20,13 +20,17 @@ import { useSystemCalendar } from '../features/calendar/useSystemCalendar';
 import { useIncomingShare } from '../features/share/useIncomingShare';
 import { useWidgetInteractions } from '../features/widget/useWidgetInteractions';
 import { pinWidget } from '../features/widget/pinWidget';
+import { WidgetSettingsScreen } from '../features/widget/WidgetSettingsScreen';
+import { SystemCalendarSettingsScreen } from '../features/calendar/SystemCalendarSettingsScreen';
 import { useProfileController } from '../features/profile/useProfileController';
 import { RealNameDialogs } from '../features/profile/RealNameDialogs';
 import { useLoginController } from '../features/auth/useLoginController';
 import { useAppUpdateController } from '../features/updates/useAppUpdateController';
 import { updateSupported } from '../features/updates/softwareUpdateModule';
 import type { ProfileSubpage } from './useAppNavigation';
-import { useAppDialog } from '../shared/components/AppDialog';
+import { AppDialogBridge, AppDialogProvider, useAppDialog } from '../shared/components/AppDialog';
+import type { DialogApi } from '../shared/components/AppDialog';
+import { eventImportHasChanges, todoImportHasChanges } from '../features/calendar/calendarImportDraft';
 import { KeyboardAwareScrollView } from '../shared/components/KeyboardAwareScrollView';
 import { AttachmentField } from '../shared/components/AttachmentField';
 import { QuickEntry } from '../shared/components/QuickEntry';
@@ -49,10 +53,6 @@ import { pauseUpdate } from '../features/updates/softwareUpdateModule';
 import { boundDownloadStatus } from '../features/updates/updateBinding';
 import { DefaultAvatar, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from '../features/profile/ProfilePages';
 import { UserAvatar } from '../shared/components/UserAvatar';
-import { AvatarPage } from '../features/profile/AvatarPage';
-import { OrganizationPage } from '../features/organizations/OrganizationPage';
-import { useOrganizationCalendar } from '../features/organizations/useOrganizationCalendar';
-import { hiddenOrganizationsKey, visibleOrganizationContent } from '../features/organizations/organizationCalendar';
 import { useTaskBar } from '../features/taskbar/useTaskBar';
 import { TaskBarSettingsScreen } from '../features/taskbar/TaskBarSettingsScreen';
 import { TaskBarHelpScreen } from '../features/taskbar/TaskBarHelpScreen';
@@ -60,7 +60,6 @@ import { useMapConsent } from '../features/maps/useMapConsent';
 import { MAP_CONSENT_KEY } from '../features/maps/mapConsent';
 import type { MapEntry } from '../features/maps/mapConsent';
 import { EVENT_NOTES_MAX_LENGTH } from '../shared/domain/limits';
-import type { OrganizationTodo } from '../features/organizations/organizationCalendar';
 import { PersonalPasswordPage } from '../features/security/PersonalPasswordPage';
 type DraftKind = 'event' | 'todo';
 import type { SharedImage } from '../shared/domain/sharedImage';
@@ -102,8 +101,8 @@ const APP_FILING_NUMBER = (process.env.EXPO_PUBLIC_APP_FILING_NUMBER || '').trim
 const LEGAL_PAGE_URLS: Record<LegalPage, string> = { privacy: PRIVACY_POLICY_URL, terms: USER_TERMS_URL, childPrivacy: CHILD_PRIVACY_URL, filing: MIIT_QUERY_URL };
 const LEGAL_PAGE_TITLES: Record<LegalPage, string> = { privacy: '隐私政策', terms: '用户协议', childPrivacy: '儿童隐私保护规则', filing: '工信部备案查询' };
 
-function ToolbarGlyph({ name, color = '#242424' }: { name: 'history' | 'new' | 'home' | 'stats' | 'todo' | 'organization' | 'profile'; color?: string }) {
-  const names = { history: 'menu', new: 'square-edit-outline', home: 'home-outline', stats: 'chart-bar', todo: 'format-list-checkbox', organization: 'account-group-outline', profile: 'account-outline' } as const;
+function ToolbarGlyph({ name, color = '#242424' }: { name: 'history' | 'new' | 'home' | 'stats' | 'todo' | 'profile'; color?: string }) {
+  const names = { history: 'menu', new: 'square-edit-outline', home: 'home-outline', stats: 'chart-bar', todo: 'format-list-checkbox', profile: 'account-outline' } as const;
   return <MaterialDesignIcons name={names[name]} size={23} color={color} />;
 }
 
@@ -124,6 +123,7 @@ function DeleteGlyph({ color = '#c93b32' }: { color?: string }) {
 
 export function AppContent({ onSessionCleared, skipSessionRestore }: { onSessionCleared: (skipRestore: boolean) => void; skipSessionRestore: boolean }) {
   const Alert = useAppDialog();
+  const todoModalDialog = useRef<DialogApi | null>(null);
   const insets = useSafeAreaInsets();
   const [token, setTokenState] = useState<string | null>(null);
   const currentToken = useRef<string | null>(null);
@@ -146,25 +146,30 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [resumeConsentPrompt, setResumeConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const [deletePromptVisible, setDeletePromptVisible] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const { events, todos, account, setAccount, load, clear } = useUserData(token);
+  const { events, todos, account, setAccount, load, clear, fetching: userDataFetching } = useUserData(token);
   useWidgetInteractions(token, account?.id ?? null, load);
   const systemCalendar = useSystemCalendar(events, todos, account?.id ?? null);
-  const organizationCalendar = useOrganizationCalendar(token, account?.id);
-  const taskBarOrganizationItems = useMemo(
-    () => visibleOrganizationContent(organizationCalendar.items, new Set(organizationCalendar.hidden)),
-    [organizationCalendar.hidden, organizationCalendar.items],
-  );
-  // 任务条上完成的组织待办必须同时刷新组织数据，否则本地快照会把刚完成的条目又送回来。
-  const reloadTaskBarData = useCallback(async (activeToken: string) => {
-    await Promise.all([load(activeToken), organizationCalendar.refresh()]);
-  }, [load, organizationCalendar.refresh]);
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const pullInFlight = useRef(false);
+  const refreshLists = useCallback(async (scope: 'personal' | 'calendar') => {
+    if (!token || pullInFlight.current || userDataFetching) return;
+    pullInFlight.current = true;
+    setPullRefreshing(true);
+    try {
+      await load(token);
+    } catch {
+      Alert.alert('刷新失败', '请检查网络后重试');
+    } finally {
+      pullInFlight.current = false;
+      setPullRefreshing(false);
+    }
+  }, [Alert, token, userDataFetching, load]);
   const taskBar = useTaskBar({
     token,
     userId: account?.id,
     events,
     todos,
-    organizationItems: taskBarOrganizationItems,
-    reload: reloadTaskBarData,
+    reload: load,
   });
   // 会话失效回调只注册一次；用 ref 拿到当前登录态对应的 shutdown，避免旧闭包里
   // token/userId 为空而漏掉待提交勾选和账号开关清理。
@@ -177,7 +182,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments: todoAttachments, attachmentBusy: todoAttachmentBusy, attachmentProgress: todoAttachmentProgress, addAttachments: addTodoAttachments, addQuickAttachments: addTodoQuickAttachments, addSharedAttachment: addTodoSharedAttachment, removeAttachment: removeTodoAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openDraftTodo, applyDraftTodoRecognition, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = useTodoController(token, todos, load);
   const [selected, setSelected] = useState(new Date()); const [month, setMonth] = useState(new Date());
   const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addQuickAttachments: addEventQuickAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition } = useEventController(token, events, selected, load);
-  const { tab, profileSubpage, organizationSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, openDeepLink, goBack, resetNavigation } = useAppNavigation(
+  const { tab, profileSubpage, calendarSubpage, navigationDirection, title: routeHeading, showBack, navigateToRoute, navigateTab, openDeepLink, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
   function handleIncomingShare(kind: DraftKind, shared: SharedImage) {
@@ -191,13 +196,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     onEvent: shared => { void handleIncomingShare('event', shared); },
     onTodo: shared => { void handleIncomingShare('todo', shared); },
   });
-  useEffect(() => {
-    if (token && account?.id != null && (tab === '日历' || tab === '组织')) void organizationCalendar.refresh();
-  }, [tab, token, account?.id, organizationCalendar.refresh]);
-
   // 任务条/通知通过 chronoflow:// 深链打开指定模块，不再沿用上一次停留的页面。
   const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkTarget | null>(null);
-  const [focusedOrganizationTodoId, setFocusedOrganizationTodoId] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
     const handleUrl = (url: string | null | undefined) => {
@@ -213,8 +213,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     if (!pendingDeepLink || !token || account?.id == null) return;
     const target = pendingDeepLink;
     const focus = target.focus;
-    // 组织日程需要等组织分页数据回来后再按 id 定位，避免只跳到默认月份。
-    if (focus?.source === 'organization' && focus.kind === 'event' && !organizationCalendar.ready && !organizationCalendar.error) return;
     setPendingDeepLink(null);
     const applyDate = (value: string | Date | null) => {
       const date = value instanceof Date ? value : value ? dateFromKey(value) : null;
@@ -240,23 +238,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           openEditor(event);
           return;
         }
-      } else {
-        const content = organizationCalendar.items.find(item => item.id === focus.id && item.kind === 'event');
-        if (content?.scheduledAt) {
-          applyDate(new Date(content.scheduledAt));
-          openDeepLink({ tab: '日历' });
-          openOrganizationEvent({
-            id: -content.id,
-            user_id: 0,
-            title: content.title,
-            start_at: content.scheduledAt,
-            notes: content.notes,
-            recurrence: null,
-            skipped_dates: [],
-            organization_name: content.organizationName,
-          });
-          return;
-        }
       }
     } else if (focus?.kind === 'todo') {
       if (focus.source === 'personal') {
@@ -265,34 +246,23 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         if (todo) openTodoEditor(todo);
         return;
       }
-      setFocusedOrganizationTodoId(focus.id);
-      openDeepLink({ tab: '组织', organizationSubpage: 'todos' });
-      return;
     }
 
-    setFocusedOrganizationTodoId(null);
     openDeepLink(target.route);
-  }, [pendingDeepLink, token, account?.id, events, todos, organizationCalendar.items, organizationCalendar.ready, organizationCalendar.error, openDeepLink, openEditor, openTodoEditor]);
-  useEffect(() => {
-    if (tab === '组织' && organizationSubpage === 'todos') return;
-    const waitingOrganizationTodo = pendingDeepLink?.focus?.source === 'organization'
-      && pendingDeepLink.focus.kind === 'todo';
-    if (!waitingOrganizationTodo) setFocusedOrganizationTodoId(null);
-  }, [tab, organizationSubpage, pendingDeepLink]);
+  }, [pendingDeepLink, token, account?.id, events, todos, openDeepLink, openEditor, openTodoEditor]);
   // 统一的页面身份：同一层级的所有页面共用同一套转场，不再各模块各写一份。
   const windowDimensions = useWindowDimensions();
   const screenWidth = windowDimensions.width;
-  // 只有 4 个主页面（日历 / 待办 / 组织 / 我的，且无任何子页面）显示底部 tab 栏。
-  // 进入任一子页面（设置、个人资料、组织子页…）或日程编辑时都不显示。
+  // 只有 4 个主页面（日历 / 待办 / 我的，且无任何子页面）显示底部 tab 栏。
+  // 进入任一子页面（设置、个人资料…）或日程编辑时都不显示。
   // 底部 tab 栏仅在这 5 个主页面显示；「统计」是从日历进入的独立页面，不算主页面。
-  const PRIMARY_TABS: ReadonlyArray<string> = ['日历', '待办', '组织', '我的'];
+  const PRIMARY_TABS: ReadonlyArray<string> = ['日历', '待办', '我的'];
   const isSubpageRoute = !PRIMARY_TABS.includes(tab)
-    || Boolean(profileSubpage || organizationSubpage || calendarSubpage)
+    || Boolean(profileSubpage || calendarSubpage)
     || editor;
   const routeKey = [
     tab,
     profileSubpage ?? '',
-    organizationSubpage ?? '',
     calendarSubpage ?? '',
     editor ? '日程编辑' : '',
   ].join('|');
@@ -307,7 +277,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       profileScrollRef.current?.scrollTo({ y: 0, animated: false });
     }
   }, [profileSubpage]);
-  const { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, emailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, setEmailCodeSent, avatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, currentPhoneCooldown, newPhoneCooldown, realNameModal, setRealNameModal, setRealName, setIdNumber, setMetaInfo, realNameBusy, realNameWebVisible, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, refreshRealNameStatus } = profileController;
+  const { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, emailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, setEmailCodeSent, avatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, currentPhoneCooldown, newPhoneCooldown, realNameModal, setRealNameModal, setRealName, setIdNumber, setMetaInfo, realNameBusy, realNameWebVisible, requestEmailBindingCode, bindEmail, changeAvatar, updateNickname, requestPhoneChangeCode, changePhone, refreshRealNameStatus } = profileController;
+  const [avatarChoiceOpen, setAvatarChoiceOpen] = useState(false);
   function navigateProfileSubpage(nextPage: ProfileSubpage) {
     if (nextPage === '昵称修改') {
       setNicknameDraft(account?.nickname || (account?.phone ? `${account.phone.slice(-4)}用户` : ''));
@@ -423,22 +394,20 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         Alert.alert('本地清理未完成', '当前界面已退出，但部分本地数据未能清除，请检查设备存储。');
     }
   }
-  async function clearLocalSession(clearConsent = false, deleteUserPreferences = false) {
+  async function clearLocalSession(clearConsent = false) {
     // 必须在 setToken(null) 之前启动：shutdown 需要旧 token 提交悬浮条上的离线勾选。
     const taskBarShutdown = taskBarShutdownRef.current().catch(() => undefined);
     sessionGeneration.current++;
     setBooting(true);
-    const preferenceWrites = organizationCalendar.stopPreferenceWrites();
     setToken(null);
     clear();
     resetNavigation();
     // 撤回 / 退出时同时收回地图同意，下次进入重新说明。
     void mapConsent.withdraw();
     const keysToRemove = [MAP_CONSENT_KEY];
-    if (deleteUserPreferences && account?.id != null) keysToRemove.push(hiddenOrganizationsKey(account.id));
     if (clearConsent) keysToRemove.push(LEGAL_CONSENT_KEY, CHILD_PRIVACY_CONSENT_KEY, AGE_GROUP_KEY);
     const result = await clearPersistedSession(removeSessionToken, async () => {
-      await Promise.all([preferenceWrites, taskBarShutdown]);
+      await taskBarShutdown;
       await AsyncStorage.multiRemove(keysToRemove);
     });
     setPhone(''); setCode(''); setError(''); setCodeMessage(''); setCodeCooldown(0);
@@ -485,7 +454,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     setDeleteBusy(true);
     try {
       await deleteAccount(token);
-      const result = await clearLocalSession(true, true);
+      const result = await clearLocalSession(true);
       Alert.alert('已撤回并注销', result.tokenCleared && result.preferencesCleared
         ? '账号已注销，关联账号数据已删除；依法需要保留的信息除外。'
         : '账号已注销，但部分本地数据未能清除，请检查设备存储。');
@@ -520,12 +489,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       setPermissionsBusy(false);
     }
   }
-  async function toggleOrganizationTodo(todo: OrganizationTodo, completed: boolean) {
-    try { await organizationCalendar.completeTodo(todo, completed); }
-    catch (error) { Alert.alert('组织待办更新失败', error instanceof Error ? error.message : '请稍后重试'); }
-  }
-  // 同时用于新建与编辑：editingTodo 为空时创建，否则更新该条待办。
-  const calendarEvents = useMemo(() => [...events, ...organizationCalendar.events], [events, organizationCalendar.events]);
+  const calendarEvents = events;
   const currentItems = useMemo(() => getOccurrences(calendarEvents, selected), [calendarEvents, selected]);
   // 搜索词防抖 200ms；小写化只做一次，避免每个字段每次按键都重复转换。
   const searchText = useDebouncedValue(searchQuery, 200).trim().toLocaleLowerCase();
@@ -540,7 +504,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // 预建小写索引：数据变化时才重建，按键只做 includes()。
   const eventSearchIndex = useMemo(() => calendarEvents.map(event => ({
     event,
-    haystack: [event.title, event.notes, event.place_name, event.address, event.organization_name]
+    haystack: [event.title, event.notes, event.place_name, event.address]
       .filter((value): value is string => typeof value === 'string')
       .map(value => value.toLocaleLowerCase())
       .join('\u0000'),
@@ -560,10 +524,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     () => (searchText ? todoSearchIndex.filter(entry => entry.haystack.includes(searchText)).map(entry => entry.todo) : []),
     [todoSearchIndex, searchText],
   );
-  const visibleEvents = (searchText ? eventSearchResults : currentItems).filter(event => event.organization_name == null);
-  function openOrganizationEvent(event: EventItem) {
-    Alert.alert(event.title, [event.organization_name ? `来自 ${event.organization_name}` : '', new Date(event.start_at).toLocaleString('zh-CN'), event.notes || '', '组织日程由管理员维护。'].filter(Boolean).join('\n'));
-  }
+  const visibleEvents = (searchText ? eventSearchResults : currentItems);
   const allVisibleSelected = visibleEvents.length > 0 && visibleEvents.every(event => selectedEventIds.has(event.id));
   function toggleAllVisibleEvents() {
     if (bulkDeleting || !visibleEvents.length) return;
@@ -618,7 +579,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     setDeleteBusy(true);
     try {
       await deleteAccount(token);
-      const result = await clearLocalSession(false, true);
+      const result = await clearLocalSession();
       let ageCleared = true;
       try { await AsyncStorage.removeItem(AGE_GROUP_KEY); } catch { ageCleared = false; }
       setAgeConfirmed(false);
@@ -652,14 +613,13 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   // Android 状态栏高度：SafeAreaView 用 paddingTop 预留后，KAV 的 frame.y 会包含这段。
   const statusBarOffset = Platform.OS === 'android' ? Math.max(insets.top, NativeStatusBar.currentHeight ?? 0) : 0;
   const RootSafeAreaView = Platform.OS === 'android' ? View : SafeAreaView;
-  return <RootSafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: statusBarOffset, paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !(tab === '组织' && organizationSubpage) && !editor && <View style={styles.appHeader}>
+  return <RootSafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: statusBarOffset, paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !editor && <View style={styles.appHeader}>
     {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color="#6b6b6b" /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput}/>{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color="#6b6b6b" /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color="#666666" /></Pressable></View>}
     {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
-    {tab === '组织' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>组织</Text></View>}
     {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color="#242424" /></Pressable>}
   </View>}
     <View style={{ flex: 1 }}>
-    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onBatchSaved={async saved => {
+    {tab === '日历' ? (editor ? <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onRemove={removeEventAttachment} onBatchSaved={async saved => {
         for (const item of saved) await syncEventToSystemCalendar(item);
         if (saved.some(item => item.reminder_minutes != null)) {
           try {
@@ -677,7 +637,6 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         const recognizedStart = quickEntryLocalValue(draft.time, startAt);
         if (recognizedStart) setStartAt(recognizedStart);
         if (draft.notes) setNotes(draft.notes);
-        if (draft.place_name) { setPlaceText(draft.place_name); setPlace(null); setPlaceSearchOpen(false); }
         if (draft.address) setManualAddress(draft.address);
       }} /><Text style={styles.formLabel}>日程名称 <Text style={{ color: '#d43838' }}>*</Text></Text><TextInput value={title} onChangeText={setTitle} placeholder="日程名称" style={styles.formInput} />
       <Text style={styles.formLabel}>日期和时间 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startDate')}><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{startDateLabel}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startTime')}><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{startTimeLabel}</Text></Pressable></View>
@@ -685,7 +644,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
       <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
       {editor && mapConsent.accepted && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
-      {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <Text style={{ padding: 12, color: '#888' }}>搜索中…</Text>}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>暂无搜索结果</Text>}</ScrollView>}
+      {placeSearchOpen && !!placeText.trim() && mapConsent.accepted && (placeResults.length > 0 || placeSearchError || placeSearching || placeSearchComplete) && <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ maxHeight: 220, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6e6e6', borderRadius: 10, marginTop: 4 }}>{placeResults.map((result, index) => <Pressable key={`${result.latitude}-${result.longitude}-${index}`} onPress={() => { setPlace(result); setPlaceText(result.name); setPlaceSearchOpen(false); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); }} style={{ padding: 12, borderBottomWidth: index === placeResults.length - 1 ? 0 : 1, borderColor: '#eee' }}><Text>{result.name}</Text>{!!result.address && <Text style={{ color: '#888', marginTop: 3 }} numberOfLines={1}>{result.address}</Text>}</Pressable>)}{placeSearching && <ActivityIndicator color="#242424" accessibilityLabel="加载中" style={{ padding: 12 }} />}{placeSearchError && <Text style={{ padding: 12, color: '#888' }}>搜索暂不可用，请尝试使用地图选点</Text>}{placeSearchComplete && !placeSearching && !placeSearchError && placeResults.length === 0 && <Text style={{ padding: 12, color: '#888' }}>暂无搜索结果</Text>}</ScrollView>}
       <Text style={styles.formLabel}>详细地址</Text><TextInput value={manualAddress} onChangeText={setManualAddress} placeholder="门牌号、楼栋等" style={styles.formInput} />
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>重复</Text><Text style={styles.helper}>{repeat ? `每 ${repeatEvery || '1'} ${({ day: '天', week: '周', month: '月', year: '年' } as const)[repeatUnit]}重复` : '不重复'}</Text></View><Pressable onPress={() => setRepeat(!repeat)} style={[styles.switch, repeat && styles.switchOn]}><View style={[styles.switchKnob, repeat && styles.switchKnobOn]} /></Pressable></View>
       {repeat && <View style={styles.recurBox}><Text style={styles.helper}>每隔 <Text style={{ color: '#d43838' }}>*</Text></Text><View style={styles.recurRow}><TextInput value={repeatEvery} onChangeText={setRepeatEvery} keyboardType="number-pad" style={[styles.formInput, { width: 70, textAlign: 'center' }]} />{(['day', 'week', 'month', 'year'] as const).map((unit, i) => <Pressable key={unit} onPress={() => setRepeatUnit(unit)} style={[styles.unitChip, repeatUnit === unit && styles.unitChipActive]}><Text style={[styles.unitText, repeatUnit === unit && styles.unitTextActive]}>{['天', '周', '月', '年'][i]}</Text></Pressable>)}</View>
@@ -717,34 +676,27 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           </View>
         </>}
       </View>}
-      <View style={styles.attachmentSection}>
-      <View style={styles.attachmentSectionHeader}><View><Text style={styles.attachmentSectionTitle}>附件</Text></View><Text style={styles.attachmentSectionCount}>{eventAttachments.length} / {ATTACHMENT_MAX_COUNT}</Text></View>
       <AttachmentField token={token} attachments={eventAttachments} busy={eventAttachmentBusy}
-        progress={eventAttachmentProgress}
-        onAddImages={() => void addEventAttachments('images')}
-        onTakePhoto={() => void addEventAttachments('camera')}
-        onAddFiles={() => void addEventAttachments('documents')}
+        progress={eventAttachmentProgress} onAdd={() => void addEventAttachments('documents')}
         onRemove={removeEventAttachment} />
-
-      </View>
-      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View> : <CalendarScreen events={calendarEvents} currentItems={currentItems} eventSearchResults={eventSearchResults}
+      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving || systemCalendar.busy} onPress={() => { if (eventImportHasChanges(editing, { title, startAt, notes, placeText, address: manualAddress, place, repeat, repeatEvery, repeatUnit, endType, endValue })) { Alert.alert('请先保存修改'); return; } void systemCalendar.addSelected([editing], []); }} accessibilityRole="button" accessibilityLabel="导入系统日历" style={styles.navItem}><MaterialDesignIcons name="calendar-import" size={23} color="#6b6b6b" /><Text style={styles.navText}>导入日历</Text></Pressable><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View> : <CalendarScreen events={calendarEvents} currentItems={currentItems} eventSearchResults={eventSearchResults}
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
       selectedEventIds={selectedEventIds} bulkSelecting={bulkSelecting} bulkDeleting={bulkDeleting}
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
-      toggleEventSelection={toggleEventSelection} openEditor={openEditor} openOrganizationEvent={openOrganizationEvent} organizationLoadError={organizationCalendar.error} retryOrganizations={() => void organizationCalendar.refresh()} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
+      toggleEventSelection={toggleEventSelection} openEditor={openEditor} refreshing={pullRefreshing} onRefresh={() => void refreshLists('calendar')} />) : tab === '统计' ? <StatisticsScreen events={events} todos={todos} refreshing={pullRefreshing} onRefresh={() => void refreshLists('personal')} /> : tab === '待办' ? <TodoScreen todos={todos} todoBulkSelecting={todoBulkSelecting} todoBulkDeleting={todoBulkDeleting}
       selectedTodoIds={selectedTodoIds} startTodoSelection={startTodoSelection} toggleTodoSelection={toggleTodoSelection}
-      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} /> : tab === '组织' ? <>{organizationSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}<KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"><OrganizationPage token={sessionToken} page={organizationSubpage} focusedTodoId={focusedOrganizationTodoId} onOpenPage={page => navigateToRoute({ tab: '组织', organizationSubpage: page })} onBack={goBack} organizations={organizationCalendar.organizations} hiddenOrganizations={organizationCalendar.hidden} onToggleOrganization={organizationCalendar.toggle} refreshCalendar={organizationCalendar.refresh} calendarError={organizationCalendar.error} calendarReady={organizationCalendar.ready} calendarTruncated={organizationCalendar.truncated} organizationTodos={{ todos: organizationCalendar.todos, ready: organizationCalendar.ready, error: organizationCalendar.error, truncated: organizationCalendar.truncated, busy: organizationCalendar.todoBusy }} onToggleOrganizationTodo={toggleOrganizationTodo} /></KeyboardAwareScrollView></> : <>
+      openTodoEditor={openTodoEditor} toggleTodo={toggleTodo} deleteTodo={deleteTodo} refreshing={pullRefreshing} onRefresh={() => void refreshLists('personal')} /> : <>
       {profileSubpage && <View style={styles.profileSubpageHeader}><Pressable onPress={goBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="返回"><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.profileSubpageTitle}>{routeHeading}</Text><View style={{ width: 22 }} /></View>}
-      <KeyboardAwareScrollView ref={profileScrollRef} contentContainerStyle={styles.content}>
+      {profileSubpage === '系统日历' ? <SystemCalendarSettingsScreen refreshing={pullRefreshing} onRefresh={() => void refreshLists('personal')} events={events} todos={todos} busy={systemCalendar.busy} onAdd={systemCalendar.addSelected} /> : <KeyboardAwareScrollView ref={profileScrollRef} contentContainerStyle={styles.content}>
       {!profileSubpage && <>
-      <View style={styles.profileHero}>
-        <UserAvatar url={account?.avatar_url} size={48} boxSize={70} />
+      <Pressable style={styles.profileHero} onPress={() => navigateProfileSubpage('个人资料')} accessibilityRole="button" accessibilityLabel="个人资料">
+        <Pressable accessibilityRole="button" accessibilityLabel="更换头像" onPress={event => { event.stopPropagation(); if (!avatarBusy) setAvatarChoiceOpen(true); }}><UserAvatar url={account?.avatar_url} size={48} boxSize={70} /></Pressable>
         <View style={styles.profileHeroDetails}>
           <Text style={styles.profileName}>{account?.nickname || (account?.phone ? `${account.phone.slice(-4)}用户` : '时纪流用户')}</Text>
-          <Text style={styles.profilePhone}>{account?.phone || '账号信息加载中'}</Text>
+          <Text style={styles.profilePhone}>{account?.phone || ''}</Text>
           <Text style={styles.profileId}>账号 ID：{account?.id ?? '—'}</Text>
         </View>
-      </View>
+      </Pressable>
       <View style={styles.settingsActionGroupSingle}>
         <NavRow icon="crown-outline" label="会员" onPress={() => navigateProfileSubpage('会员')} />
         <NavRow icon="cog-outline" label="设置" onPress={() => navigateProfileSubpage('设置')} last />
@@ -772,15 +724,16 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
 
         <Text style={styles.profileSectionTitle}>日历与桌面</Text>
         <View style={[styles.settingsActionGroupSingle, { marginTop: 0 }]}>
-          {systemCalendar.available && <NavRow icon="calendar-sync-outline" label="同步到系统日历" value={systemCalendar.busy ? '同步中…' : systemCalendar.enabled ? '已开启' : '未开启'} onPress={() => { void systemCalendar.toggle(); }} />}
-          {Platform.OS === 'android' && <NavRow icon="widgets-outline" label="添加桌面组件" onPress={() => Alert.alert('添加桌面组件', '若桌面没有弹出添加提示，请长按桌面空白处 → 小组件 → 时纪流，把 4×2 组件拖到桌面。', [{ text: '取消', style: 'cancel' }, { text: '尝试一键添加', onPress: () => { void pinWidget(); } }])} />}
-          <NavRow icon="view-dashboard-outline" label="顶部任务条" onPress={() => navigateProfileSubpage('任务条')} last />
+          {systemCalendar.available && <NavRow icon="calendar-sync-outline" label="系统日历同步" onPress={() => navigateProfileSubpage('系统日历')} />}
+          {Platform.OS === 'android' && <NavRow icon="widgets-outline" label="桌面小组件" onPress={() => navigateProfileSubpage('桌面组件')} />}
+          <NavRow icon="view-dashboard-outline" label="悬浮窗与通知" onPress={() => navigateProfileSubpage('任务条')} last />
         </View>
 
         <Text style={styles.profileSectionTitle}>隐私与关于</Text>
         <View style={[styles.settingsActionGroupSingle, { marginTop: 0 }]}>
           <NavRow icon="clipboard-text-outline" label="个人信息清单" onPress={() => navigateProfileSubpage('个人信息清单')} />
           <NavRow icon="share-variant-outline" label="第三方共享清单" onPress={() => navigateProfileSubpage('第三方共享清单')} />
+          <NavRow icon="help-circle-outline" label="帮助" onPress={() => navigateProfileSubpage('帮助')} />
           <NavRow icon="information-outline" label="关于" value={`版本 ${APP_VERSION}`} onPress={() => navigateProfileSubpage('关于')} last />
         </View>
 
@@ -793,6 +746,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
           </Pressable>
         </View>
       </>}
+      {profileSubpage === '桌面组件' && <WidgetSettingsScreen onAdd={() => { void pinWidget().then(opened => { if (!opened) Alert.alert('无法一键添加', '请长按桌面空白处，在小组件中选择时纪流。'); }); }} />}
       {profileSubpage === '账号密码' && !!sessionToken && <PersonalPasswordPage token={sessionToken} onChanged={() => void handleCredentialChange('password-change')} />}
       {profileSubpage === '任务条' && <TaskBarSettingsScreen
         available={taskBar.available}
@@ -813,9 +767,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         onRestart={taskBar.restart}
         onToggleLockScreenPrivacy={taskBar.setLockScreenPrivacy}
         onRetryPending={taskBar.retryPendingCompletions}
-        onOpenHelp={() => navigateProfileSubpage('任务条困惑')}
       />}
-      {profileSubpage === '任务条困惑' && <TaskBarHelpScreen
+      {profileSubpage === '帮助' && <TaskBarHelpScreen
         enabled={taskBar.enabled}
         desktopEnabled={taskBar.desktopEnabled}
         statusEnabled={taskBar.statusEnabled}
@@ -827,18 +780,11 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       />}
       {profileSubpage === '个人资料' && <PersonalProfilePage
         account={account}
-        onEditAvatar={() => navigateProfileSubpage('更换头像')}
+        onEditAvatar={() => { if (!avatarBusy) setAvatarChoiceOpen(true); }}
         onEditNickname={() => navigateProfileSubpage('昵称修改')}
         onEditPhone={() => navigateProfileSubpage('手机号修改')}
         onEditEmail={() => navigateProfileSubpage('邮箱绑定')}
         onRealName={() => navigateProfileSubpage('实名认证')}
-      />}
-      {profileSubpage === '更换头像' && <AvatarPage
-        avatarUrl={account?.avatar_url}
-        busy={avatarBusy}
-        onPickFromLibrary={() => void changeAvatar('library')}
-        onTakePhoto={() => void changeAvatar('camera')}
-        onRemove={requestRemoveAvatar}
       />}
       {profileSubpage === '昵称修改' && <NicknamePage
         draft={nicknameDraft} setDraft={setNicknameDraft}
@@ -961,15 +907,27 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
       </>}
       {profileSubpage === '个人信息清单' && <PrivacyDisclosureScreen kind="collected" />}
       {profileSubpage === '第三方共享清单' && <PrivacyDisclosureScreen kind="shared" />}
-      </KeyboardAwareScrollView>
+      </KeyboardAwareScrollView>}
     </>}
+    {userDataFetching && !pullRefreshing && !editor && !todoComposerOpen && <View pointerEvents="none" accessibilityLabel="加载中" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(245,245,245,0.85)' }]}><ActivityIndicator color={accent} /></View>}
     {tab === '待办' && !todoComposerOpen && <Pressable onPress={() => setTodoComposerOpen(true)} accessibilityRole="button" accessibilityLabel="添加待办" style={[styles.todoFab, { bottom: 20 + insets.bottom + (todoKeyboardVisible ? 0 : 68) }]}><MaterialDesignIcons name="plus" size={28} color="#ffffff" /></Pressable>}
+    <Modal visible={avatarChoiceOpen} transparent animationType="fade" onRequestClose={() => setAvatarChoiceOpen(false)}>
+      <View style={styles.promptBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setAvatarChoiceOpen(false)} accessibilityRole="button" accessibilityLabel="关闭" />
+        <View style={[styles.promptCard, { paddingVertical: 14 }]} accessibilityViewIsModal>
+          <Text style={styles.promptTitle}>更换头像</Text>
+          {([{ label: '相册', icon: 'image-outline', source: 'library' }, { label: '拍照', icon: 'camera-outline', source: 'camera' }] as const).map((option, index) => <Pressable key={option.source} accessibilityRole="button" accessibilityLabel={option.label} onPress={() => { setAvatarChoiceOpen(false); setTimeout(() => { void changeAvatar(option.source); }, Platform.OS === 'ios' ? 300 : 0); }} style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: index === 0 ? StyleSheet.hairlineWidth : 0, borderBottomColor: '#e8e8e8' }}>
+            <MaterialDesignIcons name={option.icon} size={21} color="#555555" /><Text style={{ flex: 1, fontSize: 15, color: '#242424', fontWeight: '500' }}>{option.label}</Text><MaterialDesignIcons name="chevron-right" size={21} color="#aaaaaa" />
+          </Pressable>)}
+        </View>
+      </View>
+    </Modal>
     <Modal visible={todoComposerOpen} animationType="none" onRequestClose={closeTodoComposer}>
-      <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: NativeStatusBar.currentHeight ?? 0, paddingBottom: insets.bottom }]}>
+      <AppDialogProvider><AppDialogBridge target={todoModalDialog}><SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: NativeStatusBar.currentHeight ?? 0, paddingBottom: insets.bottom }]}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.formHeader}><Pressable disabled={todoAdding || todoAttachmentBusy} onPress={closeTodoComposer}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editingTodo ? '编辑待办' : '新建待办'}</Text><Pressable onPress={addTodo} disabled={todoAdding || !newTodo.trim()} accessibilityRole="button" accessibilityLabel="保存待办"><Text style={[styles.saveText, (todoAdding || !newTodo.trim()) && { opacity: 0.4 }]}>{todoAdding ? '保存中…' : '保存'}</Text></Pressable></View>
           <KeyboardAwareScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
-            {todoComposerOpen && <QuickEntry token={token} kind="todo" attachments={todoAttachments} busy={todoAttachmentBusy} onAdd={addTodoQuickAttachments} onApply={draft => {
+            {todoComposerOpen && <QuickEntry token={token} kind="todo" attachments={todoAttachments} busy={todoAttachmentBusy} onAdd={addTodoQuickAttachments} onRemove={removeTodoAttachment} onApply={draft => {
               if (draft.title) setNewTodo(draft.title);
               const due = quickEntryDate(draft.time, todoDueAt ?? new Date());
               if (due) setTodoDueAt(due);
@@ -979,23 +937,22 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
             <View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => { setTodoDateDraft(todoDueAt ?? new Date()); setTodoPickerStep('date'); setTodoDatePickerOpen(true); todoInputRef.current?.blur(); }} accessibilityRole="button" accessibilityLabel="选择待办日期"><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{todoDueAt ? formatChineseDate(todoDueAt) : '选择日期'}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => { setTodoDateDraft(todoDueAt ?? new Date()); setTodoPickerStep('time'); setTodoDatePickerOpen(true); todoInputRef.current?.blur(); }} accessibilityRole="button" accessibilityLabel="选择待办时间"><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{todoDueAt ? `${String(todoDueAt.getHours()).padStart(2, '0')}:${String(todoDueAt.getMinutes()).padStart(2, '0')}` : '选择时间'}</Text></Pressable></View>
             <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><Pressable onPress={() => { todoInputRef.current?.blur(); void requestMap('todo-picker'); }} style={[styles.formInput, { flex: 1, justifyContent: 'center' }]} accessibilityRole="button" accessibilityLabel="选择待办地点"><Text style={{ color: todoPlace ? ink : '#777777' }}>{todoPlace?.name || '选择地点'}</Text></Pressable><Pressable onPress={() => { todoInputRef.current?.blur(); void requestMap('todo-picker'); }} style={{ paddingHorizontal: 15, paddingVertical: 10 }} accessibilityRole="button" accessibilityLabel="打开地图选点"><MapGlyph /></Pressable></View>
             {todoPlace && <Pressable onPress={() => setTodoPlace(null)} accessibilityRole="button"><Text style={styles.helper}>清除地点</Text></Pressable>}
-            <View style={styles.attachmentSection}><View style={styles.attachmentSectionHeader}><View><Text style={styles.attachmentSectionTitle}>附件</Text></View><Text style={styles.attachmentSectionCount}>{todoAttachments.length} / {ATTACHMENT_MAX_COUNT}</Text></View>
-              <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy} progress={todoAttachmentProgress} onAddImages={() => void addTodoAttachments('images')} onTakePhoto={() => void addTodoAttachments('camera')} onAddFiles={() => void addTodoAttachments('documents')} onRemove={removeTodoAttachment} />
-              </View>
+            <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy} progress={todoAttachmentProgress} onAdd={() => void addTodoAttachments('documents')} onRemove={removeTodoAttachment} />
           </KeyboardAwareScrollView>
+          {editingTodo && <View style={styles.bottomNav}><Pressable disabled={todoAdding || systemCalendar.busy} onPress={() => { const dialog = todoModalDialog.current ?? Alert; if (todoImportHasChanges(editingTodo, { title: newTodo, dueAt: todoDueAt, place: todoPlace })) { dialog.alert('请先保存修改'); return; } void systemCalendar.addSelected([], [editingTodo], dialog); }} accessibilityRole="button" accessibilityLabel="导入系统日历" style={styles.navItem}><MaterialDesignIcons name="calendar-import" size={23} color="#6b6b6b" /><Text style={styles.navText}>导入日历</Text></Pressable><Pressable onPress={() => deleteTodo(editingTodo, todoModalDialog.current ?? Alert)} accessibilityRole="button" accessibilityLabel="删除待办" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>删除</Text></Pressable></View>}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </SafeAreaView></AppDialogBridge></AppDialogProvider>
     </Modal>
     {tab === '待办' && todoBulkSelecting ? <View style={styles.bottomNav}>
       <Pressable disabled={todoBulkDeleting} onPress={cancelTodoSelection} accessibilityRole="button" style={styles.navItem}><MaterialDesignIcons name="close" size={23} color="#777777" /><Text style={styles.navText}>取消</Text></Pressable>
       <Pressable disabled={todoBulkDeleting || !todos.length} onPress={toggleAllTodos} accessibilityRole="button" style={[styles.navItem, !todos.length && { opacity: 0.4 }]}><MaterialDesignIcons name="select-all" size={23} color="#777777" /><Text style={styles.navText}>{selectedTodoIds.size === todos.length && todos.length > 0 ? '取消全选' : '全选'}</Text></Pressable>
-      <Pressable disabled={todoBulkDeleting || !selectedTodoIds.size} onPress={confirmBulkCompleteTodos} accessibilityRole="button" accessibilityLabel={`标记选中 ${selectedTodoIds.size} 条待办为已完成`} style={[styles.navItem, (todoBulkDeleting || !selectedTodoIds.size) && { opacity: 0.4 }]}><MaterialDesignIcons name="check-circle-outline" size={23} color="#777777" /><Text style={styles.navText}>完成{todoBulkSelecting && selectedTodoIds.size ? ` (${selectedTodoIds.size})` : ''}</Text></Pressable>
-      <Pressable disabled={todoBulkDeleting || !selectedTodoIds.size} onPress={confirmBulkDeleteTodos} accessibilityRole="button" accessibilityLabel={`删除选中的 ${selectedTodoIds.size} 条待办`} style={[styles.navItem, (todoBulkDeleting || !selectedTodoIds.size) && { opacity: 0.4 }]}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>{todoBulkDeleting ? '删除中…' : `删除${selectedTodoIds.size ? ` (${selectedTodoIds.size})` : ''}`}</Text></Pressable>
+      <Pressable disabled={todoBulkDeleting || !selectedTodoIds.size} onPress={confirmBulkCompleteTodos} accessibilityRole="button" accessibilityLabel="完成选中的待办" style={[styles.navItem, (todoBulkDeleting || !selectedTodoIds.size) && { opacity: 0.4 }]}><MaterialDesignIcons name="check-circle-outline" size={23} color="#777777" /><Text style={styles.navText}>完成</Text></Pressable>
+      <Pressable disabled={todoBulkDeleting || !selectedTodoIds.size} onPress={confirmBulkDeleteTodos} accessibilityRole="button" accessibilityLabel="删除选中的待办" style={[styles.navItem, (todoBulkDeleting || !selectedTodoIds.size) && { opacity: 0.4 }]}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>{todoBulkDeleting ? '删除中…' : '删除'}</Text></Pressable>
     </View> : !(tab === '待办' && todoComposerOpen && todoKeyboardVisible) && (bulkSelecting ? <View style={styles.bottomNav}>
       <Pressable disabled={bulkDeleting} onPress={cancelEventSelection} accessibilityRole="button" style={styles.navItem}><MaterialDesignIcons name="close" size={23} color="#777777" /><Text style={styles.navText}>取消</Text></Pressable>
       <Pressable disabled={bulkDeleting || !visibleEvents.length} onPress={toggleAllVisibleEvents} accessibilityRole="button" style={[styles.navItem, !visibleEvents.length && { opacity: 0.4 }]}><MaterialDesignIcons name="select-all" size={23} color="#777777" /><Text style={styles.navText}>{allVisibleSelected ? '取消全选' : '全选当前'}</Text></Pressable>
-      <Pressable disabled={bulkDeleting || !selectedEventIds.size} onPress={confirmBulkDelete} accessibilityRole="button" accessibilityLabel={`删除选中的 ${selectedEventIds.size} 条日程`} style={[styles.navItem, (bulkDeleting || !selectedEventIds.size) && { opacity: 0.4 }]}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>{bulkDeleting ? '删除中…' : `删除${selectedEventIds.size ? ` (${selectedEventIds.size})` : ''}`}</Text></Pressable>
-    </View> : !editor && !isSubpageRoute && <View style={styles.bottomNav}>{(['日历', '待办', '组织', '我的'] as const).map(name => <Pressable key={name} onPress={() => navigateTab(name)} style={styles.navItem} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} pressRetentionOffset={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} accessibilityLabel={name === '日历' ? '首页' : name}><View style={styles.navIconFrame}><ToolbarGlyph name={name === '日历' ? 'home' : name === '待办' ? 'todo' : name === '组织' ? 'organization' : 'profile'} color={tab === name ? accent : '#6b6b6b'} /></View><Text style={[styles.navText, tab === name && styles.navActive]}>{name === '日历' ? '首页' : name}</Text></Pressable>)}</View>)}
+      <Pressable disabled={bulkDeleting || !selectedEventIds.size} onPress={confirmBulkDelete} accessibilityRole="button" accessibilityLabel="删除选中的日程" style={[styles.navItem, (bulkDeleting || !selectedEventIds.size) && { opacity: 0.4 }]}><DeleteGlyph /><Text style={[styles.navText, { color: '#c93b32' }]}>{bulkDeleting ? '删除中…' : '删除'}</Text></Pressable>
+    </View> : !editor && !isSubpageRoute && <View style={styles.bottomNav}>{(['日历', '待办', '我的'] as const).map(name => <Pressable key={name} onPress={() => navigateTab(name)} style={styles.navItem} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} pressRetentionOffset={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} accessibilityLabel={name === '日历' ? '首页' : name}><View style={styles.navIconFrame}><ToolbarGlyph name={name === '日历' ? 'home' : name === '待办' ? 'todo' : 'profile'} color={tab === name ? accent : '#6b6b6b'} /></View><Text style={[styles.navText, tab === name && styles.navActive]}>{name === '日历' ? '首页' : name}</Text></Pressable>)}</View>)}
     </View>
     </KeyboardAvoidingView>
 

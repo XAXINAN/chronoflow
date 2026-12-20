@@ -24,7 +24,7 @@ class AdminTokenVersionFilterTest {
     private final AdminAuthFilter filter = new AdminAuthFilter(decoder, mapper);
 
     AdminTokenVersionFilterTest() {
-        when(mapper.admin(1)).thenReturn(new AdminPrincipal(1L, null, "super_admin", "admin"));
+        when(mapper.admin(1)).thenReturn(new AdminPrincipal(1L, "super_admin", "admin"));
         when(mapper.adminDisabled(1)).thenReturn(false);
         when(mapper.revokedCount(anyString())).thenReturn(0);
     }

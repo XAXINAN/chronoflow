@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * account, changing its phone number or resetting its password revoke sessions
  * that would otherwise become usable again after a re-enable.</p>
  *
- * <p>Other services (platform account disable, department password change) must
+ * <p>Other services (platform account disable, personal password change) must
  * call {@link #invalidateAll(long)} in the same transaction as the credential
  * or status change.</p>
  */

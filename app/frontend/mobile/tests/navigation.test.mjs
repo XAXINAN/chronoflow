@@ -1,22 +1,7 @@
 import assert from 'node:assert/strict';
 import { back, canNavigate, initialNavigation, navigate, navigateTab, routeTitle } from '../src/app/navigation.ts';
 
-// —— 既有行为：组织 / 我的 内部逐级返回 ——
-let state = navigate(initialNavigation, { tab: '组织' });
-state = navigate(state, { tab: '组织', organizationSubpage: 'accounts' });
-state = navigate(state, { tab: '组织', organizationSubpage: 'claim' });
-state = back(state);
-assert.equal(state.current.organizationSubpage, 'accounts');
-state = back(state);
-assert.equal(state.current.organizationSubpage, null);
-state = navigate(state, { tab: '组织', organizationSubpage: 'scope' });
-state = navigate(state, { tab: '我的' });
-state = back(state);
-assert.equal(state.current.tab, '组织');
-assert.equal(state.current.organizationSubpage, 'scope');
-state = back(state);
-assert.equal(state.current.organizationSubpage, null);
-state = navigate(state, { tab: '我的' });
+let state = navigate(initialNavigation, { tab: '我的' });
 state = navigate(state, { tab: '我的', profileSubpage: '设置' });
 state = navigate(state, { tab: '我的', profileSubpage: '账号密码' });
 state = back(state);
@@ -39,29 +24,19 @@ assert.equal(back(repeated).current.tab, '日历', '从标签主页再返回一�
 const inProfile = navigate(initialNavigation, { tab: '我的' });
 const inSettings = navigate(inProfile, { tab: '我的', profileSubpage: '设置' });
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '个人资料' }), true, '个人资料从设置进入');
-assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '个人资料' }), false, '我的主页不能越级进入个人资料');
+assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '个人资料' }), true, '我的主页可以进入个人资料');
+assert.equal(back(navigate(inProfile, { tab: '我的', profileSubpage: '个人资料' })).current.profileSubpage, null);
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '实名认证' }), false, '实名认证只能从个人资料进入');
 const profilePage = navigate(inSettings, { tab: '我的', profileSubpage: '个人资料' });
 assert.equal(canNavigate(profilePage.current, { tab: '我的', profileSubpage: '实名认证' }), true);
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '会员' }), false, '设置 不能横跳到 会员');
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '关于' }), true, '设置 → 关于 属于向下进入');
-const deep = navigate(navigate(inSettings, { tab: '我的', profileSubpage: '关于' }), { tab: '我的', profileSubpage: '更换头像' });
+const deep = navigate(navigate(inSettings, { tab: '我的', profileSubpage: '关于' }), { tab: '我的', profileSubpage: '昵称修改' });
 assert.equal(deep.current.profileSubpage, '关于', '子页面之间不允许越级跳转，应保持不动');
 
 // 从标签主页只能进入根入口页
 assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '手机号修改' }), false, '不能越级进入三级页面');
 assert.equal(navigate(inProfile, { tab: '我的', profileSubpage: '手机号修改' }).current.profileSubpage, null);
-
-// 子页面之间不能跨标签跳转
-assert.equal(canNavigate(inSettings.current, { tab: '组织', organizationSubpage: 'accounts' }), false);
-assert.equal(canNavigate(inSettings.current, { tab: '组织' }), true, '允许切到其他标签主页');
-
-// 组织：添加部门账号 只能从 部门账号管理 进入
-const orgHome = navigate(initialNavigation, { tab: '组织' });
-assert.equal(canNavigate(orgHome.current, { tab: '组织', organizationSubpage: 'claim' }), false, '不能跳过部门账号管理直接申领');
-assert.equal(navigate(orgHome, { tab: '组织', organizationSubpage: 'claim' }).current.organizationSubpage, null);
-const orgAccounts = navigate(orgHome, { tab: '组织', organizationSubpage: 'accounts' });
-assert.equal(canNavigate(orgAccounts.current, { tab: '组织', organizationSubpage: 'claim' }), true);
 
 // —— 流程页面（设置 → 个人信息清单）沿同一流程进出 ——
 let flow = navigate(initialNavigation, { tab: '我的' });
@@ -83,9 +58,8 @@ crossTab = navigateTab(crossTab, '我的');
 assert.equal(crossTab.current.profileSubpage, null, '切回标签进入主页而不是残留子页面');
 
 // —— 标题由层级决定 ——
-assert.equal(routeTitle({ tab: '我的', profileSubpage: '关于', organizationSubpage: null }), '关于');
-assert.equal(routeTitle({ tab: '组织', profileSubpage: null, organizationSubpage: 'claim' }), '申领身份');
-assert.equal(routeTitle({ tab: '日历', profileSubpage: null, organizationSubpage: null }), '日历');
+assert.equal(routeTitle({ tab: '我的', profileSubpage: '关于' }), '关于');
+assert.equal(routeTitle({ tab: '日历', profileSubpage: null }), '日历');
 
 // —— 不重复堆叠：连续进入同一页面不产生多级返回 ——
 let stack = navigate(navigate(initialNavigation, { tab: '我的' }), { tab: '我的', profileSubpage: '设置' });
@@ -96,17 +70,23 @@ assert.equal(back(stack).current.profileSubpage, null, '一次返回即回到「
 
 console.log('navigation history tests passed');
 
-// 任务条帮助仅从任务条设置进入。
-let taskHelpFromSettings = navigate(initialNavigation, { tab: '我的' });
-taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '设置' });
-assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), false);
-taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条' });
-assert.equal(canNavigate(taskHelpFromSettings.current, { tab: '我的', profileSubpage: '任务条困惑' }), true);
-taskHelpFromSettings = navigate(taskHelpFromSettings, { tab: '我的', profileSubpage: '任务条困惑' });
-assert.equal(routeTitle(taskHelpFromSettings.current), '帮助');
-assert.equal(back(taskHelpFromSettings).current.profileSubpage, '任务条');
+// 帮助直接从设置进入，返回设置。
+let helpFlow = navigate(navigate(initialNavigation, { tab: '我的' }), { tab: '我的', profileSubpage: '设置' });
+helpFlow = navigate(helpFlow, { tab: '我的', profileSubpage: '帮助' });
+assert.equal(routeTitle(helpFlow.current), '帮助');
+assert.equal(back(helpFlow).current.profileSubpage, '设置');
 
-// 不能从「我的」主页越级进入任务条困惑
-const profileHomeForHelp = navigate(initialNavigation, { tab: '我的' });
-assert.equal(canNavigate(profileHomeForHelp.current, { tab: '我的', profileSubpage: '任务条困惑' }), false, '我的主页不能直接进入任务条困惑');
-assert.equal(navigate(profileHomeForHelp, { tab: '我的', profileSubpage: '任务条困惑' }).current.profileSubpage, null);
+// 桌面组件只有设置入口，返回设置。
+let widgetFlow = navigate(navigate(initialNavigation, { tab: '我的' }), { tab: '我的', profileSubpage: '设置' });
+assert.equal(canNavigate(widgetFlow.current, { tab: '我的', profileSubpage: '桌面组件' }), true);
+widgetFlow = navigate(widgetFlow, { tab: '我的', profileSubpage: '桌面组件' });
+assert.equal(routeTitle(widgetFlow.current), '桌面小组件');
+assert.equal(back(widgetFlow).current.profileSubpage, '设置');
+assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '桌面组件' }), false);
+
+let systemCalendarFlow = navigate(navigate(initialNavigation, { tab: '我的' }), { tab: '我的', profileSubpage: '设置' });
+assert.equal(canNavigate(systemCalendarFlow.current, { tab: '我的', profileSubpage: '系统日历' }), true);
+systemCalendarFlow = navigate(systemCalendarFlow, { tab: '我的', profileSubpage: '系统日历' });
+assert.equal(routeTitle(systemCalendarFlow.current), '系统日历同步');
+assert.equal(back(systemCalendarFlow).current.profileSubpage, '设置');
+assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '系统日历' }), false);

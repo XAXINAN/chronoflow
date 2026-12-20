@@ -256,7 +256,7 @@ export function useEventController(token: string | null, events: EventItem[], se
     if (!token || !selectedEventIds.size || bulkDeleting) return;
     const ids = [...selectedEventIds];
     const hasRepeating = events.some(event => selectedEventIds.has(event.id) && event.recurrence);
-    Alert.alert('删除日程', `确定删除选中的 ${ids.length} 条日程吗？${hasRepeating ? '其中的重复日程会删除整条规则及所有日期。' : ''}`, [
+    Alert.alert('删除日程', `确定删除选中的日程吗？${hasRepeating ? '其中的重复日程会删除整条规则及所有日期。' : ''}`, [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         setBulkDeleting(true);

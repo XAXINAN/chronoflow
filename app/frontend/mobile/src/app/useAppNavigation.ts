@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { back, canGoBack, canNavigate, deepLinkNavigation, initialNavigation, navigate, navigateTab, routeTitle } from './navigation';
 import type { AppTab, NavigationState, ProfileSubpage, RouteInput } from './navigation';
-export type { ProfileSubpage, OrganizationSubpage } from './navigation';
+export type { ProfileSubpage } from './navigation';
 
 /**
  * 统一的进入 / 退出入口：所有跳转都经过这里，越级或跨标签子页面跳转会被忽略。
@@ -22,7 +22,7 @@ export function useAppNavigation(onLeaveTodos: () => void) {
   }
   function navigateTabTo(tab: AppTab) {
     setState(current => {
-      if (current.current.tab === tab && current.current.profileSubpage === null && current.current.organizationSubpage === null) return current;
+      if (current.current.tab === tab && current.current.profileSubpage === null) return current;
       leave(current);
       return navigateTab(current, tab);
     });
@@ -42,11 +42,10 @@ export function useAppNavigation(onLeaveTodos: () => void) {
     });
   }
   function resetNavigation() { setState(initialNavigation); }
-  const showBack = state.current.tab !== '日历' || state.current.profileSubpage !== null || state.current.organizationSubpage !== null || state.current.calendarSubpage !== null;
+  const showBack = state.current.tab !== '日历' || state.current.profileSubpage !== null || state.current.calendarSubpage !== null;
   return {
     tab: state.current.tab,
     profileSubpage: state.current.profileSubpage as ProfileSubpage | null,
-    organizationSubpage: state.current.organizationSubpage,
     calendarSubpage: state.current.calendarSubpage,
     routeHistory: state.history,
     navigationDirection: state.direction,

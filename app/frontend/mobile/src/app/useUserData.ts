@@ -7,7 +7,7 @@ import { DEFAULT_PAGE_LIMIT, MAX_PAGE_FETCHES, collectPages } from '../shared/do
 import type { CollectedPages } from '../shared/domain/pagination';
 import type { AccountProfile, EventItem, TodoItem } from '../shared/models/api';
 import { syncReminders } from '../features/calendar/syncReminders';
-import { clearSystemCalendarEvents } from '../features/calendar/systemCalendar';
+import { clearSystemCalendarEvents, setSystemCalendarAccount } from '../features/calendar/systemCalendar';
 import { clearWidgetData, publishWidgetData } from '../features/widget/publishWidget';
 import { buildWidgetData } from '../features/widget/widgetData';
 
@@ -21,6 +21,7 @@ export function useUserData(token: string | null) {
   const Alert = useAppDialog();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [fetching, setFetching] = useState(false);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const generation = useRef(0);
   // 最近一次的事件快照：回到前台 / 点击提醒时用它补排，即使这次网络刷新失败也能补。
@@ -69,6 +70,7 @@ export function useUserData(token: string | null) {
     const requestGeneration = ++generation.current;
     const isCurrent = () => requestGeneration === generation.current;
     loading.current = true;
+    setFetching(true);
     try {
       // 日程与待办都可能是多页（服务端每页最多 500 条），必须显式翻页后再合并，
       // 否则日历和提醒会静默缺少数据。三条请求并行，翻页各自进行。
@@ -101,12 +103,13 @@ export function useUserData(token: string | null) {
       // 提醒使用合并后的完整数据集。
       void applyReminders(eventsResult.items).catch(error => Alert.alert('提醒同步失败', error instanceof Error ? error.message : '请稍后重新打开应用以重试。'));
     } finally {
-      if (isCurrent()) loading.current = false;
+      if (isCurrent()) { loading.current = false; setFetching(false); }
     }
   }, [Alert, applyReminders, loadCollection]);
 
   const clear = useCallback(() => {
     generation.current += 1;
+    setSystemCalendarAccount(null);
     setEvents([]); setTodos([]); setAccount(null);
     void clearWidgetData().catch(() => {});
     // 退出/切换账号时移除由时纪流写入系统日历的条目，避免下一位使用者看到。
@@ -116,6 +119,7 @@ export function useUserData(token: string | null) {
     truncatedShown.current = false;
     lastLoadedAt.current = 0;
     loading.current = false;
+    setFetching(false);
     void syncReminders([]).catch(() => Alert.alert('提醒清理失败', '请检查系统通知设置后重试。'));
   }, [Alert]);
 
@@ -143,5 +147,5 @@ export function useUserData(token: string | null) {
     return () => subscription.remove();
   }, [token, applyReminders]);
 
-  return { events, todos, account, setAccount, load, clear };
+  return { events, todos, account, setAccount, load, clear, fetching };
 }

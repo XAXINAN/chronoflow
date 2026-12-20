@@ -32,8 +32,7 @@ CREATE TABLE public.admin_accounts (
     username character varying(80) NOT NULL,
     password_hash character varying(256) NOT NULL,
     role character varying(20) NOT NULL,
-    disabled boolean NOT NULL,
-    tenant_id integer
+    disabled boolean NOT NULL
 );
 
 
@@ -102,7 +101,6 @@ CREATE TABLE public.audit_logs (
     id integer NOT NULL,
     actor_admin_id integer,
     actor_kind character varying(20) NOT NULL,
-    tenant_id integer,
     action character varying(80) NOT NULL,
     target_type character varying(40) NOT NULL,
     target_id character varying(80),
@@ -261,148 +259,6 @@ ALTER SEQUENCE public.events_id_seq OWNED BY public.events.id;
 
 
 --
--- Name: join_requests; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.join_requests (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    person_id integer NOT NULL,
-    user_id integer NOT NULL,
-    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
-    reviewed_by_admin_id integer,
-    reviewed_by_person_id integer,
-    reviewed_at timestamp with time zone,
-    decision_note character varying(200),
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_join_requests_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'withdrawn'::character varying])::text[])))
-);
-
-
---
--- Name: join_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.join_requests_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: join_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.join_requests_id_seq OWNED BY public.join_requests.id;
-
-
---
--- Name: memberships; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.memberships (
-    id integer NOT NULL,
-    user_id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    role character varying(20) DEFAULT 'member'::character varying NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: memberships_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.memberships_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: memberships_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.memberships_id_seq OWNED BY public.memberships.id;
-
-
---
--- Name: organization_memberships; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.organization_memberships (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    organization_id integer NOT NULL,
-    person_id integer NOT NULL,
-    role character varying(20) DEFAULT 'member'::character varying NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_organization_memberships_role CHECK (((role)::text = ANY ((ARRAY['member'::character varying, 'manager'::character varying])::text[])))
-);
-
-
---
--- Name: organization_memberships_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.organization_memberships_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: organization_memberships_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.organization_memberships_id_seq OWNED BY public.organization_memberships.id;
-
-
---
--- Name: organizations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.organizations (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    parent_id integer,
-    name character varying(80) NOT NULL,
-    disabled boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: organizations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.organizations_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: organizations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.organizations_id_seq OWNED BY public.organizations.id;
-
-
---
 -- Name: real_name_verifications; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -446,111 +302,6 @@ CREATE TABLE public.revoked_user_tokens (
     token_hash character varying(64) NOT NULL,
     expires_at timestamp with time zone NOT NULL
 );
-
-
---
--- Name: tenant_person_roles; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.tenant_person_roles (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    person_id integer NOT NULL,
-    role character varying(20) NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT ck_tenant_person_roles_role CHECK (((role)::text = 'tenant_admin'::text))
-);
-
-
---
--- Name: tenant_person_roles_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.tenant_person_roles_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: tenant_person_roles_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.tenant_person_roles_id_seq OWNED BY public.tenant_person_roles.id;
-
-
---
--- Name: tenant_persons; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.tenant_persons (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    personnel_number character varying(40) NOT NULL,
-    name character varying(80) NOT NULL,
-    user_id integer,
-    disabled boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: tenant_persons_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.tenant_persons_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: tenant_persons_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.tenant_persons_id_seq OWNED BY public.tenant_persons.id;
-
-
---
--- Name: tenants; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.tenants (
-    id integer NOT NULL,
-    name character varying(80) NOT NULL,
-    slug character varying(40) NOT NULL,
-    disabled boolean DEFAULT false NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    code character varying(20),
-    is_legacy boolean DEFAULT false NOT NULL
-);
-
-
---
--- Name: tenants_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.tenants_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: tenants_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.tenants_id_seq OWNED BY public.tenants.id;
 
 
 --
@@ -718,59 +469,10 @@ ALTER TABLE ONLY public.events ALTER COLUMN id SET DEFAULT nextval('public.event
 
 
 --
--- Name: join_requests id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests ALTER COLUMN id SET DEFAULT nextval('public.join_requests_id_seq'::regclass);
-
-
---
--- Name: memberships id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.memberships ALTER COLUMN id SET DEFAULT nextval('public.memberships_id_seq'::regclass);
-
-
---
--- Name: organization_memberships id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships ALTER COLUMN id SET DEFAULT nextval('public.organization_memberships_id_seq'::regclass);
-
-
---
--- Name: organizations id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organizations ALTER COLUMN id SET DEFAULT nextval('public.organizations_id_seq'::regclass);
-
-
---
 -- Name: real_name_verifications id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.real_name_verifications ALTER COLUMN id SET DEFAULT nextval('public.real_name_verifications_id_seq'::regclass);
-
-
---
--- Name: tenant_person_roles id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_person_roles ALTER COLUMN id SET DEFAULT nextval('public.tenant_person_roles_id_seq'::regclass);
-
-
---
--- Name: tenant_persons id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_persons ALTER COLUMN id SET DEFAULT nextval('public.tenant_persons_id_seq'::regclass);
-
-
---
--- Name: tenants id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenants ALTER COLUMN id SET DEFAULT nextval('public.tenants_id_seq'::regclass);
 
 
 --
@@ -870,38 +572,6 @@ ALTER TABLE ONLY public.events
 
 
 --
--- Name: join_requests join_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_pkey PRIMARY KEY (id);
-
-
---
--- Name: memberships memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.memberships
-    ADD CONSTRAINT memberships_pkey PRIMARY KEY (id);
-
-
---
--- Name: organization_memberships organization_memberships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships
-    ADD CONSTRAINT organization_memberships_pkey PRIMARY KEY (id);
-
-
---
--- Name: organizations organizations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organizations
-    ADD CONSTRAINT organizations_pkey PRIMARY KEY (id);
-
-
---
 -- Name: real_name_verifications real_name_verifications_certify_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -934,59 +604,11 @@ ALTER TABLE ONLY public.revoked_user_tokens
 
 
 --
--- Name: tenant_person_roles tenant_person_roles_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_person_roles
-    ADD CONSTRAINT tenant_person_roles_pkey PRIMARY KEY (id);
-
-
---
--- Name: tenant_persons tenant_persons_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_persons
-    ADD CONSTRAINT tenant_persons_pkey PRIMARY KEY (id);
-
-
---
--- Name: tenants tenants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenants
-    ADD CONSTRAINT tenants_pkey PRIMARY KEY (id);
-
-
---
 -- Name: todos todos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.todos
     ADD CONSTRAINT todos_pkey PRIMARY KEY (id);
-
-
---
--- Name: memberships uq_memberships_user_tenant; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.memberships
-    ADD CONSTRAINT uq_memberships_user_tenant UNIQUE (user_id, tenant_id);
-
-
---
--- Name: organization_memberships uq_organization_memberships_org_person; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships
-    ADD CONSTRAINT uq_organization_memberships_org_person UNIQUE (organization_id, person_id);
-
-
---
--- Name: tenant_person_roles uq_tenant_person_roles_tenant_person_role; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_person_roles
-    ADD CONSTRAINT uq_tenant_person_roles_tenant_person_role UNIQUE (tenant_id, person_id, role);
 
 
 --
@@ -1011,13 +633,6 @@ ALTER TABLE ONLY public.verification_challenges
 
 ALTER TABLE ONLY public.verification_sends
     ADD CONSTRAINT verification_sends_pkey PRIMARY KEY (id);
-
-
---
--- Name: ix_admin_accounts_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_admin_accounts_tenant_id ON public.admin_accounts USING btree (tenant_id);
 
 
 --
@@ -1056,13 +671,6 @@ CREATE INDEX ix_audit_logs_actor_admin_id ON public.audit_logs USING btree (acto
 --
 
 CREATE INDEX ix_audit_logs_created_at ON public.audit_logs USING btree (created_at);
-
-
---
--- Name: ix_audit_logs_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_audit_logs_tenant_id ON public.audit_logs USING btree (tenant_id);
 
 
 --
@@ -1118,83 +726,6 @@ CREATE INDEX ix_events_user_id ON public.events USING btree (user_id);
 
 
 --
--- Name: ix_join_requests_created_at; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_join_requests_created_at ON public.join_requests USING btree (created_at);
-
-
---
--- Name: ix_join_requests_person_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_join_requests_person_id ON public.join_requests USING btree (person_id);
-
-
---
--- Name: ix_join_requests_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_join_requests_tenant_id ON public.join_requests USING btree (tenant_id);
-
-
---
--- Name: ix_join_requests_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_join_requests_user_id ON public.join_requests USING btree (user_id);
-
-
---
--- Name: ix_memberships_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_memberships_tenant_id ON public.memberships USING btree (tenant_id);
-
-
---
--- Name: ix_memberships_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_memberships_user_id ON public.memberships USING btree (user_id);
-
-
---
--- Name: ix_organization_memberships_organization_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_organization_memberships_organization_id ON public.organization_memberships USING btree (organization_id);
-
-
---
--- Name: ix_organization_memberships_person_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_organization_memberships_person_id ON public.organization_memberships USING btree (person_id);
-
-
---
--- Name: ix_organization_memberships_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_organization_memberships_tenant_id ON public.organization_memberships USING btree (tenant_id);
-
-
---
--- Name: ix_organizations_parent_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_organizations_parent_id ON public.organizations USING btree (parent_id);
-
-
---
--- Name: ix_organizations_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_organizations_tenant_id ON public.organizations USING btree (tenant_id);
-
-
---
 -- Name: ix_real_name_verifications_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1206,62 +737,6 @@ CREATE UNIQUE INDEX ix_real_name_verifications_user_id ON public.real_name_verif
 --
 
 CREATE INDEX ix_revoked_user_tokens_expires_at ON public.revoked_user_tokens USING btree (expires_at);
-
-
---
--- Name: ix_tenant_person_roles_person_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tenant_person_roles_person_id ON public.tenant_person_roles USING btree (person_id);
-
-
---
--- Name: ix_tenant_person_roles_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tenant_person_roles_tenant_id ON public.tenant_person_roles USING btree (tenant_id);
-
-
---
--- Name: ix_tenant_persons_personnel_number; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tenant_persons_personnel_number ON public.tenant_persons USING btree (personnel_number);
-
-
---
--- Name: ix_tenant_persons_tenant_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tenant_persons_tenant_id ON public.tenant_persons USING btree (tenant_id);
-
-
---
--- Name: ix_tenant_persons_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_tenant_persons_user_id ON public.tenant_persons USING btree (user_id);
-
-
---
--- Name: ix_tenants_code; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ix_tenants_code ON public.tenants USING btree (code);
-
-
---
--- Name: ix_tenants_name; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ix_tenants_name ON public.tenants USING btree (name);
-
-
---
--- Name: ix_tenants_slug; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX ix_tenants_slug ON public.tenants USING btree (slug);
 
 
 --
@@ -1307,34 +782,6 @@ CREATE INDEX ix_verification_sends_subject_key ON public.verification_sends USIN
 
 
 --
--- Name: uq_join_requests_pending_person; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_join_requests_pending_person ON public.join_requests USING btree (person_id) WHERE ((status)::text = 'pending'::text);
-
-
---
--- Name: uq_join_requests_pending_user_tenant; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_join_requests_pending_user_tenant ON public.join_requests USING btree (tenant_id, user_id) WHERE ((status)::text = 'pending'::text);
-
-
---
--- Name: uq_tenant_persons_tenant_number; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_tenant_persons_tenant_number ON public.tenant_persons USING btree (tenant_id, personnel_number);
-
-
---
--- Name: uq_tenant_persons_tenant_user; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_tenant_persons_tenant_user ON public.tenant_persons USING btree (tenant_id, user_id) WHERE (user_id IS NOT NULL);
-
-
---
 -- Name: admin_audits admin_audits_admin_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1350,14 +797,6 @@ ALTER TABLE ONLY public.admin_audits
 
 ALTER TABLE ONLY public.audit_logs
     ADD CONSTRAINT audit_logs_actor_admin_id_fkey FOREIGN KEY (actor_admin_id) REFERENCES public.admin_accounts(id) ON DELETE SET NULL;
-
-
---
--- Name: audit_logs audit_logs_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.audit_logs
-    ADD CONSTRAINT audit_logs_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE SET NULL;
 
 
 --
@@ -1387,147 +826,11 @@ ALTER TABLE ONLY public.events
 
 
 --
--- Name: admin_accounts fk_admin_accounts_tenant_id; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.admin_accounts
-    ADD CONSTRAINT fk_admin_accounts_tenant_id FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
-
-
---
--- Name: join_requests join_requests_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.tenant_persons(id) ON DELETE CASCADE;
-
-
---
--- Name: join_requests join_requests_reviewed_by_admin_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_reviewed_by_admin_id_fkey FOREIGN KEY (reviewed_by_admin_id) REFERENCES public.admin_accounts(id) ON DELETE SET NULL;
-
-
---
--- Name: join_requests join_requests_reviewed_by_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_reviewed_by_person_id_fkey FOREIGN KEY (reviewed_by_person_id) REFERENCES public.tenant_persons(id) ON DELETE SET NULL;
-
-
---
--- Name: join_requests join_requests_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
--- Name: join_requests join_requests_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.join_requests
-    ADD CONSTRAINT join_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
-
---
--- Name: memberships memberships_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.memberships
-    ADD CONSTRAINT memberships_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
--- Name: memberships memberships_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.memberships
-    ADD CONSTRAINT memberships_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
-
-
---
--- Name: organization_memberships organization_memberships_organization_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships
-    ADD CONSTRAINT organization_memberships_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
-
-
---
--- Name: organization_memberships organization_memberships_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships
-    ADD CONSTRAINT organization_memberships_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.tenant_persons(id) ON DELETE CASCADE;
-
-
---
--- Name: organization_memberships organization_memberships_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organization_memberships
-    ADD CONSTRAINT organization_memberships_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
--- Name: organizations organizations_parent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organizations
-    ADD CONSTRAINT organizations_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.organizations(id) ON DELETE RESTRICT;
-
-
---
--- Name: organizations organizations_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.organizations
-    ADD CONSTRAINT organizations_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
 -- Name: real_name_verifications real_name_verifications_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.real_name_verifications
     ADD CONSTRAINT real_name_verifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
-
-
---
--- Name: tenant_person_roles tenant_person_roles_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_person_roles
-    ADD CONSTRAINT tenant_person_roles_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.tenant_persons(id) ON DELETE CASCADE;
-
-
---
--- Name: tenant_person_roles tenant_person_roles_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_person_roles
-    ADD CONSTRAINT tenant_person_roles_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
--- Name: tenant_persons tenant_persons_tenant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_persons
-    ADD CONSTRAINT tenant_persons_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE;
-
-
---
--- Name: tenant_persons tenant_persons_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.tenant_persons
-    ADD CONSTRAINT tenant_persons_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
 
 
 --
@@ -1545,105 +848,6 @@ ALTER TABLE ONLY public.todos
 
 
 
--- Department identity schema (also supplied as an incremental migration).
--- Department identities are opt-in; existing tenant memberships are not implicitly claimed.
--- Apply once, transactionally, after backing up and reviewing the existing database.
-ALTER TABLE public.organizations ADD COLUMN deleted_at timestamptz;
-ALTER TABLE public.organizations ADD COLUMN public_department_id bigint;
-UPDATE public.organizations SET public_department_id=id;
-ALTER TABLE public.organizations ADD CONSTRAINT organizations_tenant_public_department_unique UNIQUE (tenant_id, public_department_id);
-ALTER TABLE public.tenants ADD COLUMN cancelled_at timestamptz;
-ALTER TABLE public.tenants ADD COLUMN department_model boolean NOT NULL DEFAULT false;
-ALTER TABLE public.organizations ADD CONSTRAINT organizations_tenant_id_id_unique UNIQUE (tenant_id, id);
-ALTER TABLE public.tenant_persons ADD CONSTRAINT tenant_persons_tenant_id_id_unique UNIQUE (tenant_id, id);
-
-CREATE TABLE public.department_accounts (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id),
-    department_id integer NOT NULL,
-    person_id integer NOT NULL,
-    user_id integer REFERENCES public.users(id),
-    role varchar(16) NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'admin', 'primary')), 
-    status varchar(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'revoked')),
-    password_hash varchar(255),
-    password_expires_at timestamptz,
-    failed_attempts integer NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
-    locked_until timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT department_account_binding_state CHECK ((status = 'active') = (user_id IS NOT NULL)),
-    CONSTRAINT department_account_credential_state CHECK ((password_hash IS NULL) = (password_expires_at IS NULL)),
-    CONSTRAINT department_account_no_active_password CHECK (status <> 'active' OR password_hash IS NULL),
-    CONSTRAINT department_account_unique_person UNIQUE (department_id, person_id),
-    CONSTRAINT department_account_department_tenant_fk FOREIGN KEY (tenant_id, department_id) REFERENCES public.organizations(tenant_id, id),
-    CONSTRAINT department_account_person_tenant_fk FOREIGN KEY (tenant_id, person_id) REFERENCES public.tenant_persons(tenant_id, id)
-);
-CREATE UNIQUE INDEX department_one_primary ON public.department_accounts(department_id) WHERE role = 'primary' AND status <> 'revoked';
-CREATE INDEX department_accounts_person_binding ON public.department_accounts(tenant_id, person_id, user_id) WHERE user_id IS NOT NULL;
-CREATE INDEX department_accounts_user ON public.department_accounts(user_id) WHERE user_id IS NOT NULL;
-
-CREATE TABLE public.department_audits (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    actor_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
-    actor_admin_id integer REFERENCES public.admin_accounts(id) ON DELETE SET NULL,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id),
-    department_id integer NOT NULL,
-    action varchar(80) NOT NULL,
-    target_id bigint,
-    result varchar(16) NOT NULL,
-    detail jsonb,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (tenant_id, department_id) REFERENCES public.organizations(tenant_id, id),
-    CHECK ((actor_user_id IS NOT NULL)::int + (actor_admin_id IS NOT NULL)::int <= 1)
-);
-CREATE INDEX department_audits_scope ON public.department_audits(tenant_id, department_id, created_at DESC);
-
-CREATE TABLE public.organization_content (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id),
-    kind varchar(16) NOT NULL CHECK (kind IN ('event','todo')),
-    title varchar(300) NOT NULL,
-    notes text,
-    scheduled_at timestamptz,
-    creator_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
-    deleted boolean NOT NULL DEFAULT false,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT organization_content_event_time CHECK (kind <> 'event' OR scheduled_at IS NOT NULL),
-    UNIQUE (tenant_id, id)
-);
-CREATE TABLE public.organization_content_audiences (
-    tenant_id integer NOT NULL,
-    content_id bigint NOT NULL,
-    department_id integer NOT NULL,
-    PRIMARY KEY (content_id, department_id),
-    FOREIGN KEY (tenant_id, content_id) REFERENCES public.organization_content(tenant_id,id) ON DELETE CASCADE,
-    FOREIGN KEY (tenant_id, department_id) REFERENCES public.organizations(tenant_id,id)
-);
-CREATE INDEX organization_content_audience_lookup ON public.organization_content_audiences(tenant_id,department_id,content_id);
-CREATE TABLE public.organization_todo_completions (
-    content_id bigint NOT NULL REFERENCES public.organization_content(id) ON DELETE CASCADE,
-    user_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-    completed_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (content_id,user_id)
-);
-
-CREATE TABLE public.organization_feedback (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    tenant_id integer NOT NULL,
-    department_id integer NOT NULL,
-    account_id bigint NOT NULL REFERENCES public.department_accounts(id),
-    author_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
-    message text NOT NULL CHECK (length(message) BETWEEN 1 AND 4000),
-    status varchar(16) NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
-    resolution text,
-    resolved_by_user_id integer REFERENCES public.users(id) ON DELETE SET NULL,
-    resolved_at timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (tenant_id,department_id) REFERENCES public.organizations(tenant_id,id)
-);
-CREATE INDEX organization_feedback_scope ON public.organization_feedback(tenant_id,department_id,created_at DESC);
-
 CREATE TABLE public.user_login_passwords (
     user_id integer PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
     password_hash varchar(255) NOT NULL,
@@ -1651,39 +855,16 @@ CREATE TABLE public.user_login_passwords (
     locked_until timestamptz,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE TABLE public.department_password_attempts (
+CREATE TABLE public.personal_password_attempts (
     subject_hash varchar(64) NOT NULL,
     ip_hash varchar(64) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX department_password_attempts_subject ON public.department_password_attempts(subject_hash,created_at);
-CREATE INDEX department_password_attempts_ip ON public.department_password_attempts(ip_hash,created_at);
-
-CREATE TABLE public.organization_notifications (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    user_id integer NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id),
-    department_id integer NOT NULL,
-    message varchar(500) NOT NULL,
-    read_at timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (tenant_id,department_id) REFERENCES public.organizations(tenant_id,id)
-);
-CREATE INDEX organization_notifications_user ON public.organization_notifications(user_id,created_at DESC);
-
-CREATE INDEX organization_content_tenant_page ON public.organization_content(tenant_id,id DESC) WHERE NOT deleted;
-CREATE INDEX organization_feedback_tenant_page ON public.organization_feedback(tenant_id,id DESC);
-CREATE INDEX department_audits_tenant_page ON public.department_audits(tenant_id,id DESC);
-CREATE INDEX organization_notifications_user_page ON public.organization_notifications(user_id,id DESC);
-
--- SMS outbox and tenant admin person links (also supplied as an incremental migration).
--- Apply once, transactionally, after backing up and reviewing the existing database.
--- The application marks sms_outbox rows as sent only after the surrounding business
--- transaction commits, so a code is never delivered for rolled-back state.
+CREATE INDEX personal_password_attempts_subject ON public.personal_password_attempts(subject_hash,created_at);
+CREATE INDEX personal_password_attempts_ip ON public.personal_password_attempts(ip_hash,created_at);
 
 CREATE TABLE public.sms_outbox (
     id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    tenant_id bigint,
     kind varchar(40) NOT NULL,
     subject_key varchar(128) NOT NULL,
     phone varchar(40) NOT NULL,
@@ -1698,81 +879,6 @@ CREATE TABLE public.sms_outbox (
 );
 CREATE INDEX sms_outbox_pending ON public.sms_outbox(next_attempt_at) WHERE status = 'pending';
 CREATE INDEX sms_outbox_subject ON public.sms_outbox(subject_key);
-
-CREATE TABLE public.claim_rate_limits (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    user_id bigint NOT NULL,
-    ip_key varchar(128) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX claim_rate_limits_user ON public.claim_rate_limits(user_id, created_at DESC);
-CREATE INDEX claim_rate_limits_ip ON public.claim_rate_limits(ip_key, created_at DESC);
-
-CREATE TABLE public.tenant_admin_persons (
-    admin_id integer PRIMARY KEY REFERENCES public.admin_accounts(id) ON DELETE CASCADE,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-    person_id integer NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT tenant_admin_person_unique UNIQUE (tenant_id, person_id),
-    FOREIGN KEY (tenant_id, person_id) REFERENCES public.tenant_persons(tenant_id, id) ON DELETE CASCADE
-);
-CREATE INDEX tenant_admin_persons_tenant ON public.tenant_admin_persons(tenant_id);
-
--- Backfill only explicit tenant administrators that already carry the tenant_admin
--- person role. Unrelated people who merely reuse a predictable number are not linked,
--- so they never gain administrator access through the legacy convention.
--- Link only people that already act as tenant administrators (tenant_admin role) or as
--- organization owners (manager membership). An unrelated person who merely reused the
--- predictable number keeps its record but is neither linked nor granted a role.
-INSERT INTO public.tenant_admin_persons(tenant_id, admin_id, person_id)
-SELECT DISTINCT a.tenant_id, a.id, p.id
-FROM public.admin_accounts a
-JOIN public.tenant_persons p ON p.tenant_id = a.tenant_id AND p.personnel_number = 'admin-' || a.id
-WHERE a.tenant_id IS NOT NULL
-  AND (EXISTS(SELECT 1 FROM public.tenant_person_roles r
-              WHERE r.tenant_id = p.tenant_id AND r.person_id = p.id AND r.role = 'tenant_admin')
-       OR EXISTS(SELECT 1 FROM public.organization_memberships m
-                 WHERE m.tenant_id = p.tenant_id AND m.person_id = p.id AND m.role = 'manager'))
-ON CONFLICT DO NOTHING;
-
--- ---------------------------------------------------------------------------
--- 20261210 增量迁移的基线等价内容（新建空库使用本文件；已有库请执行
--- database/migrations/ 下的同名迁移，不要两者重复执行）
--- ---------------------------------------------------------------------------
-
-ALTER TABLE public.organization_memberships
-    ADD CONSTRAINT organization_memberships_tenant_organization_fk
-    FOREIGN KEY (tenant_id, organization_id)
-    REFERENCES public.organizations (tenant_id, id) ON DELETE CASCADE;
-
-ALTER TABLE public.organization_memberships
-    ADD CONSTRAINT organization_memberships_tenant_person_fk
-    FOREIGN KEY (tenant_id, person_id)
-    REFERENCES public.tenant_persons (tenant_id, id) ON DELETE CASCADE;
-
-ALTER TABLE public.join_requests
-    ADD CONSTRAINT join_requests_tenant_person_fk
-    FOREIGN KEY (tenant_id, person_id)
-    REFERENCES public.tenant_persons (tenant_id, id) ON DELETE CASCADE;
-
--- 列级 SET NULL 需要 PostgreSQL 15+，保证 tenant_id 仍为 NOT NULL。
-ALTER TABLE public.join_requests
-    ADD CONSTRAINT join_requests_tenant_reviewer_person_fk
-    FOREIGN KEY (tenant_id, reviewed_by_person_id)
-    REFERENCES public.tenant_persons (tenant_id, id)
-    ON DELETE SET NULL (reviewed_by_person_id);
-
-COMMENT ON TABLE public.organization_feedback IS
-    '组织反馈记录。保留策略：自 created_at 起最多保留 24 个月，到期由保留任务删除；个人账号注销后保留反馈正文与处理记录，但不得再通过 account_id 关联到原人员的工号/学号。';
-
-COMMENT ON COLUMN public.organization_feedback.account_id IS
-    '提交反馈时的部门账号。仅用于组织内部责任追溯；关联用户账号注销后，读取路径必须显示匿名占位（如“已注销成员”），不得返回 personnel_number。';
-
-COMMENT ON COLUMN public.organization_feedback.author_user_id IS
-    '个人用户 ID。用户注销时由 users 外键 ON DELETE SET NULL 置空，置空本身不构成完整匿名化（account_id 仍可回溯工号）。';
-
-COMMENT ON COLUMN public.organization_feedback.message IS
-    '反馈正文。组织履职记录，账号注销后保留；管理员提交或转述的第三方个人信息仍按最小化原则处理。';
 
 -- ---------------------------------------------------------------------------
 -- 20261212 增量迁移的基线等价内容（新建空库使用本文件；已有库请执行
@@ -1831,37 +937,6 @@ COMMENT ON TABLE public.attachment_object_cleanups IS
 -- SECURITY DEFINER 函数可以按保留期下限批量删除到期记录，并向运行角色授予
 -- EXECUTE。函数会拒绝比 24/12 个月更短的保留期，防止误配置或调用方越权。
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.purge_department_audits_batch(p_cutoff timestamptz, p_batch integer)
-RETURNS integer
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, public
-AS $$
-DECLARE
-    v_batch integer := LEAST(GREATEST(COALESCE(p_batch, 1), 1), 10000);
-    v_deleted integer;
-BEGIN
-    IF p_cutoff IS NULL THEN
-        RAISE EXCEPTION 'cutoff is required';
-    END IF;
-    IF p_cutoff > now() - interval '24 months' THEN
-        RAISE EXCEPTION 'department audit retention cannot be shorter than 24 months';
-    END IF;
-    WITH expired AS (
-        SELECT id FROM public.department_audits
-        WHERE created_at < p_cutoff
-        ORDER BY id
-        LIMIT v_batch
-    )
-    DELETE FROM public.department_audits AS target
-    USING expired
-    WHERE target.id = expired.id;
-    GET DIAGNOSTICS v_deleted = ROW_COUNT;
-    RETURN v_deleted;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) FROM PUBLIC;
-
 CREATE OR REPLACE FUNCTION public.purge_platform_audits_batch(p_cutoff timestamptz, p_batch integer)
 RETURNS integer
 LANGUAGE plpgsql
@@ -1892,27 +967,6 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) FROM PUBLIC;
-
--- Tenant administrators are claimed by personal accounts independently of departments.
-CREATE TABLE public.tenant_administrator_identities (
-    id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    tenant_id integer NOT NULL REFERENCES public.tenants(id),
-    person_id integer NOT NULL,
-    user_id integer REFERENCES public.users(id),
-    status varchar(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','revoked')),
-    password_hash varchar(255),
-    password_expires_at timestamptz,
-    failed_attempts integer NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
-    locked_until timestamptz,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    FOREIGN KEY (tenant_id,person_id) REFERENCES public.tenant_persons(tenant_id,id),
-    UNIQUE (tenant_id,person_id),
-    CHECK ((status='active') = (user_id IS NOT NULL)),
-    CHECK ((password_hash IS NULL) = (password_expires_at IS NULL)),
-    CHECK (status <> 'active' OR password_hash IS NULL)
-);
-CREATE INDEX tenant_administrator_identities_user ON public.tenant_administrator_identities(user_id) WHERE status='active';
 
 -- Idempotency records for atomic multi-event creation.
 CREATE TABLE public.event_batch_requests (

@@ -11,14 +11,10 @@ public class AdminRepository {
     private final AdminMapper mapper;
     public AdminRepository(AdminMapper mapper) { this.mapper = mapper; }
     public List<LoginRow> loginRows(String username) { return mapper.loginRows(username); }
-    public List<Object[]> tenantForLogin(long id) { return mapper.tenantForLogin(id).stream().map(t -> new Object[]{t.id(),t.code(),t.name(),t.disabled(),t.legacy()}).toList(); }
-    public List<Map<String,Object>> tenantForProfile(long id) { return mapper.tenantForProfile(id).stream().map(t -> {
-        Map<String,Object> out = new LinkedHashMap<>(); out.put("id",t.id()); out.put("code",t.code()); out.put("name",t.name()); return out;
-    }).toList(); }
     public Map<String,Object> admins(int page,int size) {
         int total=mapper.adminCount();
         List<Map<String,Object>> items=mapper.admins(size,(long)(page-1)*size).stream().map(a -> {
-            Map<String,Object> out = new LinkedHashMap<>(); out.put("id",a.id()); out.put("username",a.username()); out.put("role",a.role()); out.put("tenant_id",a.tenantId()); out.put("disabled",a.disabled()); return out;
+            Map<String,Object> out = new LinkedHashMap<>(); out.put("id",a.id()); out.put("username",a.username()); out.put("role",a.role()); out.put("disabled",a.disabled()); return out;
         }).toList();
         return Map.of("total",total,"items",items);
     }
@@ -35,9 +31,9 @@ public class AdminRepository {
     public int ipAttempts(String ip) { return mapper.ipAttempts(ip); }
     public void recordAttempt(String subject, String ip) { mapper.recordAttempt(subject,ip); }
     public void advisoryLock(long key) { mapper.advisoryLock(key); }
-    public void auditFailure(LoginRow admin) { mapper.auditFailure(admin.id(),"super_admin".equals(admin.role())?"platform_admin":"tenant_admin",admin.tenantId(),Long.toString(admin.id())); }
-    public void audit(long actorId, String actorKind, Long tenantId, String action, String targetType, long targetId, String reason, String detailJson) {
-        mapper.audit(actorId,actorKind,tenantId,action,targetType,Long.toString(targetId),reason,detailJson);
+    public void auditFailure(LoginRow admin) { mapper.auditFailure(admin.id(),"platform_admin",Long.toString(admin.id())); }
+    public void audit(long actorId, String actorKind, String action, String targetType, long targetId, String reason, String detailJson) {
+        mapper.audit(actorId,actorKind,action,targetType,Long.toString(targetId),reason,detailJson);
     }
-    public record LoginRow(long id,String username,String passwordHash,String role,Long tenantId,boolean disabled) {}
+    public record LoginRow(long id,String username,String passwordHash,String role,boolean disabled) {}
 }

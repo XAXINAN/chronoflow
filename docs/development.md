@@ -45,7 +45,7 @@ docker compose -f infra/local/compose.yaml exec -T postgres \
 
 默认开发数据库为 `127.0.0.1:5433/chronoflow`，端口仅绑定本机回环地址，账号及开发密码见 `infra/local/compose.yaml`。修改端口绑定后需重建该服务容器才能生效；保留既有数据时不要删除数据卷。仅在新建的空数据库上运行初始化，使用数据库所有者，不使用生产受限角色。已有数据库不要运行初始化脚本。
 
-本地可以直接用所有者账号开发；需要复现生产权限时，在初始化后执行 `database/scripts/provision-app-role.sql` 和 `database/scripts/provision-ai-role.sql`，再把服务账号改为对应角色。`scripts/test-app-db-role.sh`、`scripts/test-ai-db-role.sh` 和 `scripts/test-tenant-relations.sh` 会在一次性容器中验证授权、权限拒绝和迁移行为，不会连接本地或生产数据库。
+本地可以直接用所有者账号开发；需要复现生产权限时，在初始化后执行 `database/scripts/provision-app-role.sql` 和 `database/scripts/provision-ai-role.sql`，再把服务账号改为对应角色。`scripts/test-app-db-role.sh`、`scripts/test-ai-db-role.sh` 会在一次性容器中验证授权、权限拒绝和迁移行为，不会连接本地或生产数据库。
 
 ## 启动后端
 
@@ -161,9 +161,6 @@ cd app/frontend/admin  && npm test     # 3 个文件
 | 移动端 | `schedule.test.mjs` | 重复日程月末 clamp、远期日程、跳过日期、提醒排序 |
 | 移动端 | `expo-plugins.test.mjs` | 本地 Expo 插件解析与主清单安全标记 |
 | 移动端 | `navigation.test.mjs` / `transition.test.mjs` | 页面层级约束、**转场方向语义** |
-| 移动端 | `organization-calendar.test.mjs` / `todo-format.test.mjs` | 组织日历合并、待办文案 |
-| 管理后台 | `department-permissions.test.mjs` | **部门行操作权限矩阵**（primary/admin/member × 各状态） |
-| 管理后台 | `organizations.test.mjs` | 组织树扁平化 |
 
 这些测试是纯函数级的；按改动范围仍需补充模拟器、真机和服务商集成验证，单元测试不能替代真实登录或正式环境验证。
 
@@ -180,15 +177,7 @@ cd app/frontend/admin  && npm test     # 3 个文件
 
 新增规则时同时更新该文件；CI 通过根 `package.json` 的 `npm run check:rules` 调用同一入口（扫描 `app/frontend/mobile/src`、`app/frontend/mobile/plugins`、`app/frontend/admin/src`），因此本地与 CI 的扫描范围不会分叉。修改扫描范围只需调整根 `package.json`，不要在 CI 中重复目录列表。
 
-## 部门账号增量结构（开发中）
 
-`database/migrations/20261209_department_accounts.sql` 为已有数据库提供部门账号增量结构；新空库的 `schema.sql` 已包含同一结构，不能重复执行。升级已有数据库前应先备份、检查现有租户和人员数据，并在隔离副本验证；迁移本身不会把旧成员关系自动转换为已申领的部门身份。组织与部门功能仍在开发，迁移文件可能继续调整，不应视为正式发布脚本。
+## 移除组织功能的数据库升级
 
-后续增量迁移（新空库的 `schema.sql` 尚未包含，需在已有数据库上单独执行）：
-
-- `database/migrations/20261210_tenant_scoped_relations.sql`：为 `organization_memberships`、`join_requests` 增加 `(tenant_id, id)` 复合外键。执行前先以 `--single-transaction` 运行，脚本会在任何 DDL 之前检查跨租户/悬空行并中止；已有跨租户数据需人工核对后修正，脚本不会自动删除。回滚语句写在文件头注释中。
-- `database/migrations/20261210_organization_feedback_retention.sql`：以数据库注释记录组织反馈的保留与去标识契约，可重复执行。
-- `database/migrations/20261212_event_todo_attachments.sql`：新增个人日程/待办附件、上传意图和对象清理队列表。执行前备份；新空库的 `schema.sql` 已包含同一结构，不要重复执行。完成后必须重跑 `database/scripts/provision-app-role.sql`，否则运行角色对新表无权限。
-- `database/migrations/20261214_retention_purge_functions.sql`：新增审计到期清理的 `SECURITY DEFINER` 函数并撤销 `PUBLIC` 执行权。新空库的 `schema.sql` 已包含这些函数；已有库执行后必须重跑 `database/scripts/provision-app-role.sql`，否则 `chronoflow_app` 不能调用清理函数。函数会拒绝短于 24/12 个月的保留期。
-
-`database/schema.sql` 的基线尚未包含这两个迁移（由数据库负责人统一合并），新空库初始化后需按顺序补跑，否则上述约束和注释缺失。
+已有数据库先备份，在隔离副本验证 `database/migrations/20261219_remove_organization.sql`，再按部署流程执行。该脚本删除组织、租户、部门及其历史数据，并保留个人密码和平台审计。

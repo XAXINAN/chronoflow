@@ -1,10 +1,12 @@
+import { notificationPermissionGranted } from './permissionStatus';
+import { syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { useAppDialog } from '../../shared/components/AppDialog';
 import { api, ApiError } from '../../shared/services/api';
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import type { OrganizationContent } from '../organizations/organizationCalendar';
 import { buildTaskBarPayload, summarizeTaskBarPayload } from './model';
 import {
   ackTaskBarCompletions,
@@ -39,16 +41,15 @@ type Options = {
   userId: number | undefined;
   events: ReadonlyArray<EventItem>;
   todos: ReadonlyArray<TodoItem>;
-  organizationItems: ReadonlyArray<OrganizationContent>;
   reload: (token: string) => Promise<void>;
 };
 
 async function notificationPermission(request: boolean) {
   const current = await Notifications.getPermissionsAsync();
-  if (current.granted) return true;
+  if (notificationPermissionGranted(current)) return true;
   if (!request) return false;
   const next = await Notifications.requestPermissionsAsync();
-  return next.granted;
+  return notificationPermissionGranted(next);
 }
 
 async function settleWithin(promise: Promise<unknown>, timeoutMs: number) {
@@ -63,7 +64,8 @@ async function settleWithin(promise: Promise<unknown>, timeoutMs: number) {
   }
 }
 
-export function useTaskBar({ token, userId, events, todos, organizationItems, reload }: Options) {
+export function useTaskBar({ token, userId, events, todos, reload }: Options) {
+  const Alert = useAppDialog();
   const [desktopEnabled, setDesktopEnabledState] = useState(false);
   const [statusEnabled, setStatusEnabledState] = useState(false);
   const [ready, setReady] = useState(false);
@@ -104,9 +106,8 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
   const payload = useMemo(() => buildTaskBarPayload({
     events,
     todos,
-    organizationItems,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
-  }), [events, todos, organizationItems]);
+  }), [events, todos]);
 
   const refreshPermissions = useCallback(async () => {
     if (!taskBarNativeAvailable) {
@@ -182,14 +183,9 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       let failed = 0;
       for (const item of pending) {
         try {
-          if (item.source === 'personal') {
-            await api(`/todos/${item.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) });
-          } else {
-            await api(`/me/organization-content/${item.id}/completion`, token, {
-              method: 'PUT',
-              body: JSON.stringify({ completed: true }),
-            });
-          }
+          if (item.source !== 'personal') { acknowledged.push(item.key); continue; }
+          const updated = await api<TodoItem>(`/todos/${item.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) });
+          await syncTaskToSystemCalendar(updated);
           acknowledged.push(item.key);
           changed = true;
         } catch (error) {
@@ -235,7 +231,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       if (flushPromiseRef.current === task) flushPromiseRef.current = null;
     }).catch(() => undefined);
     return task;
-  }, [reload, token]);
+  }, [Alert, reload, token]);
 
   /** 退出账号、会话失效或用户关闭任务条时唯一的清理入口。 */
   const shutdown = useCallback(async () => {
@@ -333,6 +329,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
     if (!ready || !token || userId == null) return;
     const reconcile = async (flush: boolean) => {
       if (busyRef.current) return;
+      if (flush) await refreshPermissions().catch(() => undefined);
       const modes = await getTaskBarDisplayModes().catch(() => null);
       if (!modes) return;
       if (modes.userStopped) {
@@ -347,7 +344,6 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       }
       setRunning(modes.running);
       if (flush) {
-        await refreshPermissions().catch(() => undefined);
         await flushCompletions().catch(() => undefined);
         await sync().catch(() => undefined);
       }
@@ -405,7 +401,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       busyRef.current = false;
       setBusy(false);
     }
-  }, [applyModes, payload, persistModes, refreshPermissions, requestOverlayPermission, shutdown, userId]);
+  }, [Alert, applyModes, payload, persistModes, refreshPermissions, requestOverlayPermission, shutdown, userId]);
 
   const setStatusMode = useCallback(async (next: boolean) => {
     if (!taskBarNativeAvailable || userId == null) return false;
@@ -435,7 +431,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       busyRef.current = false;
       setBusy(false);
     }
-  }, [applyModes, payload, persistModes, refreshPermissions, requestNotificationPermission, shutdown, userId]);
+  }, [Alert, applyModes, payload, persistModes, refreshPermissions, requestNotificationPermission, shutdown, userId]);
 
   const restartTaskBar = useCallback(async () => {
     if (!taskBarNativeAvailable || !enabledRef.current) return false;
@@ -464,7 +460,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       busyRef.current = false;
       setBusy(false);
     }
-  }, [payload, refreshPermissions]);
+  }, [Alert, payload, refreshPermissions]);
 
   const setLockScreenPrivacy = useCallback(async (hideTitles: boolean) => {
     if (!taskBarNativeAvailable) return false;
@@ -476,7 +472,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
       Alert.alert('保存锁屏设置失败', error instanceof Error ? error.message : '请稍后重试。');
       return false;
     }
-  }, []);
+  }, [Alert]);
 
   const retryPendingCompletions = useCallback(async () => {
     if (!taskBarNativeAvailable) return;
@@ -495,7 +491,7 @@ export function useTaskBar({ token, userId, events, todos, organizationItems, re
         `还有 ${remaining.length} 项未同步。请检查网络后重试，或在任务条或通知栏里点“撤销”。`,
       );
     }
-  }, [flushCompletions]);
+  }, [Alert, flushCompletions]);
 
   const pendingKeys = useMemo(() => new Set(pendingItems.map(item => item.key)), [pendingItems]);
   const summary = summarizeTaskBarPayload(payload.items, pendingKeys, Date.now());

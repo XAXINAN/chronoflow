@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, TextInput } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import type { DialogApi } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { AttachmentItem, TodoItem } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
@@ -310,15 +311,17 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     await syncTaskToSystemCalendar({ ...todo, completed: nextCompleted });
     try { await load(token); } catch { Alert.alert('待办已更新', '列表暂未刷新，请稍后重新打开应用查看。'); }
   }
-  function deleteTodo(todo: TodoItem) {
+  function deleteTodo(todo: TodoItem, dialogOverride?: DialogApi) {
     if (!token) return;
-    Alert.alert('删除待办', `确定删除“${todo.title}”吗？`, [
+    const dialog = dialogOverride ?? Alert;
+    dialog.alert('删除待办', `确定删除“${todo.title}”吗？`, [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         try { await api(`/todos/${todo.id}`, token, { method: 'DELETE' }); }
-        catch (e) { Alert.alert('删除失败', e instanceof Error ? e.message : '请稍后重试'); return; }
+        catch (e) { dialog.alert('删除失败', e instanceof Error ? e.message : '请稍后重试'); return; }
         await removeSystemCalendarTask(todo.id);
-        try { await load(token); } catch { Alert.alert('待办已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
+        if (editingTodoRef.current?.id === todo.id) closeTodoComposer();
+        try { await load(token); } catch { dialog.alert('待办已删除', '列表暂未刷新，请稍后重新打开应用查看。'); }
       })(); } },
     ]);
   }
@@ -348,7 +351,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   function confirmBulkDeleteTodos() {
     if (!token || !selectedTodoIds.size || todoBulkDeleting) return;
     const ids = [...selectedTodoIds];
-    Alert.alert('删除待办', `确定删除选中的 ${ids.length} 条待办吗？`, [
+    Alert.alert('删除待办', '确定删除选中的待办吗？', [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => { void (async () => {
         setTodoBulkDeleting(true);
@@ -372,7 +375,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   function confirmBulkCompleteTodos() {
     if (!token || !selectedTodoIds.size || todoBulkDeleting) return;
     const ids = [...selectedTodoIds];
-    Alert.alert('标记完成', `将选中的 ${ids.length} 条待办标记为已完成？`, [
+    Alert.alert('标记完成', '将选中的待办标记为已完成？', [
       { text: '取消', style: 'cancel' },
       { text: '确定', onPress: () => { void (async () => {
         setTodoBulkDeleting(true);
@@ -381,11 +384,11 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
         const failed: number[] = [];
         for (let index = 0; index < ids.length; index += 4) {
           await Promise.all(ids.slice(index, index + 4).map(async id => {
-            try { await api(`/todos/${id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) }); completed.push(id); }
+            try { const updated = await api<TodoItem>(`/todos/${id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) }); await syncTaskToSystemCalendar(updated); completed.push(id); }
             catch (error) { if (error instanceof ApiError && error.status === 404) gone.push(id); else failed.push(id); }
           }));
         }
-        for (const id of [...completed, ...gone]) await removeSystemCalendarTask(id);
+        for (const id of gone) await removeSystemCalendarTask(id);
         let refreshed = true;
         try { await load(token); } catch { refreshed = false; }
         const report = summarizeBulkComplete({ attempted: ids.length, completed, gone, failed, refreshed });

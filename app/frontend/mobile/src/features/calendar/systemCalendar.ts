@@ -4,11 +4,12 @@ import type { EventItem, TodoItem } from '../../shared/models/api';
 import * as iosCalendar from './systemCalendarIos';
 import { clearLegacyIosEntries } from './legacyCalendar';
 import type { LegacyEntries } from './legacyCalendar';
+import { calendarSelectionFromMappingKeys, emptyCalendarSelection, isCalendarItemSelected, mergeCalendarSelection, normalizeCalendarSelection } from './systemCalendarSelection';
+import type { CalendarSelection } from './systemCalendarSelection';
 import {
-  buildSystemCalendarTask,
-  isSystemCalendarTaskInBackfillRange,
+  buildSelectedSystemCalendarTask,
   systemCalendarBackfillWindow,
-  systemCalendarEventOccurrences,
+  selectedSystemCalendarEventOccurrences,
 } from './systemCalendarPlan';
 
 /**
@@ -29,6 +30,7 @@ interface CalendarNativeModule {
   deleteEvent: (eventId: number) => Promise<boolean>;
   clearAll: () => Promise<boolean>;
   diagnostics: () => Promise<string>;
+  getMappedKeys: () => Promise<string>;
   removeLegacyEvents?: (calendarId: string, idsJson: string) => Promise<boolean>;
 }
 
@@ -44,6 +46,62 @@ export interface SystemCalendarBackfillResult {
 }
 
 let enabledCache: boolean | null = null;
+let activeCalendarAccount: number | null = null;
+let selectionWrites: Promise<void> = Promise.resolve();
+let calendarCleanup: Promise<unknown> = Promise.resolve();
+const SELECTION_KEY = 'chronoflow-system-calendar-selection-v1';
+const selectionInitializations = new Map<number, Promise<CalendarSelection>>();
+
+export function setSystemCalendarAccount(accountId: number | null): void {
+  activeCalendarAccount = accountId;
+}
+
+export async function systemCalendarSelection(accountId: number): Promise<CalendarSelection> {
+  await calendarCleanup;
+  if (activeCalendarAccount !== accountId) throw new Error('账号已切换，请重试');
+  const key = `${SELECTION_KEY}:${accountId}`;
+  const existing = await AsyncStorage.getItem(key);
+  if (existing) return normalizeCalendarSelection(JSON.parse(existing));
+  const pending = selectionInitializations.get(accountId);
+  if (pending) return pending;
+  const init = (async () => {
+    const again = await AsyncStorage.getItem(key);
+    if (again) return normalizeCalendarSelection(JSON.parse(again));
+    let selected = emptyCalendarSelection();
+    if (await systemCalendarEnabled()) {
+      const module = native();
+      if (!module?.getMappedKeys) throw new Error('无法读取原有日历同步记录');
+      selected = calendarSelectionFromMappingKeys(JSON.parse(await module.getMappedKeys()));
+    }
+    if (activeCalendarAccount !== accountId) throw new Error('账号已切换，请重试');
+    await AsyncStorage.setItem(key, JSON.stringify(selected));
+    return selected;
+  })();
+  selectionInitializations.set(accountId, init);
+  try { return await init; } finally { selectionInitializations.delete(accountId); }
+}
+
+export async function addSystemCalendarSelection(accountId: number, incoming: CalendarSelection): Promise<CalendarSelection> {
+  let result = emptyCalendarSelection();
+  const update = selectionWrites.catch(() => undefined).then(async () => {
+    if (activeCalendarAccount !== accountId) throw new Error('账号已切换，请重试');
+    result = mergeCalendarSelection(await systemCalendarSelection(accountId), incoming);
+    if (activeCalendarAccount !== accountId) throw new Error('账号已切换，请重试');
+    await AsyncStorage.setItem(`${SELECTION_KEY}:${accountId}`, JSON.stringify(result));
+  });
+  selectionWrites = update.then(() => undefined, () => undefined);
+  await update;
+  return result;
+}
+
+async function selectedForCurrentAccount(kind: 'event' | 'todo', id: number): Promise<boolean> {
+  const accountId = activeCalendarAccount;
+  if (accountId == null) return false;
+  try {
+    const selected = await systemCalendarSelection(accountId);
+    return activeCalendarAccount === accountId && isCalendarItemSelected(selected, kind, id);
+  } catch { return false; }
+}
 
 const iosTransport: CalendarNativeModule = {
   upsertEvent: (payloadJson) => iosCalendar.iosUpsertEvent(payloadJson),
@@ -51,6 +109,7 @@ const iosTransport: CalendarNativeModule = {
   deleteEvent: (eventId) => iosCalendar.iosDeleteEvent(eventId),
   clearAll: () => iosCalendar.iosClearAll(),
   diagnostics: () => iosCalendar.iosDiagnostics(),
+  getMappedKeys: () => iosCalendar.iosMappedKeys(),
 };
 
 function native(): CalendarNativeModule | null {
@@ -84,13 +143,9 @@ export async function systemCalendarEnabled(): Promise<boolean> {
 }
 
 export async function setSystemCalendarEnabled(enabled: boolean): Promise<void> {
+  const SecureStore = await import('expo-secure-store');
+  await SecureStore.setItemAsync(STORAGE_KEY, enabled ? '1' : '0');
   enabledCache = enabled;
-  try {
-    const SecureStore = await import('expo-secure-store');
-    await SecureStore.setItemAsync(STORAGE_KEY, enabled ? '1' : '0');
-  } catch {
-    // 存不下就只对本次运行生效；功能本身还能用，不因此拦住用户。
-  }
 }
 
 const READ_CALENDAR = 'android.permission.READ_CALENDAR';
@@ -137,13 +192,14 @@ export async function systemCalendarDiagnostics(): Promise<CalendarDiagnostics |
  * 变成一次失败。返回值只用于诊断 / 设置页提示。
  */
 export async function syncEventToSystemCalendar(event: EventItem): Promise<boolean> {
+  await calendarCleanup;
   const module = native();
-  if (!module || !(await systemCalendarEnabled())) {
+  if (!module || !(await systemCalendarEnabled()) || !(await selectedForCurrentAccount('event', event.id))) {
     return false;
   }
   try {
     const window = systemCalendarBackfillWindow();
-    await module.replaceEventOccurrences(event.id, JSON.stringify(systemCalendarEventOccurrences(event, window.start, window.end)));
+    await module.replaceEventOccurrences(event.id, JSON.stringify(selectedSystemCalendarEventOccurrences(event, window.start, window.end)));
     return true;
   } catch {
     return false;
@@ -171,12 +227,13 @@ export async function removeSystemCalendarEvent(eventId: number): Promise<boolea
  * 持续显示在系统日历里。完成时删除旧条目。
  */
 export async function syncTaskToSystemCalendar(todo: TodoItem): Promise<boolean> {
+  await calendarCleanup;
   const module = native();
-  if (!module || !(await systemCalendarEnabled())) {
+  if (!module || !(await systemCalendarEnabled()) || !(await selectedForCurrentAccount('todo', todo.id))) {
     return false;
   }
   try {
-    const payload = buildSystemCalendarTask(todo);
+    const payload = buildSelectedSystemCalendarTask(todo);
     if (!payload) {
       await module.deleteEvent(-todo.id);
       return true;
@@ -232,18 +289,20 @@ async function clearLegacySystemCalendarEvents(preserveEnabled = false): Promise
 }
 
 /** 关闭同步时清掉所有由时纪流写入的事件，不动用户自己记的内容。 */
-export async function clearSystemCalendarEvents(): Promise<boolean> {
-  const module = native();
-  if (!module) {
-    return false;
-  }
-  try {
-    await clearLegacySystemCalendarEvents();
-    await module.clearAll();
-    return true;
-  } catch {
-    return false;
-  }
+export function clearSystemCalendarEvents(): Promise<boolean> {
+  const cleanup = calendarCleanup.then(async () => {
+    const module = native();
+    if (!module) return false;
+    try {
+      await clearLegacySystemCalendarEvents();
+      await module.clearAll();
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  calendarCleanup = cleanup;
+  return cleanup;
 }
 
 /**
@@ -255,48 +314,40 @@ export async function backfillSystemCalendar(
   events: EventItem[],
   todos: TodoItem[],
 ): Promise<SystemCalendarBackfillResult> {
+  await calendarCleanup;
   const module = native();
   if (!module) {
     throw new Error('当前版本不支持同步到系统日历');
   }
+  const accountId = activeCalendarAccount;
+  if (accountId == null) throw new Error('请先登录');
+  const selected = await systemCalendarSelection(accountId);
+  const selectedEvents = events.filter(event => isCalendarItemSelected(selected, 'event', event.id));
+  const selectedTodos = todos.filter(todo => isCalendarItemSelected(selected, 'todo', todo.id));
+  if (!selectedEvents.length && !selectedTodos.length) return { exported: 0, failed: 0 };
   const diagnostics = await systemCalendarDiagnostics();
-  if (!diagnostics?.writeGranted) {
-    throw new Error('没有获得系统日历权限');
-  }
-  if (!diagnostics.calendarId || diagnostics.calendarId <= 0) {
-    throw new Error('手机里没有可写入的日历账户');
-  }
+  if (!diagnostics?.writeGranted) throw new Error('没有获得系统日历权限');
+  if (!diagnostics.calendarId || diagnostics.calendarId <= 0) throw new Error('手机里没有可写入的日历账户');
 
-  await clearLegacySystemCalendarEvents(true);
   const window = systemCalendarBackfillWindow();
-  const selectedEvents = events.slice(0, 300);
-
   let exported = 0;
   let failed = 0;
   for (const event of selectedEvents) {
+    if (activeCalendarAccount !== accountId) throw new Error('账号已切换');
     try {
-      const occurrences = systemCalendarEventOccurrences(event, window.start, window.end);
+      const occurrences = selectedSystemCalendarEventOccurrences(event, window.start, window.end);
+      if (!occurrences.length) { failed += 1; continue; }
       await module.replaceEventOccurrences(event.id, JSON.stringify(occurrences));
-      if (occurrences.length) exported += 1;
-    } catch {
-      failed += 1;
-    }
+      exported += 1;
+    } catch { failed += 1; }
   }
-
-  // 待办复用同一套映射：负数 id 与日程的正数 id 天然分开。
-  for (const todo of todos.slice(0, 300)) {
+  for (const todo of selectedTodos) {
+    if (activeCalendarAccount !== accountId) throw new Error('账号已切换');
     try {
-      const shouldExport = isSystemCalendarTaskInBackfillRange(todo, window.start, window.end);
-      const payload = shouldExport ? buildSystemCalendarTask(todo) : null;
-      if (payload) {
-        await module.upsertEvent(JSON.stringify(payload));
-        exported += 1;
-      } else {
-        await module.deleteEvent(-todo.id);
-      }
-    } catch {
-      failed += 1;
-    }
+      const payload = buildSelectedSystemCalendarTask(todo);
+      if (payload) { await module.upsertEvent(JSON.stringify(payload)); exported += 1; }
+      else await module.deleteEvent(-todo.id);
+    } catch { failed += 1; }
   }
   return { exported, failed };
 }

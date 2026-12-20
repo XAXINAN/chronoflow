@@ -25,19 +25,6 @@ class AdminTokenVersionsTest {
         verify(mapper).addAdminTokenVersion(eq(5L), eq(2L), any(OffsetDateTime.class));
     }
 
-    @Test void tenantInvalidationBumpsEveryBoundAdministrator() {
-        var mapper = mock(AuthenticationMapper.class);
-        var manager = mock(PlatformTransactionManager.class);
-        when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(mapper.adminIdsForTenant(9)).thenReturn(java.util.List.of(11L, 12L));
-        when(mapper.adminTokenVersion(11)).thenReturn(0L);
-        when(mapper.adminTokenVersion(12)).thenReturn(0L);
-        var versions = new AdminTokenVersions(mapper, manager);
-        assertEquals(2, versions.invalidateAllForTenant(9));
-        verify(mapper).addAdminTokenVersion(eq(11L), eq(1L), any(OffsetDateTime.class));
-        verify(mapper).addAdminTokenVersion(eq(12L), eq(1L), any(OffsetDateTime.class));
-    }
-
     @Test void currentVersionComesFromTheSharedRevocationLedger() {
         var mapper = mock(AuthenticationMapper.class);
         when(mapper.adminTokenVersion(5)).thenReturn(3L);

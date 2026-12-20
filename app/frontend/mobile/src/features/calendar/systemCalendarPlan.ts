@@ -103,6 +103,16 @@ export function systemCalendarEventOccurrences(
   }
 }
 
+/** Preserve explicitly selected one-off events outside the normal rolling window. */
+export function selectedSystemCalendarEventOccurrences(event: EventItem, rangeStart: Date, rangeEnd: Date): SystemCalendarEvent[] {
+  if (!event.recurrence) return [buildSystemCalendarEvent(event)];
+  const current = systemCalendarEventOccurrences(event, rangeStart, rangeEnd);
+  if (current.length) return current;
+  const start = new Date(event.start_at);
+  if (!Number.isFinite(start.getTime())) throw new Error(`日程时间格式不正确：${event.title}`);
+  return systemCalendarEventOccurrences(event, new Date(start.getTime() - 1), new Date(start.getTime() + SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD * DAY_MS));
+}
+
 /**
  * 把待办转换成系统日历条目。
  *
@@ -155,6 +165,12 @@ export function buildSystemCalendarTask(
   };
 }
 
+/** Explicitly imported completed todos remain visible with their completion state. */
+export function buildSelectedSystemCalendarTask(todo: TodoItem, now: Date = new Date()): SystemCalendarEvent | null {
+  const task = buildSystemCalendarTask(todo.completed ? { ...todo, completed: false } : todo, now);
+  return task && todo.completed ? { ...task, description: `${task.description} · 已完成` } : task;
+}
+
 /** 把 YYYY-MM-DD 转成该日 UTC 零点；系统日历的全天事件按 UTC 零点落库。 */
 function appDayStartUtcMillis(dateKey: string): number {
   const [year, month, day] = dateKey.split('-').map(Number) as [number, number, number];
@@ -197,14 +213,12 @@ export function systemCalendarBackfillWindow(now: Date = new Date()): { start: D
 
 /**
  * 首次开启同步时，只回填时间窗内出现过（含重复日程的某一次出现）的个人日程；
- * 组织日程不写入个人系统日历。
  */
 export function isSystemCalendarEventInBackfillRange(
   event: EventItem,
   rangeStart: Date,
   rangeEnd: Date,
 ): boolean {
-  if (event.organization_name) return false;
   const first = new Date(event.start_at);
   if (!Number.isFinite(first.getTime())) return false;
   const startMs = rangeStart.getTime();

@@ -9,16 +9,16 @@
 | `GET /health`、`GET /ready` | Java 或 Python 的本地服务 | 公开；`ready` 检查数据库连接及部分必需表 |
 | `GET /app/version` | Java | 公开 |
 | `/auth/request-code`、`/auth/verify`、`/auth/password` | Java | 公开；验证码登录或已设密码的手机号登录，签发用户令牌 |
-| `/auth/*`、`/events`、`/todos`、`/me/tenants/*` | Java | 除上述公开接口外使用用户 Bearer 令牌 |
+| `/auth/*`、`/events`、`/todos` | Java | 除上述公开接口外使用用户 Bearer 令牌 |
 | `/admin/login` | Java | 管理员登录 |
-| `/admin/*`、`/platform/*`、`/tenant/*` | Java | 管理员 Bearer 令牌及相应权限 |
+| `/admin/*`、`/platform/*` | Java | 管理员 Bearer 令牌及相应权限 |
 | `/ai/*` | Python | 使用用户 Bearer 令牌 |
 
-管理员使用 `POST /admin/logout` 撤销当前管理员令牌；普通用户及部门管理员使用 `POST /auth/logout`。撤销成功后该令牌立即失效，其他令牌不受影响。网络故障时客户端仍可清除本地会话，但服务端令牌会在原到期时间前保持有效。
+管理员使用 `POST /admin/logout` 撤销当前管理员令牌；普通用户使用 `POST /auth/logout`。撤销成功后该令牌立即失效，其他令牌不受影响。网络故障时客户端仍可清除本地会话，但服务端令牌会在原到期时间前保持有效。
 
 Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令牌，Java 和 Python 暂时仍接受缺少该声明的用户令牌，并拒绝其他类型。管理员令牌必须带 `type=admin`。收紧兼容校验前，须确认旧令牌已过有效期，并同时调整两端验证。
 
-用户与管理员令牌都携带 `ver` 声明（缺失按 0）。停用账号、更换手机号、设置或修改个人密码会提升账号令牌版本，旧令牌立即失效（包括发起操作的设备），客户端须重新登录；停用管理员或停用其所属租户会使既有管理员令牌失效。认证失败响应在 `detail` 之外返回稳定的 `code`：`unauthenticated`、`account_disabled`、`tenant_disabled`、`session_invalid`、`forbidden`。调用方应优先依据 `code` 区分“会话失效”与“普通权限不足”，普通 403 不应清除本地会话。
+用户与管理员令牌都携带 `ver` 声明（缺失按 0）。停用账号、更换手机号、设置或修改个人密码会提升账号令牌版本，旧令牌立即失效（包括发起操作的设备），客户端须重新登录；停用管理员会使既有管理员令牌失效。认证失败响应在 `detail` 之外返回稳定的 `code`：`unauthenticated`、`account_disabled`、`session_invalid`、`forbidden`。调用方应优先依据 `code` 区分“会话失效”与“普通权限不足”，普通 403 不应清除本地会话。
 
 `POST /auth/consent` 使用用户令牌提交 `{legal_policy_version, age_confirmed, accepted_at}` 记录最新同意版本。服务端按 `accepted_at` 比较，不接受比现有记录更旧的同意时间；重复或过期提交返回 `{"ok":true,"updated":false}`，非法请求体返回 422。
 
@@ -30,14 +30,11 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 - 待办：`GET/POST /todos`、`PATCH/DELETE /todos/{id}`。
 - 附件：`POST /attachments/upload-url`、`POST /attachments/complete`、`DELETE /attachments/{id}`、`GET /attachments/{id}/url`。
 - 用户资料：`/auth/me`、`/auth/profile/*`、`/auth/realname*`、`/auth/phone-change/*`、`/auth/email/*` 和 `DELETE /auth/account`。
-- 用户租户申请：`/me/tenants`、`/me/tenants/lookup`、`/me/tenants/join`、`/me/tenants/requests`。
-- 管理：`/platform/tenants`、`/platform/accounts`、`/platform/admins`、`/platform/audit`，以及 `/tenant/orgs`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。
+- 管理：`/platform/accounts`、`/platform/admins`、`/platform/audit`。
 
 
 
-`DELETE /auth/account` 对仍绑定租户管理员身份或部门账号的用户返回 409，须先解绑并按要求完成主管理员交接。成功响应表示数据库事务已完成；头像、附件和待上传对象会进入异步清理队列，成功响应不保证对象存储已即时删除。
-
-注销会删除个人日程、待办、附件、邮箱、实名信息和用户行。组织反馈和部门审计按[产品文档](product.md#数据保留与注销)的有界保留期保留：`organization_feedback.author_user_id` 与部门审计的操作者 ID 置空；反馈读取路径在该字段为空时不再经 `account_id` 返回工号，`personnelNumber` 固定返回“已注销成员”，正文与处理记录保留。组织站内通知随用户删除。
+`DELETE /auth/account` 删除个人日程、待办、附件、邮箱、实名信息和用户行。头像、附件和待上传对象进入异步清理队列，响应不保证对象存储已即时删除。
 
 ## 请求示例
 
@@ -100,29 +97,3 @@ curl -X POST "$BASE_URL/auth/request-code" \
 身份失效或缺少令牌通常返回 401，权限不足或账户停用返回 403，Java 认证数据库不可用返回 503（不应清除仍可能有效的本地会话），请求校验失败返回 422，实际业务冲突可能返回 409。错误 JSON 通常包含 `detail`；认证类错误另带 `code`（见「入口与身份」）。参数类型错误按目标类型返回 `int_parsing`、`datetime_parsing` 或 `bool_parsing`，`loc` 精确到参数名。调用方应同时处理字符串和结构化校验错误，不应依赖内部异常信息。
 
 Python 文档与 OpenAPI 端点默认不公开；可在 Python 模块目录运行 `python scripts/export_openapi.py` 导出接口快照。
-
-## 组织与部门接口（开发中）
-
-以下接口属于新的部门身份模型，与旧的租户申请接口分开。`tenant` 和管理接口路径中的部门键是服务端内部主键；用于申领的是组织公开 ID（创建组织返回的 `organization_id`）及组织内的公开部门 ID（`department_id`）。不同组织的公开部门 ID 可以重复；创建接口另返回 `department_key` 供管理接口使用。除平台创建接口使用平台管理员令牌外，其余接口使用个人账号令牌，所有管理操作由服务端检查当前部门范围。接口与数据库迁移仍在开发，尚未作为正式发布契约。
-
-- `POST /platform/tenants` 创建空租户，返回内部 `id` 和公开 `code`，不会创建部门或管理员。`POST /platform/organizations` 为名称兼容入口，接受 `{ "name": "…" }`，返回 `tenant_id` 和 `organization_id`；旧请求如提供一级部门字段将被拒绝，调用方应迁移到新流程。
-- `POST /platform/tenants/{tenant}/claimable-administrators`（平台管理员）用 `{ "personnel_number": "…", "initial_password": "…" }` 创建待申领的租户管理员，初始密码有效期 7 天；同路径 `GET` 查询身份状态。`POST …/{id}/revoke` 使用 `{ "reason": "…" }` 撤销身份并记审计。旧模式租户仍使用既有管理员接口，不会自动提升原有成员。
-- `POST /me/tenant-administrators/claim`（个人账号）以 `{ "tenant_code": "…", "personnel_number": "…", "password": "…" }` 申领；`GET /me/tenant-administrators` 列出当前有效租户管理员身份。申领凭据只能成功使用一次，并与部门身份共用调用者/来源限流及人员绑定约束。
-- `POST /department-admin/organizations/{tenant}/departments` 由已申领的租户管理员创建一级部门，参数为 `name`、`personnel_number`、`initial_password`；返回公开 `department_id`、管理接口使用的内部 `department_key` 和待申领的部门主管理员 `account_id`。一个租户可以有多个一级部门；其他租户或部门管理员不得调用。
-- `POST /auth/department-admin/request-code`、`POST /auth/department-admin/verify` 使用个人手机号验证码登录部门工作台；仅已有有效租户管理员或部门管理员身份者可登录。验证码错误返回 401，验证通过但没有管理身份返回 403（“该账号没有租户或部门管理权限”）。
-- `GET /department-admin/departments` 返回当前个人账号可管理的部门；部门子资源支持创建下级部门、部门账号和管理员授权。`GET …/departments/{department}/accounts` 列出该部门账号；创建管理员账号（`administrator=true`）属高危操作，仅租户管理员、本部门或上级主管理员可执行，后增加的管理员执行返回 403。
-- `GET /me/department-accounts`、`POST /me/department-accounts/claim` 查询和申领部门身份；自行解绑及管理员重置、强制解绑均需对应操作的短信验证码。
-- `GET/POST /department-admin/organizations/{tenant}/content`，`PUT/DELETE /department-admin/organizations/{tenant}/content/{id}` 管理组织内容；`GET /me/organization-content` 查询当前身份可见内容；`PUT /me/organization-content/{id}/completion` 按个人标记待办完成状态。
-- `POST /me/organization-feedback` 提交反馈；部门管理员按授权范围查询和处理 `/department-admin/organizations/{tenant}/feedback`。
-
-内容的可见范围是明确指定的部门集合，成员当前有效身份与集合相交时可见；编辑和删除须对内容的全部原有可见部门有权限。待办完成状态按个人保存。解绑后不再通过该部门身份访问内容。
-
-批量创建成员使用 `POST /department-admin/organizations/{tenant}/departments/{department}/accounts/import`，以 multipart `file` 上传单工作表 `.xlsx`；首行包含“工号/学号”和“初始密码”，均须为文本单元格，最多 500 行，文件上限 1 MiB，整个 multipart 请求上限 2 MiB。响应按行返回创建结果，不返回密码；批次协议字段为 `protocol`（`per_row`）、`committed_rows`、`failed_rows` 与 `retry_guidance`，与原有 `created`/`failed`/`rows` 并存。超长姓名（>80）、工号（>40）或组织列（>2000）按行报错而不截断；同名组织按名称或完整路径消歧，仍多义时返回 `status=ambiguous` 并列出候选，不会静默取第一条。个人账号密码可经短信验证使用 `POST /me/password/request-code` 和 `PUT /me/password` 设置，App 用户可通过 `POST /auth/password` 使用手机号和已设置的个人密码登录，提交 `phone`、`password`、`age_confirmed` 和 `legal_policy_version`；密码登录不创建账号，忘记密码时可先用短信验证码登录再重设。部门管理员可通过 `POST /auth/department-admin/password` 登录（凭证错误 401，无管理员身份 403；连续失败 5 次锁定 15 分钟）。主管理员交接产生站内通知，通过 `GET /me/organization-notifications` 获取。
-
-部门主管理员可通过部门的 `/move` 和 `/delete` 操作调整层级或删除叶子部门；服务端要求主管理员范围和显式确认，租户管理员可移动一级部门，`parent_id: 0` 表示将部门移为一级部门；任何移动都不得造成环。删除仅允许没有下级部门的部门：仍存在下级部门时返回 409「请先处理下级部门」；删除会撤销该部门下所有账号、移除该部门的内容可见范围并保留历史审计，成员需重新申领，界面须在确认前明确告知。上级主管理员通过 `/primary-recovery/{successor}/request-code` 及 `/primary-recovery/{successor}` 验证短信并恢复下级主管理员；一级部门由租户管理员处理，既有单根租户的旧平台恢复接口保留用于兼容。平台可先创建供接任人申领的管理员账号。`GET /department-admin/organizations/{tenant}/audit` 返回当前管理范围内的部门审计。
-
-部门成员账号可通过短信验证后的 `/accounts/{account}/revoke` 撤销；管理员须先撤销管理员权限，主管理员须先交接。App 自行解绑（`POST /me/department-accounts/{account}/unbind*`）同样要求：主管理员和后增加的管理员都须先完成主管理员交接（管理员身份被撤销后可按普通成员解绑）。平台管理员可通过 `POST /platform/organization-recovery/{code}/cancel` 注销组织，须填写原因并确认；注销会撤销租户管理员身份和租户下所有部门账号、使组织内容失效、清空内容可见范围并向受影响的管理员发送站内通知，同时保留历史审计，不可通过旧租户状态接口恢复。其他组织身份及个人账号不受影响；即使一级部门已没有主管理员，平台仍可注销。
-
-组织内容、反馈、部门审计和组织通知列表支持 `limit`（1–100，默认 100）和 `before`（上一页最后一条记录的 ID）；结果按 ID 倒序，下一页使用 `before`。管理端先校验并过滤有权访问的部门，再应用分页。
-
-管理接口的分页统一使用 `page`（从 1 开始）与 `size`，响应为 `{total, items}`：`GET /platform/tenants`（支持 `q` 与 `status`）、`GET /admin/admins`、`GET /admin/users`、`GET /tenant/persons`、`GET /tenant/memberships`、`GET /tenant/join-requests`。`GET /tenant/persons/{id}` 对部分管理范围的人员返回 200，只包含调用者有权管理的组织归属；写操作仍按授权范围返回 403。待审核队列只返回调用者有权审核的申请。

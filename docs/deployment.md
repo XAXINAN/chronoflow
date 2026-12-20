@@ -41,7 +41,6 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 ## 数据保留、日志与备份
 
-- Java 生产环境必须设置 `CHRONOFLOW_RETENTION_ENABLED=true`：组织反馈和部门审计默认保留 24 个月，平台审计默认保留 12 个月，到期由批量清理任务删除；保留月数、批次和执行间隔分别通过 `CHRONOFLOW_RETENTION_*` 配置。发布后应检查容器环境变量和任务日志，确认清理任务实际在运行。
 - `AVATAR_CLEANUP_ENABLED`、`ATTACHMENT_CLEANUP_ENABLED` 必须保持开启，否则删除账号或删除日程/待办后，对象存储中的头像和附件不会真正清除。
 - Nginx 网络访问日志和错误日志至少保留六个月，模板见 `infra/hangzhou/nginx-logrotate.conf`（日轮转、保留 190 份）；Compose 为容器日志配置了 json-file 的 `max-size`/`max-file` 上限。需要更长的安全事件留存时，应投递到受控的集中日志系统，不能依赖无限增长的容器日志文件。
 - 数据库备份必须存放在受限位置、按明确的保留周期清理，并限制读取和下载权限；从备份恢复后，应重新处理恢复数据中已经请求删除且不应重新启用的个人信息。备份保留期和恢复演练纳入发布与运维记录。
@@ -92,7 +91,7 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 - 初始化超级用户（`POSTGRES_USER`）拥有 schema，并保留 DDL、`db-init` 和授权能力；业务服务不得使用该账号，也不要把它的密码写入 Java/Python 环境。
 - `database/scripts/provision-app-role.sql` 创建/更新 `chronoflow_app`：业务表 `SELECT/INSERT/UPDATE/DELETE`、对应序列 `USAGE/SELECT`；显式拒绝 DDL、`TRUNCATE`、角色管理、对象所有权和允许列表之外的授权（包括 `PUBLIC` 授权）。`database/scripts/provision-ai-role.sql` 同理约束 AI 角色。
 - 已有数据库的升级顺序：备份 → 结构增量迁移 → `docker compose --profile db-admin run --rm app-db-setup` → 在 `.env.hangzhou-mobile-api` 增加 `APP_DB_PASSWORD` → 重启 `java-api`。若先改环境再授权，Java 会因登录失败或权限不足启动/请求失败。
-- `chronoflow_app` 的业务表授权按当前 `public` 表自动生成；新增业务表后必须重新运行 `app-db-setup`（或 `provision-app-role.sql`），否则新表会以权限拒绝的形式暴露。`audit_logs`、`department_audits`、`admin_audits` 只授予 `SELECT/INSERT`，运行角色不能改写或删除审计。
+- `chronoflow_app` 的业务表授权按当前 `public` 表自动生成；新增业务表后必须重新运行 `app-db-setup`（或 `provision-app-role.sql`），否则新表会以权限拒绝的形式暴露。`audit_logs`、`admin_audits` 只授予 `SELECT/INSERT`，运行角色不能改写或删除审计。
 - 权限验证（在隔离副本或维护窗口内）：以业务角色连接后执行 `SELECT current_user`（应为 `chronoflow_app`）、插入并更新一条日程、`CREATE TABLE public.x (id int)`（必须失败）。`scripts/test-app-db-role.sh` 在一次性容器中自动执行同类检查。
 - 回滚：`DROP OWNED BY chronoflow_app`（或撤销授权并 `ALTER ROLE chronoflow_app NOLOGIN`），再把 `SPRING_DATASOURCE_USERNAME/PASSWORD` 指回上一组已验证凭据；不要在业务角色上临时 `GRANT ALL`。
 
@@ -143,6 +142,7 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 
 移动端地图 JS API 需要服务端安全代理。参考 `infra/hangzhou/amap-location.conf.example`，在服务器创建 `/etc/nginx/chronoflow-amap.conf` 并将安全密钥保存在该文件中，限制文件权限为 root 可读；不要将实际密钥提交到仓库。根据服务器 DNS 配置调整 resolver，并确认上游 TLS 校验、访问限制与日志不会泄露密钥。配置完成后执行 `nginx -t` 并平滑重载。客户端将 `EXPO_PUBLIC_AMAP_SERVICE_HOST` 设置为 HTTPS 域名加 `/_AMapService`，`EXPO_PUBLIC_AMAP_KEY` 设置为 Web 端 JS API Key；安全密钥不得放入客户端。
 
-### 租户管理员身份迁移
 
-部署支持个人账号申领租户管理员身份的后端前，对已有数据库执行 `database/migrations/20261216_tenant_administrator_identities.sql`，然后重新运行 `database/scripts/provision-app-role.sql` 使业务账号获得新表与序列权限。迁移只新增身份表，不会自动转换或提升已有的租户、部门或成员；已有旧模式租户继续沿用原有账号模式。升级后原先创建组织时传入的一级部门和主管理员参数不再创建部门，管理端须同步改为先建空租户、创建待申领的租户管理员身份，再由申领后的管理员创建一级部门。
+### 移除组织功能的数据库升级
+
+先备份并在隔离副本验证 `database/migrations/20261219_remove_organization.sql`。脚本删除组织、租户、部门及其历史数据，须与新版应用一起部署。

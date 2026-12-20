@@ -42,22 +42,17 @@ class AuthErrorContractTest {
         assertEquals("account_disabled", response.getBody().get("code"));
     }
 
-    @Test void adminDisabledAndTenantDisabledAreClassified() {
+    @Test void adminDisabledIsClassified() {
         assertEquals("account_disabled", new ApiErrorHandler().status(
                 new ResponseStatusException(HttpStatus.FORBIDDEN, "管理员账号已停用")).getBody().get("code"));
-        for (String detail : java.util.List.of("所属租户已停用，请联系平台管理员", "租户已停用", "租户管理员未绑定有效租户")) {
-            ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().status(
-                    new ResponseStatusException(HttpStatus.FORBIDDEN, detail));
-            assertEquals(detail, response.getBody().get("detail"));
-            assertEquals("tenant_disabled", response.getBody().get("code"));
-        }
+
     }
 
     @Test void ordinaryForbiddenKeepsDetailAndIsNotClassifiedAsSessionInvalid() {
         ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().status(
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "没有操作该部门的权限"));
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "没有操作权限"));
         assertEquals(403, response.getStatusCode().value());
-        assertEquals("没有操作该部门的权限", response.getBody().get("detail"));
+        assertEquals("没有操作权限", response.getBody().get("detail"));
         assertEquals("forbidden", response.getBody().get("code"));
         assertNotEquals("account_disabled", response.getBody().get("code"));
     }

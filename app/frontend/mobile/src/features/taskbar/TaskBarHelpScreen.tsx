@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import appConfig from '../../../app.json';
 import { accent, ink, line, muted, success } from '../../shared/styles/theme';
 import { taskBarDiagnostics } from './native';
+import { useAppDialog } from '../../shared/components/AppDialog';
 
 type Props = {
   enabled: boolean;
@@ -23,8 +24,21 @@ type FaqSection = { title: string; items: FaqItem[] };
 const FEEDBACK_KEY = 'chronoflow-taskbar-feedback-v1';
 const FEEDBACK_MAX_LENGTH = 500;
 
-const FEEDBACK_CATEGORIES = ['机型设置缺失', '任务条不显示', '重复或残留', '刷新不同步', '其他'] as const;
+const FEEDBACK_CATEGORIES = ['日程', '待办', '账号', '悬浮窗与通知', '其他'] as const;
 type FeedbackCategory = typeof FEEDBACK_CATEGORIES[number];
+
+const APP_FAQ_SECTIONS: FaqSection[] = [
+  { title: '日程与待办', items: [
+    { id: 'create-event', question: '如何新建日程或待办？', answer: '在日历或待办页面点击添加，填写内容后保存。' },
+    { id: 'quick-entry', question: '如何使用快速录入？', answer: '在新建页面输入文字或添加文件，点击识别。识别出一条时会填入表单；多条时可逐条编辑并批量添加。' },
+    { id: 'calendar-import', question: '如何添加到系统日历？', answer: '在设置的系统日历同步中选择日程或待办并添加；也可以在单条详情中选择导入日历。' },
+    { id: 'repeat', question: '如何设置重复日程？', answer: '在新建或编辑日程时开启重复，选择重复频率和结束条件。' },
+  ] },
+  { title: '账号', items: [
+    { id: 'password', question: '如何修改密码？', answer: '进入“我的 → 设置 → 修改密码”。' },
+    { id: 'profile', question: '如何修改个人资料？', answer: '进入“我的 → 设置 → 个人资料”，选择需要修改的项目。' },
+  ] },
+];
 
 const FAQ_SECTIONS: FaqSection[] = [
   {
@@ -33,7 +47,7 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'split-entry',
         question: '桌面任务条和状态栏/锁屏可以分开开启吗？',
-        answer: '可以。在“我的 → 任务条 → 显示入口”里有两个独立开关：只开「状态栏与锁屏」时不需要悬浮窗权限，也不会出现桌面悬浮条；只开「桌面悬浮条」时也不会显示状态栏任务卡。关闭全部入口才会停止服务并清理本地快照。',
+        answer: '可以。在“我的 → 设置 → 悬浮窗与通知 → 显示入口”里有两个独立开关：只开「状态栏与锁屏」时不需要悬浮窗权限，也不会出现桌面悬浮条；只开「桌面悬浮条」时也不会显示状态栏任务卡。关闭全部入口才会停止服务并清理本地快照。',
       },
       {
         id: 'desktop-only-notification',
@@ -51,14 +65,9 @@ const FAQ_SECTIONS: FaqSection[] = [
         answer: '打开时纪流、从后台回到前台或日程、待办数据变化时，任务条会同步刷新；后台运行时也会在时间边界自动重算五色分组（例如从「紧急」跨到「较急」）、在日程到点时自动移除日程，逾期未完成的待办仍会保留并标注「已逾期」。',
       },
       {
-        id: 'refresh-other-device',
-        question: '其他设备新发的组织任务多久会出现？',
-        answer: '其他设备新发的组织任务，需要在本机打开时纪流或收到推送完成同步后才会更新；悬浮条本身不直接联网拉取数据。',
-      },
-      {
         id: 'pending-sync',
         question: '在任务条勾选待办后，什么时候同步？可以撤销吗？',
-        answer: '勾选后会先记为本机“待同步”，回到时纪流时自动提交到服务器；尚未同步前，可以在任务条展开卡片或通知栏里点“撤销”恢复。同步失败时记录会保留在本机，并可在“我的 → 任务条 → 待同步勾选”里重试。',
+        answer: '勾选后会先记为本机“待同步”，回到时纪流时自动提交到服务器；尚未同步前，可以在任务条展开卡片或通知栏里点“撤销”恢复。同步失败时记录会保留在本机，并可在“我的 → 设置 → 悬浮窗与通知 → 待同步勾选”里重试。',
       },
     ],
   },
@@ -78,7 +87,7 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'swipe-close-confirm',
         question: '左滑或上滑关闭任务条会误触吗？',
-        answer: '不会。第一次左滑或上滑只显示“再滑一次关闭”的确认提示，短时间内再次操作才会关闭桌面悬浮条。若“状态栏与锁屏”仍开启，它会继续保留；也可以在“我的 → 任务条”里分别关闭两个入口。',
+        answer: '不会。第一次左滑或上滑只显示“再滑一次关闭”的确认提示，短时间内再次操作才会关闭桌面悬浮条。若“状态栏与锁屏”仍开启，它会继续保留；也可以在“我的 → 设置 → 悬浮窗与通知”里分别关闭两个入口。',
       },
     ],
   },
@@ -123,7 +132,7 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'lockscreen-hide-title',
         question: '锁屏上会显示任务标题吗？可以隐藏吗？',
-        answer: '默认会显示完整任务标题；可以在“我的 → 任务条 → 锁屏隐藏任务标题”打开开关，开启后锁屏只显示任务数量，解锁后的通知栏仍显示完整标题。',
+        answer: '默认会显示完整任务标题；可以在“我的 → 设置 → 悬浮窗与通知 → 锁屏隐藏任务标题”打开开关，开启后锁屏只显示任务数量，解锁后的通知栏仍显示完整标题。',
       },
       {
         id: 'own-app-hidden',
@@ -174,11 +183,6 @@ const FAQ_SECTIONS: FaqSection[] = [
         id: 'scope',
         question: '哪些事项不会出现在任务条？',
         answer: '已经完成的待办不显示；已过开始时间的日程自动移出；没有截止时间或日期的待办不进入任务条。任务条只呈现能排出先后顺序的日程和待办。',
-      },
-      {
-        id: 'source',
-        question: '组织事项和个人事项怎么区分？',
-        answer: '事项会带来源标记：日程和待办会标注类型，组织事项还会显示所属组织名，方便和个人事项区分。',
       },
     ],
   },
@@ -238,7 +242,7 @@ const FAQ_SECTIONS: FaqSection[] = [
       {
         id: 'lockscreen-title',
         question: '锁屏上会显示任务条标题吗？',
-        answer: '默认显示；可在“我的 → 任务条”打开“锁屏隐藏任务标题”，开启后锁屏只显示任务数量，解锁后的通知栏仍显示完整标题。系统本身的通知与锁屏设置也会影响最终展示。',
+        answer: '默认显示；可在“我的 → 设置 → 悬浮窗与通知”打开“锁屏隐藏任务标题”，开启后锁屏只显示任务数量，解锁后的通知栏仍显示完整标题。系统本身的通知与锁屏设置也会影响最终展示。',
       },
       {
         id: 'disable-cleanup',
@@ -258,6 +262,7 @@ function formatDiagnosticsText(diag: Record<string, unknown>): string {
 }
 
 export function TaskBarHelpScreen(props: Props) {
+  const Alert = useAppDialog();
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [category, setCategory] = useState<FeedbackCategory>(FEEDBACK_CATEGORIES[0]);
@@ -271,7 +276,7 @@ export function TaskBarHelpScreen(props: Props) {
   const submitFeedback = async () => {
     const trimmed = message.trim();
     if (!trimmed) {
-      Alert.alert('请填写反馈内容', '请描述你遇到的问题或缺失的机型设置。');
+      Alert.alert('请填写反馈内容', '请描述你遇到的问题。');
       return;
     }
     setSubmitting(true);
@@ -321,7 +326,7 @@ export function TaskBarHelpScreen(props: Props) {
   };
 
   return <View style={styles.page}>
-    {FAQ_SECTIONS.map(section => <View key={section.title}>
+    {[...APP_FAQ_SECTIONS, { title: '悬浮窗与通知', items: FAQ_SECTIONS.flatMap(section => section.items) }].map(section => <View key={section.title}>
       <Text style={styles.sectionTitle}>{section.title}</Text>
       <View style={styles.card}>
         {section.items.map((item, index) => {
@@ -349,9 +354,9 @@ export function TaskBarHelpScreen(props: Props) {
         style={styles.feedbackToggle}
         onPress={() => { setFormOpen(value => !value); setSaved(false); }}
         accessibilityRole="button"
-        accessibilityLabel={formOpen ? '收起反馈表单' : '没有找到答案？补充机型或反馈问题'}
+        accessibilityLabel={formOpen ? '收起反馈表单' : '反馈问题'}
       >
-        <Text style={styles.feedbackToggleText}>没有找到答案？补充机型或反馈问题</Text>
+        <Text style={styles.feedbackToggleText}>反馈问题</Text>
         <MaterialDesignIcons name={formOpen ? 'chevron-up' : 'chevron-down'} size={20} color={muted} />
       </Pressable>
       {formOpen && <View style={styles.form}>
@@ -372,7 +377,7 @@ export function TaskBarHelpScreen(props: Props) {
         <TextInput
           value={message}
           onChangeText={value => { setMessage(value); setSaved(false); }}
-          placeholder="请描述你的机型、系统版本和具体现象"
+          placeholder="请描述遇到的问题"
           placeholderTextColor="#a0a5a0"
           multiline
           maxLength={FEEDBACK_MAX_LENGTH}
@@ -381,16 +386,16 @@ export function TaskBarHelpScreen(props: Props) {
           accessibilityLabel="反馈内容"
         />
         <Text style={styles.counter}>{message.length}/{FEEDBACK_MAX_LENGTH}</Text>
-        <Text style={styles.hint}>提交时会自动附带 App 版本、平台、设备型号、系统版本、任务条状态、权限和可显示事项数量等诊断信息，只保存在本机。</Text>
+        <Text style={styles.hint}>反馈和诊断信息仅保存在本机，不会自动发送。</Text>
         {saved && <Text style={styles.savedText}>已记录在本机，感谢你的反馈。</Text>}
         <Pressable
           onPress={() => void submitFeedback()}
           disabled={!canSubmit}
           style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
           accessibilityRole="button"
-          accessibilityLabel="提交反馈"
+          accessibilityLabel="记录反馈"
         >
-          <Text style={styles.submitText}>{submitting ? '记录中…' : '提交反馈'}</Text>
+          <Text style={styles.submitText}>{submitting ? '记录中…' : '记录反馈'}</Text>
         </Pressable>
       </View>}
     </View>

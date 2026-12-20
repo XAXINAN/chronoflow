@@ -20,7 +20,6 @@ public class PlatformAccountRepository {
         int total=mapper.count(term,id,status);
         var items=mapper.list(term,id,status,size,(long)(page-1)*size).stream().map(user -> {
             var item=basic(user);
-            item.put("tenants",mapper.tenants(user.id()).stream().map(t -> Map.of("code",t.code()==null?"":t.code(),"name",t.name(),"disabled",t.disabled())).toList());
             return item;
         }).toList();
         return Map.of("total",total,"items",items);
@@ -30,11 +29,6 @@ public class PlatformAccountRepository {
         if(user==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"用户不存在");
         var item=basic(user);
         item.put("real_name_verified",mapper.verified(userId));
-        item.put("tenants",mapper.tenantDetails(userId).stream().map(t -> {
-            Map<String,Object> value=new LinkedHashMap<>();
-            value.put("id",t.id()); value.put("code",t.code()); value.put("name",t.name()); value.put("disabled",t.disabled());
-            value.put("person_name",t.personName()); value.put("personnel_number",t.personnelNumber()); return value;
-        }).toList());
         item.put("status_history",mapper.statusHistory(Long.toString(userId)).stream().map(a -> {
             Map<String,Object> value=new LinkedHashMap<>(); value.put("id",a.id()); value.put("actor_kind",a.actorKind());
             value.put("action",a.action()); value.put("target_type",a.targetType()); value.put("target_id",a.targetId());

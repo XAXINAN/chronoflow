@@ -1,7 +1,7 @@
 /**
  * 页面层级模型（统一的进入 / 退出顺序）
  *
- * 一层 · 底部标签：日历首页 / 待办 / 组织 / 我的
+ * 一层 · 底部标签：日历首页 / 待办 / 我的
  * 二层 · 标签子页面：只能从本标签主页进入；子页面之间只能逐级返回
  * 三层以上 · 流程页面（如 个人信息清单 → 隐私政策 → 返回清单）：整条流程连续进出
  *
@@ -11,53 +11,48 @@
  * 3. 返回顺序固定：流程 / 子页面逐级回退 → 标签主页 → 日历首页。
  * 4. 页面之间不重复堆叠；切到其他标签会进入该标签主页，返回时回到切换前的页面。
  */
-export type ProfileSubpage = '会员' | '账号密码' | '设置' | '任务条' | '任务条困惑' | '个人资料' | '更换头像' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '关于' | '个人信息清单' | '第三方共享清单';
-export type OrganizationSubpage = 'scope' | 'accounts' | 'claim' | 'todos';
+export type ProfileSubpage = '会员' | '账号密码' | '设置' | '帮助' | '系统日历' | '桌面组件' | '任务条' | '个人资料' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '关于' | '个人信息清单' | '第三方共享清单';
 export type CalendarSubpage = '日程编辑';
-export type AppTab = '日历' | '待办' | '组织' | '我的' | '统计';
-export type AppRoute = { tab: AppTab; profileSubpage: ProfileSubpage | null; organizationSubpage: OrganizationSubpage | null; calendarSubpage: CalendarSubpage | null };
-export type RouteInput = { tab: AppTab; profileSubpage?: ProfileSubpage | null; organizationSubpage?: OrganizationSubpage | null; calendarSubpage?: CalendarSubpage | null };
+export type AppTab = '日历' | '待办' | '我的' | '统计';
+export type AppRoute = { tab: AppTab; profileSubpage: ProfileSubpage | null; calendarSubpage: CalendarSubpage | null };
+export type RouteInput = { tab: AppTab; profileSubpage?: ProfileSubpage | null; calendarSubpage?: CalendarSubpage | null };
 export type NavigationState = { current: AppRoute; history: AppRoute[]; direction: 'forward' | 'back' };
 
 export const DEFAULT_TAB: AppTab = '日历';
-export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 组织: '组织', 我的: '我的', 统计: '统计' };
+export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 我的: '我的', 统计: '统计' };
 export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
-  会员: '会员', 账号密码: '修改密码', 设置: '设置', 任务条: '任务条', 任务条困惑: '帮助', 个人资料: '个人资料', 更换头像: '更换头像',
+  会员: '会员', 账号密码: '修改密码', 设置: '设置', 帮助: '帮助', 系统日历: '系统日历同步', 桌面组件: '桌面小组件', 任务条: '悬浮窗与通知', 个人资料: '个人资料',
   昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
-export const ORGANIZATION_SUBPAGE_LABELS: Record<OrganizationSubpage, string> = { scope: '日历可见范围', accounts: '身份管理', claim: '申领身份', todos: '组织待办' };
 export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程' };
 
 // 允许从哪些页面进入该子页面（只约束“向下进入”的方向，返回一律由返回栈逐级处理）。
 // 每个子页面只能从唯一的上级进入。
 const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> = {
   个人资料: ['设置'],
-  更换头像: ['个人资料'], 昵称修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
-  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 任务条: ['设置'], 任务条困惑: ['任务条'],
+  昵称修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
+  个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 帮助: ['设置'], 系统日历: ['设置'], 桌面组件: ['设置'], 任务条: ['设置'],
 };
-const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员'];
-const ORGANIZATION_ROOT_PAGES: OrganizationSubpage[] = ['scope', 'accounts', 'todos'];
-const ORGANIZATION_SUBPAGE_PARENT: Partial<Record<OrganizationSubpage, OrganizationSubpage[]>> = { claim: ['accounts'] };
+const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员', '个人资料'];
 
-export const initialRoute: AppRoute = { tab: DEFAULT_TAB, profileSubpage: null, organizationSubpage: null, calendarSubpage: null };
+export const initialRoute: AppRoute = { tab: DEFAULT_TAB, profileSubpage: null, calendarSubpage: null };
 export const initialNavigation: NavigationState = { current: initialRoute, history: [], direction: 'forward' };
 
-export function isSubpage(route: AppRoute) { return route.profileSubpage !== null || route.organizationSubpage !== null || route.calendarSubpage !== null; }
-export function routesEqual(a: AppRoute, b: AppRoute) { return a.tab === b.tab && a.profileSubpage === b.profileSubpage && a.organizationSubpage === b.organizationSubpage && a.calendarSubpage === b.calendarSubpage; }
-export function homeRoute(tab: AppTab): AppRoute { return { tab, profileSubpage: null, organizationSubpage: null, calendarSubpage: null }; }
+export function isSubpage(route: AppRoute) { return route.profileSubpage !== null || route.calendarSubpage !== null; }
+export function routesEqual(a: AppRoute, b: AppRoute) { return a.tab === b.tab && a.profileSubpage === b.profileSubpage && a.calendarSubpage === b.calendarSubpage; }
+export function homeRoute(tab: AppTab): AppRoute { return { tab, profileSubpage: null, calendarSubpage: null }; }
 
 /** 页面标题由层级决定：二级页显示页面名，一级页显示标签名。 */
 export function routeTitle(route: AppRoute) {
   if (route.tab === '我的' && route.profileSubpage) return PROFILE_SUBPAGE_LABELS[route.profileSubpage];
-  if (route.tab === '组织' && route.organizationSubpage) return ORGANIZATION_SUBPAGE_LABELS[route.organizationSubpage];
   if (route.tab === '日历' && route.calendarSubpage) return CALENDAR_SUBPAGE_LABELS[route.calendarSubpage];
   return TAB_LABELS[route.tab];
 }
 
 /** 归一化：子页面只在所属标签内有效。 */
 export function resolveRoute(input: RouteInput): AppRoute {
-  return { tab: input.tab, profileSubpage: input.tab === '我的' ? input.profileSubpage ?? null : null, organizationSubpage: input.tab === '组织' ? input.organizationSubpage ?? null : null, calendarSubpage: input.tab === '日历' ? input.calendarSubpage ?? null : null };
+  return { tab: input.tab, profileSubpage: input.tab === '我的' ? input.profileSubpage ?? null : null, calendarSubpage: input.tab === '日历' ? input.calendarSubpage ?? null : null };
 }
 
 /**
@@ -74,12 +69,6 @@ export function canNavigate(from: AppRoute, input: RouteInput): boolean {
     return from.profileSubpage === null
       ? PROFILE_ROOT_PAGES.includes(to.profileSubpage)
       : (PROFILE_SUBPAGE_PARENT[to.profileSubpage] || []).includes(from.profileSubpage);
-  }
-  if (to.organizationSubpage !== from.organizationSubpage) {
-    if (!to.organizationSubpage) return true;
-    return from.organizationSubpage === null
-      ? ORGANIZATION_ROOT_PAGES.includes(to.organizationSubpage)
-      : (ORGANIZATION_SUBPAGE_PARENT[to.organizationSubpage] || []).includes(from.organizationSubpage);
   }
   // 日历的「日程编辑」只能从日历主页进入，层级与「我的」入口页一致。
   if (to.calendarSubpage !== from.calendarSubpage) return !to.calendarSubpage || from.calendarSubpage === null || from.tab !== '日历' && from.calendarSubpage === null;
@@ -105,13 +94,10 @@ export function navigateTab(state: NavigationState, tab: AppTab): NavigationStat
 
 /**
  * 外部入口（任务条、通知）直达目标页：清空旧历史，不沿用上次停留的页面。
- * 组织待办属于组织标签的子页，保留组织首页作为返回层级。
  */
 export function deepLinkNavigation(input: RouteInput): NavigationState {
   const current = resolveRoute(input);
-  const history = current.tab === '组织' && current.organizationSubpage
-    ? [homeRoute('组织')]
-    : [];
+  const history: AppRoute[] = [];
   return { current, history, direction: 'forward' };
 }
 

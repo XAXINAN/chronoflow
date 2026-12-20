@@ -1,5 +1,4 @@
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import type { OrganizationContent } from '../organizations/organizationCalendar';
 import { nextOccurrence } from '../calendar/schedule';
 
 export const TASK_BAR_GROUP_KEYS = ['urgent', 'soon', 'upcoming', 'planned', 'later', 'unscheduled'] as const;
@@ -8,12 +7,11 @@ export type TaskBarGroupKey = typeof TASK_BAR_GROUP_KEYS[number];
 export type TaskBarItem = {
   key: string;
   kind: 'event' | 'todo';
-  source: 'personal' | 'organization';
+  source: 'personal';
   id: number;
   title: string;
   /** 绝对时间。原生端按它重新分组，不依赖 App 是否一直活着。 */
   at: string | null;
-  orgName: string | null;
   canComplete: boolean;
 };
 
@@ -27,14 +25,12 @@ export type TaskBarPayload = {
 export type TaskBarSummary = {
   total: number;
   personal: number;
-  organization: number;
   overdue: number;
 };
 
 type BuildInput = {
   events: ReadonlyArray<EventItem>;
   todos: ReadonlyArray<TodoItem>;
-  organizationItems: ReadonlyArray<OrganizationContent>;
   now?: number;
   timeZone?: string;
 };
@@ -54,17 +50,15 @@ function nextEventTime(event: EventItem, now: number): number | null {
  * 统一任务条的输入。
  *
  * 规则：
- * - 已完成的待办不进入任务条；组织/个人只作为来源标记。
+ * - 已完成的待办不进入任务条。
  * - 日程只展示开始时间在当前时间之后的下一次发生；到开始时间后自动移出任务条。
- * - 逾期待办（个人或组织）继续留在「紧急」并由原生端标注逾期，不静默丢弃。
- * - 没有截止时间的待办（个人或组织）都不进任务条，任务条只呈现能排出先后的事。
- * - 组织待办必须有截止时间才进入任务条，避免组织任务出现无法排序的条目。
+ * - 逾期待办继续留在「紧急」并由原生端标注逾期，不静默丢弃。
+ * - 没有截止时间的待办都不进任务条，任务条只呈现能排出先后的事。
  * - 重复日程取“当前时间之后的下一次发生”，而不是原始 start_at。
  */
 export function buildTaskBarPayload({
   events,
   todos,
-  organizationItems,
   now = Date.now(),
   timeZone = 'Asia/Shanghai',
 }: BuildInput): TaskBarPayload {
@@ -80,7 +74,6 @@ export function buildTaskBarPayload({
       id: event.id,
       title: event.title,
       at: new Date(at).toISOString(),
-      orgName: null,
       canComplete: false,
     });
   }
@@ -97,27 +90,7 @@ export function buildTaskBarPayload({
       id: todo.id,
       title: todo.title,
       at: at === null ? null : new Date(at).toISOString(),
-      orgName: null,
       canComplete: true,
-    });
-  }
-
-  for (const content of organizationItems) {
-    if (content.kind === 'todo' && content.completed) continue;
-    const at = validTime(content.scheduledAt);
-    // 组织待办没有截止时间时不进入任务条；个人待办仍可保留为待安排。
-    if (content.kind === 'todo' && at === null) continue;
-    // 组织日程和个人日程一致：没有时间或已经开始的不进入任务条，避免过期后残留。
-    if (content.kind === 'event' && (at === null || at < now)) continue;
-    items.push({
-      key: `organization-${content.kind}:${content.id}`,
-      kind: content.kind,
-      source: 'organization',
-      id: content.id,
-      title: content.title,
-      at: at === null ? null : new Date(at).toISOString(),
-      orgName: content.organizationName,
-      canComplete: content.kind === 'todo',
     });
   }
 
@@ -161,16 +134,14 @@ export function summarizeTaskBarPayload(
   now = Date.now(),
 ): TaskBarSummary {
   let personal = 0;
-  let organization = 0;
   let overdue = 0;
   for (const item of items) {
     if (pendingKeys.has(item.key)) continue;
-    if (item.source === 'personal') personal += 1;
-    else organization += 1;
+    personal += 1;
     const at = validTime(item.at);
     if (item.kind === 'todo' && at !== null && at < now) overdue += 1;
   }
-  return { total: personal + organization, personal, organization, overdue };
+  return { total: personal, personal, overdue };
 }
 
 /** 与原生端一致：按数量比例分配，同时保证每个色段有最小可见宽度。 */

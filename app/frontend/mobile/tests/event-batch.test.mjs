@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { eventBatchPayload } from '../src/shared/domain/eventBatch.ts';
+import { batchSourceAttachments, eventBatchPayload } from '../src/shared/domain/eventBatch.ts';
 const a = { title: '开会', time: '2027-01-01T09:30', notes: '', place_name: '', address: '' };
 const b = { title: '复盘', time: '2027-01-02T10:00', notes: '', place_name: '', address: '' };
 assert.deepEqual(eventBatchPayload([a, b]).map(item => item.title), ['开会', '复盘']);
@@ -14,3 +14,28 @@ assert.equal(extended.longitude, 120.1);
 assert.equal(extended.recurrence.unit, 'week');
 assert.equal(extended.reminder_minutes, 15);
 assert.deepEqual(extended.attachment_ids, [42]);
+
+const source = { id: 99, file_name: '日程.pdf' };
+assert.deepEqual(batchSourceAttachments([{ ...a, sourceAttachments: [source] }, { ...b, sourceAttachments: [source] }]), [[source], [source]]);
+assert.deepEqual(batchSourceAttachments([{ ...a, sourceAttachments: [] }, { ...b, sourceAttachments: [source] }]), [[], [source]]);
+assert.throws(() => batchSourceAttachments([{ ...a, sourceAttachments: Array(5).fill(source), attachments: [{ id: 2 }] }]), /最多 5 个附件/);
+const { prepareBatchAttachmentCopies } = await import('../src/shared/domain/eventBatch.ts');
+const targets = eventBatchPayload([a, b]);
+let nextId = 100;
+let cleaned = [];
+const resolveSource = async item => item.file_name;
+const uploadSources = async items => ({ added: items.map(() => ({ id: nextId++ })), failures: [] });
+const ids = await prepareBatchAttachmentCopies([{ ...a, sourceAttachments: [source] }, { ...b, sourceAttachments: [source] }], targets, resolveSource, uploadSources, items => { cleaned = items; });
+assert.deepEqual(ids, [100, 101]);
+assert.deepEqual(targets.map(item => item.attachment_ids), [[100], [101]]);
+assert.deepEqual(cleaned, []);
+let calls = 0;
+await assert.rejects(prepareBatchAttachmentCopies([{ ...a, sourceAttachments: [source] }, { ...b, sourceAttachments: [source] }], eventBatchPayload([a,b]), resolveSource, async () => ++calls === 1 ? { added: [{ id: 102 }], failures: [] } : { added: [], failures: [{ message: '上传失败' }] }, items => { cleaned = items; }), /上传失败/);
+assert.deepEqual(cleaned, [102]);
+
+const unmatched = eventBatchPayload([{ ...a, place_name: '杭州大厦', address: 'A座8楼' }])[0];
+assert.equal(unmatched.place_name, null);
+assert.equal(unmatched.address, '杭州大厦 A座8楼');
+assert.equal(unmatched.latitude, null);
+assert.equal(eventBatchPayload([{ ...a, place_name: '地点', address: '', latitude: 30, longitude: null }])[0].address, '地点');
+assert.equal(extended.place_name, '会议室');

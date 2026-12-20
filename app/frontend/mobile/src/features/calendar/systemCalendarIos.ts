@@ -40,6 +40,14 @@ async function readMapping(): Promise<Mapping> {
   }
 }
 
+export async function iosMappedKeys(): Promise<string> {
+  const raw = await AsyncStorage.getItem(MAPPING_KEY);
+  if (!raw) return '[]';
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('系统日历映射无效');
+  return JSON.stringify(Object.entries(parsed as Record<string, unknown>).filter(([, value]) => typeof value === 'string' && value.length > 0).map(([key]) => key));
+}
+
 async function writeMapping(mapping: Mapping): Promise<void> {
   await AsyncStorage.setItem(MAPPING_KEY, JSON.stringify(mapping));
 }

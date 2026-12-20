@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { api } from '../../shared/services/api';
-import { removeSystemCalendarTask } from '../calendar/systemCalendar';
+import type { TodoItem } from '../../shared/models/api';
+import { syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import {
   clearAndroidWidgetPendingActions,
   getAndroidWidgetPendingActions,
@@ -30,12 +31,12 @@ export function useAndroidWidgetInteractions(
         if (!ids.length) return;
         for (const id of ids) {
           try {
-            await api(`/todos/${id}`, accessToken, {
+            const updated = await api<TodoItem>(`/todos/${id}`, accessToken, {
               method: 'PATCH',
               body: JSON.stringify({ completed: true }),
               timeoutMs: 8000,
             });
-            await removeSystemCalendarTask(id);
+            await syncTaskToSystemCalendar(updated);
           } catch {
             // 失败也继续处理其他条目；刷新后的服务器数据决定是否重新显示。
           }

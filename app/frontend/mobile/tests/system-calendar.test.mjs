@@ -121,10 +121,9 @@ assert.equal(window.end.getMonth(), 10);
 assert.equal(window.end.getDate(), 9);
 assert.equal(window.end.getHours(), 23);
 
-// 回填范围内的日程：单次按开始时间过滤；重复日程只要窗口内有发生就导出；组织日程不写入。
+// 回填范围内的日程：单次按开始时间过滤；重复日程只要窗口内有发生就导出。
 assert.equal(isSystemCalendarEventInBackfillRange(event({ start_at: new Date(2026, 10, 9, 10).toISOString() }), window.start, window.end), true);
 assert.equal(isSystemCalendarEventInBackfillRange(event({ start_at: new Date(2024, 0, 1, 10).toISOString() }), window.start, window.end), false);
-assert.equal(isSystemCalendarEventInBackfillRange(event({ organization_name: '某组织' }), window.start, window.end), false);
 const longRecurring = event({
   start_at: new Date(2026, 0, 1, 10).toISOString(),
   recurrence: { interval: 1, unit: 'day', end_type: 'count', end_value: 10000 },

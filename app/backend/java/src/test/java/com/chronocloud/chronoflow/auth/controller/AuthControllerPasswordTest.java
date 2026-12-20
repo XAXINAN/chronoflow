@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 
 import com.chronocloud.chronoflow.auth.model.AuthRequests.PasswordLoginRequest;
 import com.chronocloud.chronoflow.auth.service.AuthService;
-import com.chronocloud.chronoflow.department.service.PersonalPasswordService;
+import com.chronocloud.chronoflow.auth.service.PersonalPasswordService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

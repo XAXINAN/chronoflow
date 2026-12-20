@@ -100,6 +100,17 @@ export function normalizeAttachmentMime(
   return MIME_BY_EXTENSION[extension] ?? null;
 }
 
+/** 图标按实际文件格式区分，选择器未提供 MIME 时按文件扩展名兜底。 */
+export function attachmentIconName(contentType: string, fileName: string): 'file-pdf-box' | 'file-word-outline' | 'file-excel-outline' | 'file-powerpoint-outline' | 'file-document-outline' | 'image-outline' {
+  const mime = normalizeAttachmentMime(contentType, fileName);
+  if (mime?.startsWith('image/')) return 'image-outline';
+  if (mime === 'application/pdf') return 'file-pdf-box';
+  if (mime === 'application/msword' || mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'file-word-outline';
+  if (mime === 'application/vnd.ms-excel' || mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return 'file-excel-outline';
+  if (mime === 'application/vnd.ms-powerpoint' || mime === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') return 'file-powerpoint-outline';
+  return 'file-document-outline';
+}
+
 export function attachmentKind(contentType: string): 'image' | 'document' {
   return contentType.startsWith('image/') ? 'image' : 'document';
 }

@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { eventTimeInRange, todoTimeInRange } from '../src/features/calendar/calendarRangeFilter.ts';
+const event = { id: 1, user_id: 1, title: '日程', start_at: '2026-12-01T10:00:00', skipped_dates: [] };
+const todo = { id: 1, user_id: 1, title: '待办', completed: false, due_at: '2026-12-10T23:59:59' };
+const start = new Date(2026, 11, 10), end = new Date(2026, 11, 12);
+assert.equal(eventTimeInRange(event, start, end), null);
+assert.equal(eventTimeInRange({ ...event, recurrence: { unit: 'day', interval: 1, end_type: 'never' } }, start, end), new Date(2026, 11, 10, 10).getTime());
+assert.equal(eventTimeInRange({ ...event, recurrence: { unit: 'day', interval: 1, end_type: 'never' }, skipped_dates: ['2026-12-10'] }, start, end), new Date(2026, 11, 11, 10).getTime());
+assert.equal(eventTimeInRange({ ...event, recurrence: { unit: 'day', interval: 1, end_type: 'date', end_value: '2026-12-09' } }, start, end), null);
+assert.equal(todoTimeInRange(todo, start, end), Date.parse(todo.due_at));
+assert.equal(todoTimeInRange({ ...todo, due_at: '2026-12-13T00:00:00' }, start, end), null);
+assert.equal(todoTimeInRange({ ...todo, due_at: null }, start, end), null);
+assert.equal(todoTimeInRange({ ...todo, due_at: null }, null, null), Infinity);
+assert.equal(eventTimeInRange({ ...event, start_at: 'invalid' }, start, end), null);

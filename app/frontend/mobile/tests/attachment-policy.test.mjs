@@ -6,6 +6,7 @@ import {
   attachmentDraftKey,
   attachmentIds,
   attachmentKind,
+  attachmentIconName,
   attachmentLimitMessage,
   attachmentSizeMessage,
   attachmentTypeMessage,
@@ -78,3 +79,10 @@ assert.equal(isPendingAttachment({ id: 1, file_name: 'a.png', content_type: 'ima
 assert.match(attachmentDraftKey(pending), /^pending-/);
 assert.equal(attachmentDraftKey({ id: 4 }), 'attachment-4');
 assert.deepEqual(attachmentIds([pending, { id: 4 }]), [4]);
+
+assert.equal(attachmentIconName('application/pdf', 'test.pdf'), 'file-pdf-box');
+for (const name of ['test.doc', 'test.docx']) assert.equal(attachmentIconName('application/octet-stream', name), 'file-word-outline');
+for (const name of ['test.xls', 'test.xlsx']) assert.equal(attachmentIconName('', name), 'file-excel-outline');
+for (const name of ['test.ppt', 'test.pptx']) assert.equal(attachmentIconName('', name), 'file-powerpoint-outline');
+assert.equal(attachmentIconName('text/plain', 'test.txt'), 'file-document-outline');
+assert.equal(attachmentIconName('image/png', 'test.png'), 'image-outline');

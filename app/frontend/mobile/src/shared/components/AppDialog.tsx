@@ -6,7 +6,7 @@ import { styles } from '../styles/appStyles';
 /** 在 React Native 原生按钮样式之外，允许显式把多个选项都显示为主按钮（黑色）。 */
 export type AppDialogButton = AlertButton & { primary?: boolean };
 type Dialog = { title: string; message?: string; buttons: AppDialogButton[] };
-type DialogApi = { alert: (title: string, message?: string, buttons?: AppDialogButton[]) => void };
+export type DialogApi = { alert: (title: string, message?: string, buttons?: AppDialogButton[]) => void };
 const DialogContext = createContext<DialogApi | null>(null);
 
 /**
@@ -80,4 +80,14 @@ export function useAppDialog(): DialogApi {
   const context = useContext(DialogContext);
   if (!context) throw new Error('AppDialogProvider is missing');
   return context;
+}
+
+/** 给处于原生 Modal 内的操作提供同一层级的弹窗。 */
+export function AppDialogBridge({ target, children }: { target: React.MutableRefObject<DialogApi | null>; children: React.ReactNode }) {
+  const dialog = useAppDialog();
+  useEffect(() => {
+    target.current = dialog;
+    return () => { if (target.current === dialog) target.current = null; };
+  }, [dialog, target]);
+  return <>{children}</>;
 }

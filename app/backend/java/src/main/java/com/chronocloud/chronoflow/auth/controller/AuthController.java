@@ -18,8 +18,8 @@ import com.chronocloud.chronoflow.auth.model.AuthRequests.*;
 @RestController
 public class AuthController {
     private final AuthService service;
-    private final com.chronocloud.chronoflow.department.service.PersonalPasswordService passwords;
-    public AuthController(AuthService service, com.chronocloud.chronoflow.department.service.PersonalPasswordService passwords) { this.service = service; this.passwords = passwords; }
+    private final com.chronocloud.chronoflow.auth.service.PersonalPasswordService passwords;
+    public AuthController(AuthService service, com.chronocloud.chronoflow.auth.service.PersonalPasswordService passwords) { this.service = service; this.passwords = passwords; }
     @PostMapping("/auth/request-code")
     public Map<String,Object> requestCode(@Valid @RequestBody OtpRequest body, HttpServletRequest request) { return service.requestCode(body,request.getRemoteAddr()); }
     @PostMapping("/auth/phone-change/request-code")

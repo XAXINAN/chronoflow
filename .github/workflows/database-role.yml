@@ -8,7 +8,7 @@ on:
       - 'database/scripts/provision-app-role.sql'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
-      - 'scripts/test-tenant-relations.sh'
+      - 'scripts/test-remove-organization-migration.sh'
       - 'database/migrations/**'
       - 'infra/hangzhou/compose.yaml'
       - '.github/workflows/database-role.yml'
@@ -19,7 +19,7 @@ on:
       - 'database/scripts/provision-app-role.sql'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
-      - 'scripts/test-tenant-relations.sh'
+      - 'scripts/test-remove-organization-migration.sh'
       - 'database/migrations/**'
       - 'infra/hangzhou/compose.yaml'
       - '.github/workflows/database-role.yml'
@@ -40,4 +40,4 @@ jobs:
           docker compose -f infra/hangzhou/compose.yaml config --quiet
       - run: ./scripts/test-ai-db-role.sh
       - run: ./scripts/test-app-db-role.sh
-      - run: ./scripts/test-tenant-relations.sh
+      - run: ./scripts/test-remove-organization-migration.sh

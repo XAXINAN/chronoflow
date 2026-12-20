@@ -35,7 +35,6 @@ class TaskBarNotificationReceiver : BroadcastReceiver() {
                 id = id,
                 title = "",
                 at = null,
-                orgName = null,
                 canComplete = true,
             ),
         )

@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { DepartmentAudit } from '../departments/DepartmentAudit';
 import { ACTOR_LABELS, ACTION_LABELS, formatTime } from '../../shared/domain/presentation';
 import { Empty, ErrorBar } from '../../shared/components/shell';
 
@@ -7,13 +5,9 @@ import { Empty, ErrorBar } from '../../shared/components/shell';
 
 import { useAudit } from './useAudit';
 export function Audit({ token }: { token: string }) {
-  const [organizationCode,setOrganizationCode] = useState('');
-  const [selectedOrganization,setSelectedOrganization] = useState('');
   const { rows, page, setPage, total, action, setAction, loading, error, setError, reload } = useAudit({ token });
 
   return <>
-    <section className="panel"><div className="panel-head"><h2>组织部门审计</h2></div><form className="form-row" onSubmit={e=>{e.preventDefault();setSelectedOrganization(organizationCode.trim().toUpperCase());}}><input required value={organizationCode} onChange={e=>setOrganizationCode(e.target.value)} placeholder="租户 ID（含已注销组织）"/><button className="button ghost">查询</button></form></section>
-    {selectedOrganization && <DepartmentAudit key={selectedOrganization} token={token} path={`/platform/organization-recovery/${encodeURIComponent(selectedOrganization)}/audit`} />}
     <ErrorBar message={error} onClose={() => setError('')} onRetry={() => void reload()} />
     <section className="panel">
       <div className="panel-head">

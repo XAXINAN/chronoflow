@@ -57,13 +57,6 @@ assert.equal(toStats.current.tab, '统计');
 assert.equal(toStats.direction, 'forward');
 assert.equal(back(toStats).direction, 'back');
 
-// 7) 组织子页面层级：主页 → scope（forward）→ 返回（back）。
-const onOrgHome = navigateTab(initialNavigation, '组织');
-const toOrgScope = navigate(onOrgHome, { tab: '组织', organizationSubpage: 'scope' });
-assert.equal(toOrgScope.current.organizationSubpage, 'scope');
-assert.equal(toOrgScope.direction, 'forward');
-assert.equal(back(toOrgScope).direction, 'back');
-
 // 8) 回到本标签主页等价于返回，方向必须一致为 back。
 const homeAgain = navigate(toSettings, { tab: '我的' });
 assert.equal(homeAgain.direction, 'back', '回到本标签主页应视为返回');

@@ -29,9 +29,6 @@ public interface AuthenticationMapper {
             + "ON CONFLICT (token_hash) DO NOTHING")
     void addTokenVersion(@Param("id") long id, @Param("version") long version,
                          @Param("expiry") OffsetDateTime expiry);
-    /** Administrator accounts bound to a tenant, used when the tenant is disabled. */
-    @Select("SELECT id FROM admin_accounts WHERE tenant_id=#{tenantId} ORDER BY id")
-    List<Long> adminIdsForTenant(@Param("tenantId") long tenantId);
     @Select("SELECT pg_advisory_xact_lock(#{key})")
     String advisoryLock(@Param("key") long key);
     /** Highest administrator token version, stored as {@code av:<adminId>:<version>}. */
@@ -43,11 +40,8 @@ public interface AuthenticationMapper {
             + "ON CONFLICT (token_hash) DO NOTHING")
     void addAdminTokenVersion(@Param("id") long id, @Param("version") long version,
                               @Param("expiry") OffsetDateTime expiry);
-    @Select("SELECT id,tenant_id,role,username FROM admin_accounts WHERE id=#{id}")
+    @Select("SELECT id,role,username FROM admin_accounts WHERE id=#{id}")
     AdminPrincipal admin(@Param("id") long id);
     @Select("SELECT disabled FROM admin_accounts WHERE id=#{id}")
     Boolean adminDisabled(@Param("id") long id);
-    @Select("SELECT disabled,is_legacy FROM tenants WHERE id=#{id}")
-    TenantStatus tenant(@Param("id") long id);
-    record TenantStatus(boolean disabled, boolean legacy) {}
 }

@@ -29,7 +29,30 @@ export function quickEntryTomorrowFallback(text: string, now: Date, hasFiles: bo
 
 export type RecognizedEntry = { title: string; time: string; notes: string; place_name: string; address: string };
 
+/** Recognition text is not a map selection; keep it as a detailed address. */
+export function recognizedAddress(placeName: string | null | undefined, address: string | null | undefined): string {
+  const place = (placeName ?? '').trim();
+  const detail = (address ?? '').trim();
+  if (!place) return detail;
+  if (!detail || place.includes(detail)) return place;
+  if (detail.includes(place)) return detail;
+  return `${place} ${detail}`;
+}
+
+export function recognizedEventEntry(entry: RecognizedEntry): RecognizedEntry {
+  return { title: entry.title ?? '', time: entry.time ?? '', notes: entry.notes ?? '', place_name: '', address: recognizedAddress(entry.place_name, entry.address) };
+}
+
 /** Accept both the current single-result response and the multi-result response. */
 export function recognizedEntries(result: RecognizedEntry & { items?: RecognizedEntry[] }): RecognizedEntry[] {
   return Array.isArray(result.items) && result.items.length > 0 ? result.items : [result];
+}
+
+/** Quick-entry files are independent until recognition succeeds. */
+export function quickEntryAttachments<T extends { pending?: boolean; id?: number }>(attachments: T[], files: { pending: T; id?: number }[]): T[] {
+  return files.flatMap(file => {
+    if (file.id === undefined) return [file.pending];
+    const saved = attachments.find(item => item.pending !== true && item.id === file.id);
+    return saved ? [saved] : [];
+  });
 }

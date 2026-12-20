@@ -1,6 +1,6 @@
 import { EmptyState } from '../../shared/components/EmptyState';
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import type { TodoItem } from '../../shared/models/api';
 import { todoMetaLines } from './todo';
@@ -8,6 +8,7 @@ import { styles } from '../../shared/styles/appStyles';
 
 type Props = {
   todos: TodoItem[];
+  refreshing: boolean; onRefresh: () => void;
   todoBulkSelecting: boolean;
   todoBulkDeleting: boolean;
   selectedTodoIds: Set<number>;
@@ -82,13 +83,13 @@ function TodoRow({ todo, completed, bulkSelecting, bulkDeleting, selected,
 }
 
 export function TodoScreen({ todos, todoBulkSelecting, todoBulkDeleting, selectedTodoIds,
-  startTodoSelection, toggleTodoSelection, openTodoEditor, toggleTodo, deleteTodo }: Props) {
+  startTodoSelection, toggleTodoSelection, openTodoEditor, toggleTodo, deleteTodo, refreshing, onRefresh }: Props) {
   const active = todos.filter(todo => !todo.completed);
   const done = todos.filter(todo => todo.completed);
   const rowProps = { bulkSelecting: todoBulkSelecting, bulkDeleting: todoBulkDeleting,
     startTodoSelection, toggleTodoSelection, openTodoEditor, toggleTodo, deleteTodo };
 
-  return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]}>
+  return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]} alwaysBounceVertical refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#242424" colors={["#242424"]} />}>
     {todos.length === 0 ? <EmptyState icon="clipboard-check-outline" label="暂无待办" /> : null}
     {active.length > 0 && <>
       <View style={styles.listHeading}>

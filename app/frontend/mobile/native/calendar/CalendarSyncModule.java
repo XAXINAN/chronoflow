@@ -191,6 +191,22 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
     });
   }
 
+  /** Return only app-owned mapping keys for upgrading existing sync selections. */
+  @ReactMethod
+  public void getMappedKeys(Promise promise) {
+    WORKER.execute(() -> {
+      try {
+        JSONArray keys = new JSONArray();
+        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
+          if (entry.getKey().startsWith(KEY_EVENT_PREFIX) && entry.getValue() instanceof Long && ((Long) entry.getValue()) > 0) {
+            keys.put(entry.getKey().substring(KEY_EVENT_PREFIX.length()));
+          }
+        }
+        promise.resolve(keys.toString());
+      } catch (Exception error) { promise.reject("E_CALENDAR_MAPPING", "读取日历映射失败", error); }
+    });
+  }
+
   /** 关闭同步时清掉所有由时纪流写入的事件。 */
   @ReactMethod
   public void clearAll(Promise promise) {

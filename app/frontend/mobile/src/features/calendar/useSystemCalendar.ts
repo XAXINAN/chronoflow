@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import type { DialogApi } from '../../shared/components/AppDialog';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import {
+  addSystemCalendarSelection,
   backfillSystemCalendar,
   clearSystemCalendarEvents,
   requestSystemCalendarPermission,
+  setSystemCalendarAccount,
   setSystemCalendarEnabled,
+  systemCalendarDiagnostics,
   systemCalendarAvailable,
   systemCalendarEnabled,
 } from './systemCalendar';
@@ -15,7 +19,7 @@ export type SystemCalendarController = {
   available: boolean;
   enabled: boolean;
   busy: boolean;
-  toggle: () => Promise<void>;
+  addSelected: (events: EventItem[], todos: TodoItem[], dialog?: DialogApi) => Promise<boolean>;
 };
 
 /**
@@ -34,7 +38,13 @@ export function useSystemCalendar(
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const lastAutoAccount = useRef<string | null>(null);
+  const adding = useRef(false);
   const available = systemCalendarAvailable();
+
+  useEffect(() => {
+    setSystemCalendarAccount(accountId);
+    return () => setSystemCalendarAccount(null);
+  }, [accountId]);
 
   useEffect(() => {
     let active = true;
@@ -64,82 +74,42 @@ export function useSystemCalendar(
     }
   }, [enabled]);
 
-  const toggle = useCallback(async () => {
-    if (busy) return;
-    if (!enabled) {
-      if (!available) {
-        Alert.alert('当前版本不支持同步到系统日历', '请在 Android 手机上安装带系统日历能力的版本后重试。');
-        return;
+  const addSelected = useCallback(async (selectedEvents: EventItem[], selectedTodos: TodoItem[], override?: DialogApi): Promise<boolean> => {
+    const dialog = override ?? Alert;
+    if (adding.current || accountId == null || !available) return false;
+    if (!selectedEvents.length && !selectedTodos.length) { dialog.alert('请选择日程或待办'); return false; }
+    adding.current = true;
+    setBusy(true);
+    try {
+      if (!(await requestSystemCalendarPermission())) {
+        dialog.alert('需要日历权限', '请在系统设置中允许访问日历。', [
+          { text: '取消', style: 'cancel' },
+          { text: '打开系统设置', onPress: () => { void Linking.openSettings().catch(() => {}); } },
+        ]);
+        return false;
       }
-      setBusy(true);
-      try {
-        const granted = await requestSystemCalendarPermission();
-        if (!granted) {
-          Alert.alert(
-            '需要日历权限',
-            '开启同步需要允许时纪流访问系统日历。你可以在系统设置中授予权限后再试。',
-            [
-              { text: '取消', style: 'cancel' },
-              { text: '打开系统设置', onPress: () => { void Linking.openSettings().catch(() => {}); } },
-            ],
-          );
-          return;
-        }
-        if (accountId != null) {
-          lastAutoAccount.current = String(accountId);
-        }
-        await setSystemCalendarEnabled(true);
-        setEnabled(true);
-        const result = await backfillSystemCalendar(events, todos);
-        Alert.alert(
-          '已开启系统日历同步',
-          `已同步 ${result.exported} 条日程和待办到系统日历。日程和未完成待办会单向写入手机自带日历；待办按截止日全天显示。`,
-        );
-        if (result.failed > 0) {
-          Alert.alert(
-            '部分日程没有同步',
-            `有 ${result.failed} 条写入失败。已同步成功的条目不受影响，之后新建或修改的日程仍会继续写入。`,
-          );
-        }
-      } catch (error) {
-        await setSystemCalendarEnabled(false);
-        setEnabled(false);
-        lastAutoAccount.current = null;
-        Alert.alert(
-          '没有开启系统日历同步',
-          error instanceof Error ? error.message : '请检查日历权限后重试',
-        );
-      } finally {
-        setBusy(false);
+      const diagnostics = await systemCalendarDiagnostics();
+      if (!diagnostics?.writeGranted) throw new Error('没有获得系统日历权限');
+      if (!diagnostics.calendarId || diagnostics.calendarId <= 0) throw new Error('手机里没有可写入的日历账户');
+      await addSystemCalendarSelection(accountId, { events: selectedEvents.map(item => item.id), todos: selectedTodos.map(item => item.id) });
+      await setSystemCalendarEnabled(true);
+      setEnabled(true);
+      lastAutoAccount.current = String(accountId);
+      const result = await backfillSystemCalendar(selectedEvents, selectedTodos);
+      if (result.failed) {
+        dialog.alert('部分内容未能添加', `已添加 ${result.exported} 项，${result.failed} 项添加失败，请重试。`);
+        return false;
       }
-      return;
+      dialog.alert('已添加到系统日历');
+      return true;
+    } catch (error) {
+      dialog.alert('添加失败', error instanceof Error ? error.message : '请稍后重试');
+      return false;
+    } finally {
+      adding.current = false;
+      setBusy(false);
     }
+  }, [Alert, accountId, available]);
 
-    Alert.alert(
-      '关闭系统日历同步',
-      '将移除由时纪流写入手机系统日历的日程和待办，不会删除您自己记在系统日历里的内容。App 内的日程不会受影响。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '关闭并移除',
-          style: 'destructive',
-          onPress: () => { void (async () => {
-            setBusy(true);
-            try {
-              if (!(await clearSystemCalendarEvents())) throw new Error('未能清理系统日历，请检查权限后重试。');
-              await setSystemCalendarEnabled(false);
-              lastAutoAccount.current = null;
-              setEnabled(false);
-            } catch (error) {
-              Alert.alert('关闭未完成', error instanceof Error ? error.message : '请稍后重试。');
-            } finally {
-              setBusy(false);
-            }
-          })(); },
-        },
-      ],
-    );
-  }, [Alert, accountId, available, busy, enabled, events, todos]);
-
-  return { available, enabled, busy, toggle };
+  return { available, enabled, busy, addSelected };
 }

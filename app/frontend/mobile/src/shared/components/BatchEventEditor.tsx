@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { addDays, dateFromKey, dateKey, localInput, positiveIntegerInput } from '../../features/calendar/schedule';
 import { useMapConsent } from '../../features/maps/useMapConsent';
 import type { MapEntry } from '../../features/maps/mapConsent';
 import type { BatchDraft } from '../domain/eventBatch';
 import { quickEntryDate } from '../domain/quickEntry';
-import { ATTACHMENT_MAX_COUNT } from '../domain/attachments';
+import { ATTACHMENT_MAX_COUNT, attachmentDraftKey } from '../domain/attachments';
 import type { DraftAttachment } from '../domain/attachments';
 import type { Recurrence } from '../models/api';
-import { attachmentErrorMessage, captureAttachmentPhoto, pickAttachmentDocuments, pickAttachmentImages, uploadPickedAttachments } from '../services/attachments';
+import { attachmentErrorMessage, pickAttachmentDocuments, uploadPickedAttachments } from '../services/attachments';
 import { styles } from '../styles/appStyles';
 import { AttachmentField } from './AttachmentField';
+import { useAppDialog } from './AppDialog';
 import { DateTimePickerSheet } from './DateTimePickerSheet';
 import MapPicker from './MapPicker';
 import PlaceSearch from './PlaceSearch';
@@ -19,6 +20,7 @@ import type { PlaceResult } from './PlaceSearch';
 
 type Props = { value: BatchDraft; token: string | null; onChange: (value: Partial<BatchDraft>) => void; onDone: () => void; onBusyChange: (busy: boolean) => void };
 export function BatchEventEditor({ value, token, onChange, onDone, onBusyChange }: Props) {
+  const Alert = useAppDialog();
   const [picker, setPicker] = useState<'startDate' | 'startTime' | 'recurrenceEnd' | null>(null);
   const [pickerValue, setPickerValue] = useState(new Date());
   const [repeat, setRepeat] = useState(Boolean(value.recurrence));
@@ -41,6 +43,8 @@ export function BatchEventEditor({ value, token, onChange, onDone, onBusyChange 
   const patch = (part: Partial<BatchDraft>) => onChange(part);
   const startDate = quickEntryDate(value.time);
   const attachments = value.attachments ?? [];
+  const sourceAttachments = value.sourceAttachments ?? [];
+  const allAttachments = [...sourceAttachments, ...attachments];
   function openPicker(target: 'startDate' | 'startTime' | 'recurrenceEnd') {
     if (target === 'startTime' && !startDate) { Alert.alert('请先选择日期'); return; }
     setPickerValue(target === 'recurrenceEnd' ? dateFromKey(endValue) ?? addDays(startDate ?? new Date(), 7) : startDate ?? new Date());
@@ -59,12 +63,12 @@ export function BatchEventEditor({ value, token, onChange, onDone, onBusyChange 
       { text: '暂不使用', style: 'cancel' }, { text: '同意并继续', onPress: () => { void consent.accept().then(open); } },
     ]);
   }
-  async function add(source: 'images' | 'camera' | 'documents') {
-    if (!token || busy || attachments.length >= ATTACHMENT_MAX_COUNT) return;
+  async function add() {
+    if (!token || busy || allAttachments.length >= ATTACHMENT_MAX_COUNT) return;
     setBusy(true); onBusyChange(true);
     try {
-      const remaining = ATTACHMENT_MAX_COUNT - attachments.length;
-      const picked = source === 'images' ? await pickAttachmentImages(remaining) : source === 'documents' ? await pickAttachmentDocuments(remaining) : [await captureAttachmentPhoto()].filter(item => item !== null);
+      const remaining = ATTACHMENT_MAX_COUNT - allAttachments.length;
+      const picked = await pickAttachmentDocuments(remaining);
       if (!picked.length) return;
       const result = await uploadPickedAttachments(token, picked, (current, total) => setProgress(`上传中 ${current}/${total}`));
       patch({ attachments: [...attachments, ...result.added] });
@@ -73,8 +77,9 @@ export function BatchEventEditor({ value, token, onChange, onDone, onBusyChange 
     finally { setBusy(false); onBusyChange(false); setProgress(null); }
   }
   function remove(item: DraftAttachment) {
-    if ('pending' in item) return;
-    patch({ attachments: attachments.filter(attachment => attachment.id !== item.id) });
+    const key = attachmentDraftKey(item);
+    if (sourceAttachments.some(source => attachmentDraftKey(source) === key)) patch({ sourceAttachments: sourceAttachments.filter(source => attachmentDraftKey(source) !== key) });
+    else if (!('pending' in item)) patch({ attachments: attachments.filter(attachment => attachment.id !== item.id) });
   }
   function done() {
     if (busy) return;
@@ -97,13 +102,13 @@ export function BatchEventEditor({ value, token, onChange, onDone, onBusyChange 
       <Text style={styles.formLabel}>备注</Text><TextInput value={value.notes} onChangeText={notes => patch({notes})} placeholder="添加一点说明" multiline maxLength={4000} style={[styles.formInput,styles.multiline]} />
       <Text style={styles.formLabel}>地点</Text><View style={{flexDirection:'row',alignItems:'center'}}><TextInput value={value.place_name} onChangeText={place_name => {patch({place_name, latitude:null, longitude:null}); setResults([]); setSearchError(false); setSearching(Boolean(place_name.trim())); setSearched(false); setSearchOpen(true);}} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput,{flex:1}]} /><Pressable accessibilityLabel="打开地图选点" onPress={() => void requestMap('calendar-picker')} style={{padding:15}}><MaterialDesignIcons name="map-marker-outline" size={22} color="#444" /></Pressable></View>
       {consent.accepted && searchOpen && !!value.place_name.trim() && <PlaceSearch keyword={value.place_name} onSearching={keyword => { if (keyword === value.place_name.trim()) { setResults([]); setSearchError(false); setSearching(true); setSearched(false); } }} onResults={(keyword, list, error) => { if (keyword === value.place_name.trim()) { setResults(list); setSearchError(error); setSearching(false); setSearched(true); } }} />}
-      {consent.accepted && searchOpen && !!value.place_name.trim() && (results.length > 0 || searching || searched || searchError) && <View style={{backgroundColor:'#fff',borderRadius:8}}>{results.map((item,index) => <Pressable key={`${item.latitude}-${item.longitude}-${index}`} style={{padding:12}} onPress={() => {patch({place_name:item.name, latitude:item.latitude, longitude:item.longitude}); setSearchOpen(false); setResults([]);}}><Text>{item.name}</Text>{!!item.address && <Text>{item.address}</Text>}</Pressable>)}{searching && <Text style={{padding:12}}>搜索中…</Text>}{searchError && <Text style={{padding:12}}>搜索暂不可用</Text>}{searched && !searchError && !searching && results.length === 0 && <Text style={{padding:12}}>暂无搜索结果</Text>}</View>}
+      {consent.accepted && searchOpen && !!value.place_name.trim() && (results.length > 0 || searching || searched || searchError) && <View style={{backgroundColor:'#fff',borderRadius:8}}>{results.map((item,index) => <Pressable key={`${item.latitude}-${item.longitude}-${index}`} style={{padding:12}} onPress={() => {patch({place_name:item.name, latitude:item.latitude, longitude:item.longitude}); setSearchOpen(false); setResults([]);}}><Text>{item.name}</Text>{!!item.address && <Text>{item.address}</Text>}</Pressable>)}{searching && <ActivityIndicator color="#242424" accessibilityLabel="加载中" style={{padding:12}} />}{searchError && <Text style={{padding:12}}>搜索暂不可用</Text>}{searched && !searchError && !searching && results.length === 0 && <Text style={{padding:12}}>暂无搜索结果</Text>}</View>}
       <Text style={styles.formLabel}>详细地址</Text><TextInput value={value.address} onChangeText={address => patch({address})} placeholder="门牌号、楼栋等" style={styles.formInput} />
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>重复</Text><Text style={styles.helper}>{repeat ? `每 ${interval || '1'} ${{day:'天',week:'周',month:'月',year:'年'}[unit]}重复` : '不重复'}</Text></View><Pressable onPress={() => setRepeat(!repeat)} style={[styles.switch, repeat && styles.switchOn]}><View style={[styles.switchKnob,repeat && styles.switchKnobOn]} /></Pressable></View>
       {repeat && <View style={styles.recurBox}><Text style={styles.helper}>每隔</Text><View style={styles.recurRow}><TextInput value={interval} onChangeText={setInterval} keyboardType="number-pad" style={[styles.formInput,{width:70,textAlign:'center'}]} />{(['day','week','month','year'] as const).map((item,i) => <Pressable key={item} onPress={() => setUnit(item)} style={[styles.unitChip,unit === item && styles.unitChipActive]}><Text style={[styles.unitText,unit === item && styles.unitTextActive]}>{['天','周','月','年'][i]}</Text></Pressable>)}</View><Text style={styles.formLabel}>结束条件</Text><View style={styles.recurRow}>{(['date','count'] as const).map((item,i) => <Pressable key={item} onPress={() => {setEndType(item); setEndValue(item === 'date' ? dateKey(addDays(startDate ?? new Date(),7)) : '10');}} style={[styles.unitChip,endType === item && styles.unitChipActive]}><Text style={[styles.unitText,endType === item && styles.unitTextActive]}>{['指定日期','指定次数'][i]}</Text></Pressable>)}</View>{endType === 'date' ? <Pressable style={styles.dateTimeButton} onPress={() => openPicker('recurrenceEnd')}><Text style={styles.dateTimeValue}>{endValue}</Text></Pressable> : <TextInput value={endValue} onChangeText={setEndValue} keyboardType="number-pad" placeholder="重复次数" style={styles.formInput} />}</View>}
       <View style={styles.formToggleRow}><View><Text style={styles.formLabelNoMargin}>提醒</Text><Text style={styles.helper}>{reminder ? ahead ? `提前 ${minutes || '0'} 分钟提醒` : '准时提醒' : '不提醒'}</Text></View><Pressable onPress={() => setReminder(!reminder)} style={[styles.switch,reminder && styles.switchOn]}><View style={[styles.switchKnob,reminder && styles.switchKnobOn]} /></Pressable></View>
       {reminder && <View style={styles.recurBox}><Text style={styles.formLabel}>提醒方式</Text><View style={styles.recurRow}>{[false,true].map((item,i) => <Pressable key={String(item)} onPress={() => setAhead(item)} style={[styles.unitChip,ahead === item && styles.unitChipActive]}><Text style={[styles.unitText,ahead === item && styles.unitTextActive]}>{['准时','提前'][i]}</Text></Pressable>)}</View>{ahead && <TextInput value={minutes} onChangeText={setMinutes} keyboardType="number-pad" placeholder="提醒分钟数" style={styles.formInput} />}</View>}
-      <View style={styles.attachmentSection}><View style={styles.attachmentSectionHeader}><Text style={styles.attachmentSectionTitle}>附件</Text><Text style={styles.attachmentSectionCount}>{attachments.length} / {ATTACHMENT_MAX_COUNT}</Text></View><AttachmentField token={token} attachments={attachments} busy={busy} progress={progress} onAddImages={() => void add('images')} onTakePhoto={() => void add('camera')} onAddFiles={() => void add('documents')} onRemove={remove} /></View>
+      <AttachmentField token={token} attachments={allAttachments} busy={busy} progress={progress} onAdd={() => void add()} onRemove={remove} />
       <Pressable disabled={busy} onPress={done} style={styles.primary}><Text style={styles.primaryText}>完成</Text></Pressable>
     </ScrollView>
     <DateTimePickerSheet target={picker} value={pickerValue} minimumDate={picker === 'recurrenceEnd' && startDate ? startDate : undefined} onChange={setPickerValue} onCancel={() => setPicker(null)} onConfirm={confirmPicker} />

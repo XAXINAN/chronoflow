@@ -14,21 +14,12 @@ export type EventItem = {
   place_name?: string | null; address?: string | null; latitude?: number | null; longitude?: number | null;
   recurrence?: Recurrence | null; reminder_minutes?: number | null; skipped_dates: string[];
   attachments?: AttachmentItem[];
-  organization_name?: string;
 };
 export type TodoItem = {
   id: number; user_id: number; title: string; completed: boolean;
   due_at?: string | null; place_name?: string | null;
   latitude?: number | null; longitude?: number | null;
   attachments?: AttachmentItem[];
-};
-/** 已加入的租户（/auth/me 的 tenant 字段）。 */
-export type TenantProfile = {
-  tenant_code: string;
-  tenant_name: string;
-  person_name: string;
-  personnel_number: string;
-  organizations: string[];
 };
 
 export type AccountProfile = {
@@ -43,6 +34,4 @@ export type AccountProfile = {
   real_name_status: 'verified' | 'pending' | 'unverified';
   real_name: string | null;
   real_name_id_number_masked: string | null;
-  /** 当前生效的租户身份；未加入任何租户时为 null。 */
-  tenant?: TenantProfile | null;
 };

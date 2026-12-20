@@ -7,6 +7,7 @@ import {
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_MIME_TYPES,
   attachmentSizeMessage,
+  attachmentLimitMessage,
   attachmentTypeMessage,
   classifyAttachmentSize,
   isPendingAttachment,
@@ -120,8 +121,9 @@ export async function pickAttachmentDocuments(remaining: number): Promise<Picked
     copyToCacheDirectory: true,
   });
   if (result.canceled) return [];
+  if (result.assets.length > remaining) throw new Error(attachmentLimitMessage());
   const picked: PickedAttachment[] = [];
-  for (const asset of result.assets.slice(0, remaining)) {
+  for (const asset of result.assets) {
     // Android 常把 Office 文件标成 application/octet-stream；按扩展名兜底。
     picked.push(await toPicked(asset.uri, asset.name, asset.mimeType, asset.size));
   }

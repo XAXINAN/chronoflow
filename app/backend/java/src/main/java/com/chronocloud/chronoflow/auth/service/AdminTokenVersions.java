@@ -35,17 +35,6 @@ public class AdminTokenVersions {
     }
 
     /**
-     * Invalidates every administrator bound to the tenant. Call this when a
-     * tenant is disabled so its administrators' tokens cannot become usable
-     * again after the tenant is re-enabled.
-     */
-    public int invalidateAllForTenant(long tenantId) {
-        var adminIds = mapper.adminIdsForTenant(tenantId);
-        for (long adminId : adminIds) invalidateAll(adminId);
-        return adminIds.size();
-    }
-
-    /**
      * Invalidates all administrator tokens issued before this call and returns
      * the new version. The negative advisory-lock key keeps admin version
      * allocation independent from user version allocation (ids are positive).

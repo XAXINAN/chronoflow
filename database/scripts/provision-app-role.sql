@@ -60,7 +60,7 @@ DECLARE
     tbl record;
     limited_table text;
     limited text[] := ARRAY[
-        'audit_logs', 'department_audits', 'admin_audits'
+        'audit_logs', 'admin_audits'
     ];
 BEGIN
     FOREACH limited_table IN ARRAY limited LOOP
@@ -77,13 +77,11 @@ BEGIN
 END $$;
 
 -- Audit records must not be rewritten or erased by the runtime role.
-GRANT SELECT, INSERT ON TABLE public.audit_logs, public.department_audits, public.admin_audits TO chronoflow_app;
+GRANT SELECT, INSERT ON TABLE public.audit_logs, public.admin_audits TO chronoflow_app;
 
 -- 到期清理通过 SECURITY DEFINER 函数执行：运行角色不能直接更新/删除审计表，
 -- 函数自身拒绝短于政策下限的 cutoff。
-REVOKE ALL ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.purge_department_audits_batch(timestamptz, integer) TO chronoflow_app;
 GRANT EXECUTE ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) TO chronoflow_app;
 
 -- Sequence usage for tables the runtime role inserts into (INSERT would fail
@@ -114,7 +112,7 @@ DECLARE
     col record;
     privilege_name text;
     limited text[] := ARRAY[
-        'audit_logs', 'department_audits', 'admin_audits'
+        'audit_logs', 'admin_audits'
     ];
 BEGIN
     IF has_schema_privilege('chronoflow_app', 'public', 'CREATE') THEN
@@ -142,7 +140,7 @@ BEGIN
             IF has_sequence_privilege('chronoflow_app', obj.oid, 'UPDATE') THEN
                 RAISE EXCEPTION 'chronoflow_app has unexpected UPDATE privilege on sequence %', obj.relname;
             END IF;
-        ELSIF obj.relname IN ('audit_logs', 'department_audits', 'admin_audits') THEN
+        ELSIF obj.relname IN ('audit_logs', 'admin_audits') THEN
             FOREACH privilege_name IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
                 IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
                     RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on append-only %', privilege_name, obj.relname;

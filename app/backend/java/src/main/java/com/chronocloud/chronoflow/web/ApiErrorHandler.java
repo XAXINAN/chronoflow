@@ -20,9 +20,6 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 public class ApiErrorHandler {
     /** Details that mean the account itself was disabled. */
     private static final Set<String> ACCOUNT_DISABLED_DETAILS = Set.of("Account disabled", "管理员账号已停用");
-    /** Details that mean the admin's tenant is unavailable. */
-    private static final Set<String> TENANT_DISABLED_DETAILS = Set.of(
-            "所属租户已停用，请联系平台管理员", "租户已停用", "租户管理员未绑定有效租户");
     /** Details that mean the session must be discarded for another reason. */
     private static final Set<String> SESSION_INVALID_DETAILS = Set.of("会话已失效", "Session invalid");
 
@@ -47,7 +44,6 @@ public class ApiErrorHandler {
         if (status == HttpStatus.UNAUTHORIZED.value()) return "unauthenticated";
         if (status == HttpStatus.FORBIDDEN.value()) {
             if (detail != null && ACCOUNT_DISABLED_DETAILS.contains(detail)) return "account_disabled";
-            if (detail != null && TENANT_DISABLED_DETAILS.contains(detail)) return "tenant_disabled";
             if (detail != null && SESSION_INVALID_DETAILS.contains(detail)) return "session_invalid";
             return "forbidden";
         }

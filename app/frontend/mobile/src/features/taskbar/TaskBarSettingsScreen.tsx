@@ -1,9 +1,8 @@
 import React from 'react';
-import { Alert, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { useAppDialog } from '../../shared/components/AppDialog';
 import { accent, ink, line, muted, success } from '../../shared/styles/theme';
-
-type AbilityLevel = '必需' | '建议' | '可选';
 
 type Props = {
   available: boolean;
@@ -24,7 +23,6 @@ type Props = {
   onRestart: () => Promise<boolean>;
   onToggleLockScreenPrivacy: (value: boolean) => Promise<boolean>;
   onRetryPending: () => Promise<void>;
-  onOpenHelp: () => void;
 };
 
 const COLOR_RULES = [
@@ -35,51 +33,27 @@ const COLOR_RULES = [
   { label: '远期', range: '30 天以上', color: '#4F73D9' },
 ] as const;
 
-function PermissionRow({
-  label,
-  level,
-  hint,
-  granted,
-  onPress,
-  last,
-}: {
+function PermissionRow({ label, granted, onPress, last }: {
   label: string;
-  level: AbilityLevel;
-  hint: string;
   granted: boolean;
   onPress: () => void;
   last?: boolean;
 }) {
-  const badgeStyle = level === '必需'
-    ? styles.badgeRequired
-    : level === '建议' ? styles.badgeRecommended : styles.badgeOptional;
-  const badgeTextStyle = level === '必需'
-    ? styles.badgeTextRequired
-    : level === '建议' ? styles.badgeTextRecommended : styles.badgeTextOptional;
-  const buttonLabel = granted ? '已授权 · 去设置' : '去授权';
-
-  return <View style={[styles.permissionRow, last && styles.lastRow]}>
-    <View style={styles.permissionText}>
-      <View style={styles.permissionTitleLine}>
-        <Text style={styles.permissionLabel}>{label}</Text>
-        <View style={[styles.levelBadge, badgeStyle]}>
-          <Text style={[styles.levelBadgeText, badgeTextStyle]}>{level}</Text>
-        </View>
-      </View>
-      <Text style={styles.permissionHint}>{hint}</Text>
-    </View>
+  return <View style={[styles.permissionRow, styles.compactPermissionRow, last && styles.lastRow]}>
+    <Text style={styles.permissionLabel}>{label}</Text>
     <Pressable
       onPress={onPress}
       style={[styles.permissionButton, granted && styles.permissionButtonGranted]}
       accessibilityRole="button"
       accessibilityLabel={granted ? `${label}已授权，打开系统设置` : `去授权${label}`}
     >
-      <Text style={[styles.permissionButtonText, granted && styles.permissionButtonTextGranted]}>{buttonLabel}</Text>
+      <Text style={[styles.permissionButtonText, granted && styles.permissionButtonTextGranted]}>{granted ? '已授权' : '去授权'}</Text>
     </Pressable>
   </View>;
 }
 
 export function TaskBarSettingsScreen(props: Props) {
+  const Alert = useAppDialog();
   const android = Platform.OS === 'android';
   const enabled = props.desktopEnabled || props.statusEnabled;
   const desktopWarning = props.desktopEnabled && !props.overlayPermission;
@@ -104,8 +78,8 @@ export function TaskBarSettingsScreen(props: Props) {
   };
 
   return <View style={styles.page}>
-    {!android && <Text style={styles.warning}>iPhone 暂不支持顶部任务条，可使用桌面小组件查看今日日程和待办。</Text>}
-    {android && !props.available && <Text style={styles.warning}>当前版本暂不支持顶部任务条，请更新到最新版本。</Text>}
+    {!android && <Text style={styles.warning}>iPhone 暂不支持悬浮窗与通知，可使用桌面小组件。</Text>}
+    {android && !props.available && <Text style={styles.warning}>当前版本暂不支持悬浮窗与通知。</Text>}
     {android && props.available && desktopWarning && <Text style={styles.warning}>桌面悬浮条已开启，但缺少悬浮窗权限；状态栏与锁屏入口不受影响。</Text>}
     {android && props.available && statusWarning && <Text style={styles.warning}>状态栏与锁屏任务卡需要通知权限，请前往下方权限设置授权。</Text>}
 
@@ -179,22 +153,16 @@ export function TaskBarSettingsScreen(props: Props) {
     <View style={styles.card}>
       <PermissionRow
         label="悬浮窗"
-        level={props.desktopEnabled ? '必需' : '可选'}
-        hint="仅「桌面悬浮条」需要；只开状态栏与锁屏时不需要悬浮窗权限。"
         granted={props.overlayPermission}
         onPress={() => handlePermission(props.overlayPermission, props.onRequestOverlay)}
       />
       <PermissionRow
         label="通知权限"
-        level={props.statusEnabled ? '必需' : '建议'}
-        hint="状态栏/锁屏任务卡需要通知权限；仅桌面模式时只用于系统要求的前台服务常驻通知。"
         granted={props.notificationsAllowed}
         onPress={() => handlePermission(props.notificationsAllowed, props.onRequestNotification)}
       />
       <PermissionRow
         label="使用情况访问"
-        level="可选"
-        hint="仅用于桌面悬浮条判断当前在桌面还是其他 App，决定完整胶囊或细条；不授权也能用。"
         granted={props.usageAccess}
         onPress={() => handlePermission(props.usageAccess, props.onRequestUsage)}
         last
@@ -206,7 +174,6 @@ export function TaskBarSettingsScreen(props: Props) {
       <View style={[styles.statusRow, styles.lastRow]}>
         <View style={styles.settingText}>
           <Text style={styles.statusLabel}>锁屏隐藏任务标题</Text>
-          <Text style={styles.permissionHint}>{props.statusEnabled ? '开启后锁屏只显示任务数量；解锁后的通知栏仍显示完整标题。' : '仅在开启「状态栏与锁屏」后生效。'}</Text>
         </View>
         <Switch
           value={props.lockScreenHideTitles}
@@ -218,23 +185,6 @@ export function TaskBarSettingsScreen(props: Props) {
       </View>
     </View>
 
-    <Text style={styles.sectionTitle}>隐私说明</Text>
-    <View style={styles.card}>
-      <Text style={[styles.helpLine, styles.lastRow]}>任务摘要仅保存在本机。关闭全部入口或退出账号时，待同步勾选将被清空。</Text>
-    </View>
-
-    <Text style={styles.sectionTitle}>帮助与反馈</Text>
-    <View style={styles.card}>
-      <Pressable
-        onPress={props.onOpenHelp}
-        style={styles.linkRow}
-        accessibilityRole="button"
-        accessibilityLabel="任务条困惑"
-      >
-        <Text style={styles.linkLabel}>任务条困惑</Text>
-        <MaterialDesignIcons name="chevron-right" size={20} color={muted} />
-      </Pressable>
-    </View>
   </View>;
 }
 
@@ -263,22 +213,13 @@ const styles = StyleSheet.create({
   caption: { color: '#989d97', fontSize: 10.5, lineHeight: 17, marginTop: 7, paddingHorizontal: 2 },
   permissionRow: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, paddingVertical: 9 },
   permissionText: { flex: 1 },
-  permissionTitleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  permissionLabel: { color: ink, fontSize: 13, fontWeight: '600' },
-  levelBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  badgeRequired: { backgroundColor: accent },
-  badgeRecommended: { backgroundColor: '#fff1df' },
-  badgeOptional: { backgroundColor: '#edf1f5' },
-  levelBadgeText: { fontSize: 9.5, fontWeight: '700' },
-  badgeTextRequired: { color: '#fff' },
-  badgeTextRecommended: { color: '#96551a' },
-  badgeTextOptional: { color: '#55606b' },
+  compactPermissionRow: { minHeight: 52, paddingVertical: 6, justifyContent: 'space-between' },
+  permissionLabel: { color: ink, fontSize: 13, fontWeight: '600', flex: 1 },
   permissionHint: { color: muted, fontSize: 10.5, lineHeight: 16, marginTop: 4 },
   permissionButton: { minWidth: 64, height: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   permissionButtonGranted: { backgroundColor: '#eef2ed' },
   permissionButtonText: { color: '#fff', fontSize: 10.5, fontWeight: '700' },
   permissionButtonTextGranted: { color: success },
-  helpLine: { color: '#5f665f', fontSize: 12, lineHeight: 20, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   deviceRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   deviceBrand: { color: ink, fontSize: 12, fontWeight: '600', marginBottom: 3 },
   devicePath: { color: '#5f665f', fontSize: 11.5, lineHeight: 18 },

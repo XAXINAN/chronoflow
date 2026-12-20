@@ -19,7 +19,7 @@ flowchart LR
 
 ## 服务职责
 
-Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台、租户及组织部门业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform`、`tenant`、`department` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。`common`、`config`、`web` 保存共用基础设施。请求和响应类型分别使用 `Request`、`Response` 后缀。
+Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台管理业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。`common`、`config`、`web` 保存共用基础设施。请求和响应类型分别使用 `Request`、`Response` 后缀。
 
 Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/routers` 处理 HTTP 请求，`app/services` 提供模型调用。
 
@@ -46,7 +46,6 @@ Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/route
 
 ### 权限与危险操作（管理后台）
 
-- 行内可用操作**必须**由纯函数推导，不要在各按钮上重复写条件。部门账号的权限矩阵在 `admin/src/shared/domain/departmentPermissions.ts` 的 `allowedActions()`，并有全组合测试。
 - 未知或缺失的 `workspace` **默认拒绝**，渲染「无权访问」，不得回落到任何工作台（`admin/src/app/App.tsx` 的 `switch`）。
 - 破坏性操作统一使用 `admin/src/shared/components/confirm.tsx` 的 `useConfirmDialog()`，禁止 `window.confirm/prompt/alert`（由 `scripts/check-rules.mjs` 强制）。高危操作应要求填写原因，必要时要求手输名称二次确认。
 
@@ -56,15 +55,14 @@ Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/route
 
 ## 页面顺序
 
-移动端用 `mobile/src/app/navigation.ts` 统一约束进入与退出顺序，页面不自行跳转：一层为底部标签（日历首页、待办、组织、我的），二层为标签子页面，三层以上为同一流程内的页面。子页面只能从本标签主页进入，且只能前进到其直属下一级；越级或跨标签进入子页面会被忽略。返回顺序固定为弹层 → 子页面 / 流程页逐级回退 → 标签主页 → 日历首页；切到其他标签时进入该标签主页，返回可回到切换前的页面。页面标题由层级映射给出，各页面不再自行拼写标题。新增或调整子页面时，需同时更新该文件的层级映射、`mobile/tests/navigation.test.mjs` 与 `mobile/tests/transition.test.mjs`（后者锁定每个层级的方向语义）。
+移动端用 `mobile/src/app/navigation.ts` 统一约束进入与退出顺序，页面不自行跳转：一层为底部标签（日历首页、待办、我的），二层为标签子页面，三层以上为同一流程内的页面。子页面只能从本标签主页进入，且只能前进到其直属下一级；越级或跨标签进入子页面会被忽略。返回顺序固定为弹层 → 子页面 / 流程页逐级回退 → 标签主页 → 日历首页；切到其他标签时进入该标签主页，返回可回到切换前的页面。页面标题由层级映射给出，各页面不再自行拼写标题。新增或调整子页面时，需同时更新该文件的层级映射、`mobile/tests/navigation.test.mjs` 与 `mobile/tests/transition.test.mjs`（后者锁定每个层级的方向语义）。
 
 管理后台的左侧导航在切换工作台分区时只挂载当前分区的面板，分区内弹窗随分区切换关闭，弹窗关闭后回到原分区。新增分区时保持这一顺序，不跨分区保留弹窗状态。
 
 ## 数据与权限
 
-PostgreSQL 保存业务数据；`database/schema.sql` 定义首版结构，Java 启动不自动建表。新建空库由数据库所有者初始化，Python AI 运行时使用 `chronoflow_ai` 受限角色，由 `database/scripts/provision-ai-role.sql` 配置。授权脚本授予账户 ID/停用状态、令牌撤销记录的必要读取权限，并检查 public 对象是否已有多余授权；它不应读取用户日程、待办、资料和租户数据。部署时仍需审计其他 schema、函数及后续权限变更。`/ready` 只检查数据库连接及部分必需表，不能证明整个数据库结构与首版完全一致。
+PostgreSQL 保存业务数据；`database/schema.sql` 定义首版结构，Java 启动不自动建表。新建空库由数据库所有者初始化，Python AI 运行时使用 `chronoflow_ai` 受限角色，由 `database/scripts/provision-ai-role.sql` 配置。授权脚本授予账户 ID/停用状态、令牌撤销记录的必要读取权限，并检查 public 对象是否已有多余授权；它不应读取用户日程、待办及资料。部署时仍需审计其他 schema、函数及后续权限变更。`/ready` 只检查数据库连接及部分必需表，不能证明整个数据库结构与首版完全一致。
 
-组织部门的新模型以 `tenants` 表示组织、`organizations` 表示部门；对外部门 ID 仅在组织内唯一，内部主键用于关联。`department_model` 将新模型与旧租户申请和管理员流程隔离；旧人员关系不会自动变为已申领的部门身份。部门账号按工号在组织内共用人员记录，申领及高危操作在事务中检查身份和授权范围。组织内容和按用户记录的待办完成状态独立于个人日程与待办。现有数据库需要先评估并执行 `database/migrations/20261209_department_accounts.sql`，不能重复执行到已按新 `schema.sql` 初始化的数据库。
 
 Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤销；AI 验证账户状态和撤销记录。
 
@@ -74,17 +72,9 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 **客户端密钥边界：** `EXPO_PUBLIC_*` 与 `VITE_*` 变量会被内联进前端产物，**任何服务端密钥都不得放入**。高德安全密钥（`securityJsCode`）必须留在服务端代理，客户端只配置代理地址（`EXPO_PUBLIC_AMAP_SERVICE_HOST`）。该约束由 `scripts/check-rules.mjs` 的 `no-client-secret` 规则强制。
 
-### 部门账号写入授权
-
-创建部门或部门账号时，服务在密码哈希前检查调用者的部门范围；取得组织锁后再次检查权限，再执行写入。创建管理员账号要求主管理员权限。这样既避免无权限请求触发密码哈希，也防止权限在操作期间变化后继续写入。
-
 ### 验证码生成
 
-六位数字验证码由 `common/security/VerificationCodes.java` 统一生成：单一线程安全的 `SecureRandom`，固定补零为 6 位。认证、部门登录、个人密码、主管理员交接与恢复、账号操作及解绑等 7 个服务不再各自实现随机码；开发环境验证码由 `SmsDeliveryService` 或配置决定，该业务分支仍保留在原服务中。
-
-### 站内通知
-
-`OrganizationNotificationService` 承担分页校验与「通知不存在」语义，`OrganizationNotificationController` 只做协议转换，不再直接注入 MyBatis mapper。响应仍复用 mapper 记录类型，与部门审计、内容及反馈控制器保持一致；后三者尚未拆分出独立响应类型，属于已知待办。
+六位数字验证码由 `common/security/VerificationCodes.java` 统一生成：单一线程安全的 `SecureRandom`，固定补零为 6 位。认证和个人密码使用统一生成器；开发环境验证码由 `SmsDeliveryService` 或配置决定，该业务分支仍保留在原服务中。
 
 ### 参数类型错误契约
 
@@ -100,21 +90,21 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ### 账号与令牌失效
 
-用户令牌签发时写入 `ver` 声明，缺失按 0 处理。`UserTokenVersions.invalidateAll(userId)` 在用户级咨询锁下把下一个版本写入 `revoked_user_tokens`（形如 `uv:<userId>:<version>`），`UserAuthFilter` 拒绝版本低于当前值的令牌。停用账号、更换手机号、设置或修改个人密码都在同一事务内提升版本，因此停用后重新启用、或凭证变更后，既有令牌不会复活。管理员令牌复用同一张表、前缀为 `av:<adminId>:<version>`，由 `AdminTokenVersions` 维护；停用管理员与停用租户（`invalidateAllForTenant`）同样使既有令牌失效。两类版本行不会被过期清理删除。Python 只读取令牌哈希与 `uv:` 版本行，按同一规则校验 `ver`。
+用户令牌签发时写入 `ver` 声明，缺失按 0 处理。`UserTokenVersions.invalidateAll(userId)` 在用户级咨询锁下把下一个版本写入 `revoked_user_tokens`（形如 `uv:<userId>:<version>`），`UserAuthFilter` 拒绝版本低于当前值的令牌。停用账号、更换手机号、设置或修改个人密码都在同一事务内提升版本，因此停用后重新启用、或凭证变更后，既有令牌不会复活。管理员令牌复用同一张表、前缀为 `av:<adminId>:<version>`，由 `AdminTokenVersions` 维护；停用管理员同样使既有令牌失效。两类版本行不会被过期清理删除。Python 只读取令牌哈希与 `uv:` 版本行，按同一规则校验 `ver`。
 
 凭证变更会撤销全部会话（含当前设备），因此移动端在换手机号或改密成功后会主动清理本地会话并提示重新登录。
 
 ### 认证错误契约
 
-认证类错误除 `detail` 外返回稳定的 `code`：`unauthenticated`（401，令牌缺失、无效、过期或版本过旧）、`account_disabled`（账号停用）、`tenant_disabled`（租户停用等）、`session_invalid`（其它可判定为会话失效的情形）、`forbidden`（普通权限不足）。前端据此区分“会话失效”与“权限不足”：普通 403 只展示错误，不清除会话。停用账号优先于版本判断，保持返回 403 的既有行为。
+认证类错误除 `detail` 外返回稳定的 `code`：`unauthenticated`（401，令牌缺失、无效、过期或版本过旧）、`account_disabled`（账号停用）、`session_invalid`（其它可判定为会话失效的情形）、`forbidden`（普通权限不足）。前端据此区分“会话失效”与“权限不足”：普通 403 只展示错误，不清除会话。停用账号优先于版本判断，保持返回 403 的既有行为。
 
 ### 验证码发送与短信出库
 
-部门高危操作的验证码通过 `sms_outbox` 出库表两阶段发送：业务事务内写入加密验证码与待发送记录，提交后才调用短信服务；失败按配置退避重试，永久失败时删除验证码与冷却记录，使用户可以立即重试且不会收到不可用验证码。认证验证码使用“预留后发送”状态，供应商失败时释放冷却但保留按 IP 的尝试计数。事务回滚不发送短信，也不留下出库记录。
+个人密码操作的验证码通过 `sms_outbox` 出库表两阶段发送：业务事务内写入加密验证码与待发送记录，提交后才调用短信服务；失败按配置退避重试，永久失败时删除验证码与冷却记录，使用户可以立即重试且不会收到不可用验证码。认证验证码使用“预留后发送”状态，供应商失败时释放冷却但保留按 IP 的尝试计数。事务回滚不发送短信，也不留下出库记录。
 
 ### 列表分页
 
-`GET /events`、`GET /todos` 保持数组响应，新增可选 `limit`/`offset`（默认与上限 500）以及 `X-Total-Count`、`X-Limit`、`X-Offset`、`X-Has-More` 响应头；移动端按 `X-Has-More` 翻页，并在 20,000 条安全上限处显式提示可能不完整。管理端列表使用 `page`/`size` 与 `{total, items}`：`/platform/tenants`（支持 `q`、`status`）、`/admin/admins`、`/admin/users`、`/tenant/persons`、`/tenant/memberships`、`/tenant/join-requests`。授权范围、计数与分页都在 SQL 内完成，避免应用层过滤与 N+1。
+`GET /events`、`GET /todos` 保持数组响应，新增可选 `limit`/`offset`（默认与上限 500）以及 `X-Total-Count`、`X-Limit`、`X-Offset`、`X-Has-More` 响应头；移动端按 `X-Has-More` 翻页，并在 20,000 条安全上限处显式提示可能不完整。管理端列表使用 `page`/`size` 与 `{total, items}`：`/admin/admins`、`/admin/users`。授权范围、计数与分页都在 SQL 内完成，避免应用层过滤与 N+1。
 
 ### 头像与实名认证的异步边界
 
@@ -128,7 +118,7 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ### 系统日历同步
 
-`expo-calendar` 负责读写设备日历，配置插件声明 Android `READ_CALENDAR`/`WRITE_CALENDAR` 与 iOS 日历权限说明。同步逻辑在 `features/calendar/systemCalendarPlan.ts`（纯函数）和 `systemCalendarSync.ts`（设备操作）中：只为个人日程创建一条专用本地日历「时纪流」，按 `nextOccurrence` 展开最近 30 天至未来 180 天的发生，每条按时间点写入标题、时间、地点和备注（开始时间与结束时间相同）；组织日程不写入，系统日历也不反向导入。
+`expo-calendar` 负责读写设备日历，配置插件声明 Android `READ_CALENDAR`/`WRITE_CALENDAR` 与 iOS 日历权限说明。同步逻辑在 `features/calendar/systemCalendarPlan.ts`（纯函数）和 `systemCalendarSync.ts`（设备操作）中：只为个人日程创建一条专用本地日历「时纪流」，按 `nextOccurrence` 展开最近 30 天至未来 180 天的发生，每条按时间点写入标题、时间、地点和备注（开始时间与结束时间相同）；系统日历也不反向导入。
 
 每次同步都对比当前事件与本地 AsyncStorage 中「发生 key → 系统事件 ID + 内容指纹」的记录，做增量创建、更新和删除，因此修改标题、时间、跳过某次出现或删除日程都会在下次同步时反映。单次最多写入 800 条，超出时截断并向用户说明。同步与清理共用一个串行队列，避免并发写入同一本日历；关闭同步、退出登录、切换账号或撤回同意时删除专用日历，避免下一位设备使用者看到个人日程。开关状态保存在设备本地，权限被撤销时后台同步不写入，并在界面上提示打开系统设置。清理只删除应用创建的「时纪流」日历，不触碰用户的其他日历。
 
@@ -144,22 +134,16 @@ iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；
 
 两端的快照在 `useUserData.clear()`（退出、401、账号切换）时清空。Android 组件每 30 分钟由系统重绘一次，iOS 由系统时间线决定；App 未运行不会主动拉取新数据。
 
-### 数据保留
-
-组织反馈与部门审计按 [产品范围](product.md) 的 24 个月策略保留，由 `RetentionService` 分批删除过期记录；默认关闭（`chronoflow.retention.enabled=false`），批次大小、保留月数与执行间隔均可配置。站内通知不纳入该任务：它是用户可见记录，且产品未定义保留期。账号注销后反馈正文保留，但读取路径不再返回原工号，显示“已注销成员”。
-
 ### 数据库迁移
 
 新库仍由 `database/schema.sql` 初始化，已有库按 `database/migrations/` 顺序升级：
 
 | 迁移 | 内容 |
 | --- | --- |
-| `20261209_department_accounts.sql` | 部门账号模型 |
-| `20261210_tenant_scoped_relations.sql` | 为 `organization_memberships`、`join_requests` 增加 `(tenant_id, id)` 复合外键，执行前检查跨租户数据 |
-| `20261210_sms_outbox_and_admin_links.sql` | 短信出库、申领限流、管理员与人员的显式关联 |
-| `20261210_organization_feedback_retention.sql` | 反馈保留与去标识策略的列注释 |
 | `20261212_event_todo_attachments.sql` | 个人日程/待办附件、上传意图与对象清理队列 |
 | `20261218_remove_conversations.sql` | 删除已停用功能的历史数据 |
 | `20261218_event_batch_requests.sql` | 批量日程的幂等请求记录 |
 
 迁移与基线需保持同步；执行前备份，并在隔离副本验证。
+
+已有数据库执行 `20261219_remove_organization.sql` 删除组织相关数据，并保留个人密码和平台审计；执行前先备份并在隔离副本验证。

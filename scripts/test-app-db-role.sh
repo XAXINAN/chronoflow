@@ -30,21 +30,16 @@ docker exec -e 'APP_DB_PASSWORD=isolated@role:#password' "$container_id" \
 
 # Business paths used by the Java mappers, including serial/identity sequences.
 "${app[@]}" -c "INSERT INTO users(phone,disabled,created_at) VALUES('13900000001',false,now())" >/dev/null
-"${app[@]}" -c "INSERT INTO tenants(name,slug,code) VALUES('角色测试','role-test','ROLETEST')" >/dev/null
-"${app[@]}" -c "INSERT INTO organizations(tenant_id,name) VALUES((SELECT id FROM tenants LIMIT 1),'测试部门')" >/dev/null
-"${app[@]}" -c "INSERT INTO tenant_persons(tenant_id,personnel_number,name,user_id) VALUES((SELECT id FROM tenants LIMIT 1),'T-1','成员',(SELECT id FROM users LIMIT 1))" >/dev/null
-"${app[@]}" -c "INSERT INTO tenant_administrator_identities(tenant_id,person_id,password_hash,password_expires_at) VALUES((SELECT id FROM tenants LIMIT 1),(SELECT id FROM tenant_persons LIMIT 1),'hash',now()+interval '7 days')" >/dev/null
-"${app[@]}" -c "INSERT INTO organization_memberships(tenant_id,organization_id,person_id,role) VALUES((SELECT id FROM tenants LIMIT 1),(SELECT id FROM organizations LIMIT 1),(SELECT id FROM tenant_persons LIMIT 1),'member')" >/dev/null
 "${app[@]}" -c "INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES((SELECT id FROM users LIMIT 1),'测试日程',now(),'[]',now(),now())" >/dev/null
 "${app[@]}" -c "INSERT INTO todos(user_id,title,completed,created_at) VALUES((SELECT id FROM users LIMIT 1),'测试待办',false,now())" >/dev/null
 "${app[@]}" -c "INSERT INTO verification_challenges(subject_key,code_hash,expires_at,attempts) VALUES('subject','hash',now()+interval '5 minutes',0)" >/dev/null
-"${app[@]}" -c "INSERT INTO audit_logs(actor_kind,tenant_id,action,target_type,result,created_at) VALUES('user',(SELECT id FROM tenants LIMIT 1),'test.action','test','success',now())" >/dev/null
+"${app[@]}" -c "INSERT INTO audit_logs(actor_kind,action,target_type,result,created_at) VALUES('user','test.action','test','success',now())" >/dev/null
 "${app[@]}" -c "UPDATE users SET nickname='新昵称' WHERE phone='13900000001'" >/dev/null
 "${app[@]}" -c "SELECT current_user" | grep -qx 'chronoflow_app' || fail 'app connection is not using chronoflow_app'
 
 # Account deletion path from ProfileMapper: delete AI rows without read access to them.
 
-# Runtime role must not be able to change structure or read other tenants' data.
+# Runtime role must not be able to change structure or modify append-only audit data.
 expect_denied 'CREATE TABLE public.should_fail (id int)'
 expect_denied 'ALTER TABLE public.users ADD COLUMN should_fail int'
 expect_denied 'TRUNCATE public.users'

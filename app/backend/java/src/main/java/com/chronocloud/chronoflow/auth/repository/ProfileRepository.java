@@ -12,17 +12,7 @@ public class ProfileRepository {
     private final ProfileMapper mapper;
     public ProfileRepository(ProfileMapper mapper) { this.mapper = mapper; }
     public Profile find(long userId) { return mapper.find(userId); }
-    public Map<String,Object> tenantProfile(long userId) {
-        var item = mapper.tenantProfile(userId);
-        if (item == null) return null;
-        Map<String,Object> result = new LinkedHashMap<>();
-        result.put("tenant_code", item.code()); result.put("tenant_name", item.name());
-        result.put("person_name", item.personName()); result.put("personnel_number", item.personnelNumber());
-        result.put("organizations", mapper.organizations(item.personId()));
-        return result;
-    }
     public List<String> lockAvatar(long userId) { return mapper.lockAvatar(userId); }
-    public int departmentAccountCount(long userId) { return mapper.departmentAccountCount(userId); }
     public List<PendingAvatar> pendingAvatarKeys(long userId) { return mapper.pendingAvatarKeys(userId); }
     public void queueAvatarDeleteAt(String key, OffsetDateTime when) { mapper.queueAvatarDeleteAt(key, when); }
     public void deleteAccountData(long userId) {

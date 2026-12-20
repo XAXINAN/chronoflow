@@ -5,9 +5,7 @@ import java.security.SecureRandom;
 /**
  * 六位数字验证码生成。
  *
- * <p>验证码此前在认证、部门登录、密码、角色交接、恢复、账号操作和解绑等 7 个服务中各自
- * 重复实现（每次都新建 {@link SecureRandom}）。集中到一个线程安全的实现，避免随机源
- * 语义分叉，也保证所有验证码格式一致：始终为补零后的 6 位十进制数字。
+ * <p>认证和个人密码服务共用安全随机数生成器。
  */
 public final class VerificationCodes {
     private static final SecureRandom RANDOM = new SecureRandom();

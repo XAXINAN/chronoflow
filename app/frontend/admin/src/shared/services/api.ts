@@ -22,7 +22,7 @@ export class AdminApiError extends Error {
   }
   get isNetworkError() { return this.status === 0; }
   get isTimeout() { return this.status === 0 && this.message === TIMEOUT_MESSAGE; }
-  /** 401 或已识别的停用/租户失效 403；普通权限不足返回 false。 */
+  /** 401 或已识别的账号停用 403；普通权限不足返回 false。 */
   get isSessionInvalid() { return this.sessionReason !== null || this.status === 401; }
 }
 
@@ -30,7 +30,7 @@ export const TIMEOUT_MESSAGE = '请求超时，请稍后重试';
 
 /**
  * 全局会话失效出口：由 useAdminSession 注册。
- * 只有 401 或已识别的停用/租户失效 403 才会触发，普通权限不足不会清会话。
+ * 只有 401 或已识别的账号停用 403 才会触发，普通权限不足不会清会话。
  */
 export type SessionInvalidHandler = (invalid: { token: string; reason: SessionInvalidReason }) => void;
 let sessionInvalidHandler: SessionInvalidHandler | null = null;

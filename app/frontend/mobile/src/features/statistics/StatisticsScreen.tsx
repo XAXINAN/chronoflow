@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import { getScheduleUrgencyStats, nextUrgencyRefreshAt } from './statistics';
 import type { UrgencyGroup } from './statistics';
@@ -7,6 +7,7 @@ import { ink, muted, urgencyColors } from '../../shared/styles/theme';
 import { ProportionalBar } from '../../shared/components/ProportionalBar';
 
 type Props = {
+  refreshing: boolean; onRefresh: () => void;
   events: EventItem[];
   todos: TodoItem[];
 };
@@ -17,7 +18,7 @@ const MAX_REFRESH_MS = 15 * 60_000;
 const BOUNDARY_PADDING_MS = 1_000;
 const MIN_REFRESH_MS = 1_000;
 
-export function StatisticsScreen({ events, todos }: Props) {
+export function StatisticsScreen({ events, todos, refreshing, onRefresh }: Props) {
   const [now, setNow] = useState(() => Date.now());
 
   // 紧急程度只取决于当前时间：到时间边界、回到前台时都必须重算，
@@ -58,7 +59,7 @@ export function StatisticsScreen({ events, todos }: Props) {
   ];
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content} alwaysBounceVertical refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#242424" colors={["#242424"]} />}>
       <SectionTitle title="日程统计" total={scheduleStats.total} />
       <View style={styles.card}>
         <ProportionalBar

@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
  * Android 通用悬浮窗任务条。
  *
  * <p>状态链路只有一条：
- * JS 合并个人/组织事项 -> SharedPreferences 快照 -> 原生按当前时间分五色 -> View 渲染。
+ * JS 汇总个人事项 -> SharedPreferences 快照 -> 原生按当前时间分五色 -> View 渲染。
  * 悬浮条不直接请求业务 API；用户点圆圈只写入本地待同步队列，App 回前台后统一提交，
  * 避免后台令牌失效、网络中断把一条待办卡死。
  */
@@ -802,7 +802,6 @@ class TaskBarOverlayService : Service() {
                     .append('|').append(item.kind)
                     .append('|').append(item.source)
                     .append('|').append(item.title)
-                    .append('|').append(item.orgName)
                     .append('|').append(item.canComplete)
                     .append('@').append(item.at)
                     .append('#').append(item.at?.let { it < now } ?: false)
@@ -1557,21 +1556,6 @@ class TaskBarOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        if (item.source == "organization") {
-            title.addView(
-                label(item.orgName?.trim()?.takeIf { it.isNotEmpty() } ?: "组织", 8.5f, textColor, true).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 1
-                    maxWidth = dp(78)
-                    ellipsize = TextUtils.TruncateAt.END
-                    setPadding(dp(4), dp(1), dp(4), dp(1))
-                    background = rounded(soft, 4f)
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = dp(4)
-                },
-            )
-        }
         title.addView(
             label(item.title, 13.5f, 0xFF20231F.toInt(), true).apply {
                 maxLines = 1
@@ -1740,7 +1724,6 @@ class TaskBarOverlayService : Service() {
                 builder.authority("calendar")
                 item.at?.let { builder.appendQueryParameter("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it))) }
             }
-            item.source == "organization" -> builder.authority("organization").appendPath("todos")
             else -> builder.authority("todos")
         }
         builder.appendQueryParameter("focus", "${item.source}-${item.kind}:${item.id}")
@@ -2026,7 +2009,6 @@ class TaskBarOverlayService : Service() {
                             .append('|').append(item.kind)
                             .append('|').append(item.source)
                             .append('|').append(item.title)
-                            .append('|').append(item.orgName)
                             .append('|').append(item.canComplete)
                             .append('@').append(item.at)
                             .append('#').append(item.at?.let { it < now } ?: false)
@@ -2217,7 +2199,7 @@ class TaskBarOverlayService : Service() {
         return builder.build()
     }
 
-    /** 锁屏隐藏标题时展示的公开版本：只保留任务数量，不包含任何标题或组织名。 */
+    /** 锁屏隐藏标题时展示的公开版本：只保留任务数量，不包含任何标题。 */
     private fun buildLockScreenPublicNotification(
         snapshot: TaskBarModel.Snapshot,
         open: PendingIntent,
@@ -2443,7 +2425,7 @@ class TaskBarOverlayService : Service() {
     }
 
     private fun notificationTitle(item: TaskBarModel.Item): String =
-        if (item.source == "organization") "组织 · ${item.title}" else item.title
+        item.title
 
     private fun notificationSubtitle(item: TaskBarModel.Item): String {
         val kindLabel = if (item.kind == "event") "日程" else "待办"

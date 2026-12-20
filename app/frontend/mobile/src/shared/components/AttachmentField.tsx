@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import type { AttachmentItem } from '../models/api';
 import {
   ATTACHMENT_MAX_COUNT,
   attachmentDraftKey,
+  attachmentIconName,
   attachmentKind,
-  formatFileSize,
+  attachmentLimitMessage,
   isPendingAttachment,
 } from '../domain/attachments';
 import type { DraftAttachment } from '../domain/attachments';
@@ -19,12 +20,8 @@ type Props = {
   attachments: DraftAttachment[];
   busy: boolean;
   progress: string | null;
-  onAddImages: () => void;
-  onTakePhoto: () => void;
-  onAddFiles: () => void;
+  onAdd: () => void;
   onRemove: (item: DraftAttachment) => void;
-  /** 隐藏内置操作按钮，由调用方在别处（如待办 chip 行）渲染。 */
-  hideActions?: boolean;
 };
 
 /** 单个附件的签名地址，过期或加载失败时刷新一次。 */
@@ -63,7 +60,7 @@ function RemoteAttachmentThumb({ token, item }: { token: string | null; item: At
   }
   return <View style={styles.attachmentDocIcon}>
     <MaterialDesignIcons
-      name={item.image ? 'image-off-outline' : 'file-document-outline'}
+      name={item.image ? 'image-off-outline' : attachmentIconName(item.content_type, item.file_name)}
       size={30}
       color="#8a8a8a"
     />
@@ -76,19 +73,18 @@ function AttachmentThumb({ token, item }: { token: string | null; item: DraftAtt
     return <Image source={{ uri: item.uri }} style={styles.attachmentThumb} />;
   }
   return <View style={styles.attachmentDocIcon}>
-    <MaterialDesignIcons name="file-document-outline" size={30} color="#8a8a8a" />
+    <MaterialDesignIcons name={attachmentIconName(item.content_type, item.file_name)} size={30} color="#8a8a8a" />
   </View>;
 }
 
 export function AttachmentField({ token, attachments, busy, progress,
-  onAddImages, onTakePhoto, onAddFiles, onRemove, hideActions = false }: Props) {
+  onAdd, onRemove }: Props) {
   const Alert = useAppDialog();
   const [preview, setPreview] = useState<DraftAttachment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewRefreshAttempted = useRef(false);
   const full = attachments.length >= ATTACHMENT_MAX_COUNT;
-  const disabled = busy || full;
 
   useEffect(() => {
     setPreviewUrl(preview == null ? null : isPendingAttachment(preview) ? preview.uri : preview.url);
@@ -139,46 +135,23 @@ export function AttachmentField({ token, attachments, busy, progress,
     }
   }
 
-  return <View>
-    {attachments.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.attachmentList}>
-      {attachments.map(item => <View key={attachmentDraftKey(item)} style={styles.attachmentChip}>
-        <Pressable onPress={() => void openItem(item)} accessibilityRole="button"
-          accessibilityLabel={`查看附件：${item.file_name}`} style={styles.attachmentChipMain}>
-          <AttachmentThumb token={token} item={item} />
-          <Text style={styles.attachmentName} numberOfLines={1}>{item.file_name}</Text>
-          <Text style={styles.attachmentMeta}>
-            {attachmentKind(item.content_type) === 'image' ? '图片' : '文件'} · {formatFileSize(item.size_bytes)}
-            {isPendingAttachment(item) ? ' · 待上传' : ''}
-          </Text>
-        </Pressable>
-        <Pressable onPress={() => onRemove(item)} disabled={busy} hitSlop={8}
-          accessibilityRole="button" accessibilityLabel={`移除附件：${item.file_name}`}
-          style={styles.attachmentRemove}>
-          <MaterialDesignIcons name="close" size={13} color="#ffffff" />
-        </Pressable>
-      </View>)}
-    </ScrollView>}
-
-    {!hideActions && <View style={styles.attachmentActions}>
-      <Pressable disabled={disabled} accessibilityRole="button"
-        accessibilityLabel="添加图片附件"
-        onPress={() => Alert.alert('添加图片', '选择图片来源', [
-          { text: '从相册选择', onPress: onAddImages },
-          { text: '拍照', onPress: onTakePhoto },
-          { text: '取消', style: 'cancel' },
-        ])}
-        style={[styles.attachmentAction, disabled && { opacity: 0.4 }]}>
-        <MaterialDesignIcons name="image-multiple-outline" size={20} color="#555555" />
-        <Text style={styles.attachmentActionText}>添加图片</Text>
+  return <View style={styles.attachmentSection}>
+    <View style={styles.attachmentSectionHeader}>
+      <Text style={styles.attachmentSectionTitle}>附件</Text>
+      <Pressable disabled={busy} onPress={() => full ? Alert.alert('附件数量已达上限', attachmentLimitMessage()) : onAdd()} accessibilityRole="button" accessibilityLabel="添加附件" hitSlop={8} style={styles.attachmentAdd}>
+        <MaterialDesignIcons name="plus" size={18} color="#242424" /><Text style={styles.attachmentAddText}>添加</Text>
       </Pressable>
-      <Pressable onPress={onAddFiles} disabled={disabled} accessibilityRole="button"
-        accessibilityLabel="添加文档附件" style={[styles.attachmentAction, disabled && { opacity: 0.4 }]}>
-        <MaterialDesignIcons name="file-document-outline" size={20} color="#555555" />
-        <Text style={styles.attachmentActionText}>添加文件</Text>
+    </View>
+    {attachments.map(item => <View key={attachmentDraftKey(item)} style={styles.attachmentRow}>
+      <Pressable onPress={() => void openItem(item)} accessibilityRole="button" accessibilityLabel={`查看附件：${item.file_name}`} style={styles.attachmentRowMain}>
+        <AttachmentThumb token={token} item={item} />
+        <Text style={styles.attachmentName} numberOfLines={1}>{item.file_name}</Text>
       </Pressable>
-    </View>}
+      <Pressable onPress={() => onRemove(item)} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除附件：${item.file_name}`} style={styles.attachmentRemove}>
+        <MaterialDesignIcons name="close" size={20} color="#777777" />
+      </Pressable>
+    </View>)}
     {busy && <Text style={styles.attachmentBusy}>{progress || '附件上传中…'}</Text>}
-    {full && !busy && <Text style={styles.attachmentBusy}>最多添加 {ATTACHMENT_MAX_COUNT} 个附件</Text>}
     {error && <Text style={styles.attachmentError}>{error}</Text>}
 
     <Modal visible={preview != null} transparent animationType="fade" onRequestClose={() => setPreview(null)}>

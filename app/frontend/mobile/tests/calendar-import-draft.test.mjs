@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { eventImportHasChanges, todoImportHasChanges } from '../src/features/calendar/calendarImportDraft.ts';
+import { localInput } from '../src/features/calendar/schedule.ts';
+const event = { id: 1, user_id: 1, title: '会议', start_at: '2026-12-25T09:00:00+08:00', notes: '', place_name: null, address: null, recurrence: null, skipped_dates: [] };
+const draft = { title: event.title, startAt: localInput(new Date(event.start_at)), notes: '', placeText: '', address: '', place: null, repeat: false, repeatEvery: '1', repeatUnit: 'week', endType: 'date', endValue: '' };
+assert.equal(eventImportHasChanges(event, draft), false);
+assert.equal(eventImportHasChanges(event, { ...draft, title: '修改' }), true);
+assert.equal(eventImportHasChanges(event, { ...draft, startAt: '2026-12-30T10:00' }), true);
+assert.equal(eventImportHasChanges(event, { ...draft, repeat: true }), true);
+const todo = { id: 2, user_id: 1, title: '待办', completed: false, due_at: '2026-12-25T09:00:00+08:00' };
+assert.equal(todoImportHasChanges(todo, { title: todo.title, dueAt: new Date(todo.due_at), place: null }), false);
+assert.equal(todoImportHasChanges(todo, { title: '修改', dueAt: new Date(todo.due_at), place: null }), true);
+assert.equal(todoImportHasChanges(todo, { title: todo.title, dueAt: null, place: null }), true);

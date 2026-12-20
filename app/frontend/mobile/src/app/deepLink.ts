@@ -2,7 +2,7 @@ import type { RouteInput } from './navigation';
 
 export type DeepLinkFocus = {
   kind: 'event' | 'todo';
-  source: 'personal' | 'organization';
+  source: 'personal';
   id: number;
 };
 
@@ -14,7 +14,7 @@ export type DeepLinkTarget = {
 
 const SCHEME_PREFIX = /^(?:chronoflow|exp\+chronoflow):\/\//i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const FOCUS_PATTERN = /^(personal|organization)-(event|todo):([1-9]\d*)$/;
+const FOCUS_PATTERN = /^(personal)-(event|todo):([1-9]\d*)$/;
 
 function decodePart(value: string): string | null {
   try {
@@ -51,7 +51,6 @@ function parseFocus(value: string | null): DeepLinkFocus | null {
 
 function routeForFocus(focus: DeepLinkFocus): RouteInput {
   if (focus.kind === 'event') return { tab: '日历' };
-  if (focus.source === 'organization') return { tab: '组织', organizationSubpage: 'todos' };
   return { tab: '待办' };
 }
 
@@ -85,10 +84,6 @@ export function parseDeepLink(raw: string | null | undefined): DeepLinkTarget | 
     route = { tab: '日历' };
   } else if (host === 'todos' || host === 'todo') {
     route = { tab: '待办' };
-  } else if (host === 'organization' || host === 'org') {
-    if (segments[0] === 'todos') route = { tab: '组织', organizationSubpage: 'todos' };
-    else if (segments.length === 0) route = { tab: '组织' };
-    else return null;
   } else {
     return null;
   }

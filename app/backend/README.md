@@ -44,4 +44,4 @@ cd app/backend
 java -jar server/target/chronoflow-business-1.0.0.jar
 ```
 
-Java 启动前需要 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和 `SENSITIVE_CONTACT_INDEX_KEY`，模板见 `server/.env.example`。本地数据库、前端与快捷识别的启动方式见 [开发文档](../../docs/development.md)。`server/Dockerfile` 以 `app/backend` 为构建上下文；`ai/Dockerfile` 以 `app/backend/ai` 为上下文。
+Java 启动前需要 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和 `SENSITIVE_CONTACT_INDEX_KEY`，模板见 `server/.env.example`。本地数据库、前端与快捷识别的启动方式见 [开发与测试（技术需求说明附录 B）](../../docs/技术需求说明.md)。`server/Dockerfile` 以 `app/backend` 为构建上下文；`ai/Dockerfile` 以 `app/backend/ai` 为上下文。

@@ -7,7 +7,7 @@
 -- deleted. The personal account identifiers, however, must not survive deletion.
 --
 -- Policy implemented here only as database documentation. Enforcement needs an
--- application change (see docs/产品需求说明.md and docs/api.md):
+-- application change (see docs/产品需求说明.md and docs/技术需求说明.md):
 --   * organization_feedback.author_user_id is already ON DELETE SET NULL;
 --   * the reading path must stop resolving account_id -> tenant_persons.personnel_number
 --     once the linked user account no longer exists, and show an anonymous

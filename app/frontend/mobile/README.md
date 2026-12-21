@@ -2,10 +2,10 @@
 
 React Native / Expo 移动端提供日程、待办和账户。Android 和 iOS 应用标识为 `com.chronocloud.chronoflow`，产品版本以 `app.json` 为准。
 
-> 本文档引用仓库根目录的 `docs/`。导出或推送源码时必须同时包含 `docs/`、`scripts/` 与 `.github/`，否则以下链接在远端不可用；交付范围说明见 `docs/deployment.md` 的「文档交付范围」。
+> 本文档引用仓库根目录的 `docs/`。导出或推送源码时必须同时包含 `docs/`、`scripts/` 与 `.github/`，否则以下链接在远端不可用；交付范围说明见 `docs/技术设计分析.md` 的「文档交付范围」。
 
 - [架构与代码分层](../../../docs/技术设计分析.md)
-- [本地开发和测试](../../../docs/development.md)
+- [本地开发和测试](../../../docs/技术需求说明.md)
 - [技术需求说明](../../../docs/技术需求说明.md)
 - [产品范围和验收](../../../docs/产品需求说明.md)
 

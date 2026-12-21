@@ -1,6 +1,6 @@
 name: chronoflow-mobile-api
 
-# 版本、镜像摘要与回滚流程见 docs/deployment.md「镜像版本、摘要与回滚」。
+# 版本、镜像摘要与回滚流程见 docs/技术设计分析.md「镜像版本、摘要与回滚」。
 # AI_IMAGE / BUSINESS_IMAGE 应使用 scripts/build-release-images.sh 生成的不可变标签
 # （git SHA）或 @sha256 摘要，不要长期依赖下方的固定版本号默认值。
 

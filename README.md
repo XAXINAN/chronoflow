@@ -14,8 +14,10 @@
 
 文档总览见 [docs/README.md](docs/README.md)：
 
-- [产品需求说明](docs/产品需求说明.md) · [技术需求说明](docs/技术需求说明.md) · [技术需求分析](docs/技术需求分析.md) · [技术设计分析](docs/技术设计分析.md)
-- 运维与开发参考：[接口约定](docs/api.md)、[开发与测试](docs/development.md)、[部署与运维](docs/deployment.md)、[敏感数据加密设计](docs/data-encryption-plan.md)
+- [产品需求说明](docs/产品需求说明.md)
+- [技术需求说明](docs/技术需求说明.md)（含接口契约、开发与测试附录）
+- [技术需求分析](docs/技术需求分析.md)
+- [技术设计分析](docs/技术设计分析.md)（含敏感数据加密设计、部署、迁移与运维设计）
 
 ## 开发入口
 

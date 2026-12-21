@@ -7,7 +7,7 @@ repo_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_root/app/backend/ai"
 
 if [[ ! -f requirements.lock ]]; then
-  echo 'FAIL: app/backend/ai/requirements.lock 不存在；请按 docs/development.md 生成' >&2
+  echo 'FAIL: app/backend/ai/requirements.lock 不存在；请按 docs/技术需求说明.md 生成' >&2
   exit 1
 fi
 if ! command -v pip-compile >/dev/null 2>&1; then

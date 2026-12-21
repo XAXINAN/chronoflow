@@ -1,6 +1,6 @@
 # 后端模块（app/backend）
 
-`app/backend` 是 Maven 多模块聚合工程（Java 21 / Spring Boot 3.5），**一个模块对应一个业务边界**。`server` 是唯一可执行的装配模块，其余模块产出普通 jar，由它统一启动。`ai/` 是独立的 Python/FastAPI 快捷识别模块，不参与 Maven reactor。
+`app/backend` 是后端模块目录，各模块按业务边界划分：`common`、`attachment`、`auth`、`event`、`todo`、`platform`、`admin`、`server` 组成 Maven reactor（Java 21 / Spring Boot 3.5），`server` 是唯一可执行的装配模块；`ai` 是与它们并列的后端快捷识别模块（Python/FastAPI），随全量部署一起启动，**不是可选组件**。`ai` 不参与 Maven reactor，使用自己的 Python 测试与构建入口。
 
 ## 模块一览
 
@@ -14,9 +14,9 @@
 | `platform` / `chronoflow-platform` | 平台账户状态、管理员管理、审计查询 | `common`、`auth` | `PlatformAccountService`、`PlatformManagementService` |
 | `admin` / `chronoflow-admin` | 管理员登录会话与管理 API（`/admin/*`），复用 platform 的领域服务 | `common`、`auth`、`platform` | `AdminService`、`AdminController` |
 | `server` / `chronoflow-business` | 唯一可执行装配模块：`ChronoFlowApplication`、`config`、`web`、`application.yaml`、`app_version.json`、健康检查、Dockerfile | 其余全部 Maven 模块 | `java -jar server/target/chronoflow-business-1.0.0.jar` |
-| `ai`（非 Maven） | 日程/待办快捷识别（Python/FastAPI），只读取身份与令牌版本表 | 不参与 Java 依赖 | `uvicorn app.main:app` |
+| `ai` / —（Python/FastAPI） | 与其它后端模块一起全量部署；日程/待办快捷识别，只读取身份与令牌版本表 | 不依赖 Java 模块 | `uvicorn app.main:app` |
 
-Maven reactor 顺序：`common → attachment → auth → event → todo → platform → admin → server`。
+Maven reactor 顺序：`common → attachment → auth → event → todo → platform → admin → server`；`ai` 是同一后端中的业务模块，但使用 Python 工具链，不参与 Maven reactor。全量 Compose 部署同时启动 `server` 与 `ai`，两者都是必选进程。
 
 ## 多人协作约束
 

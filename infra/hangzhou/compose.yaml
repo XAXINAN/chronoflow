@@ -34,7 +34,7 @@ services:
       retries: 20
     restart: unless-stopped
 
-  api:
+  ai:
     build:
       context: ../../app/backend/ai
       dockerfile: Dockerfile
@@ -82,7 +82,7 @@ services:
       start_period: 40s
     restart: unless-stopped
 
-  java-api:
+  server:
     build:
       context: ../../app/backend
       dockerfile: server/Dockerfile

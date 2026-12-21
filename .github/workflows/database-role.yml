@@ -1,4 +1,4 @@
-name: AI database role
+name: Database role permissions
 
 on:
   push:

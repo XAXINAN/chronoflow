@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "app" / "backend"
 
 # Direct internal dependencies allowed for each module. Keep this graph acyclic
-# and in sync with app/backend/README.md and docs/architecture.md.
+# and in sync with app/backend/README.md and docs/技术设计分析.md.
 ALLOWED_DEPS = {
     "common": set(),
     "attachment": {"common"},

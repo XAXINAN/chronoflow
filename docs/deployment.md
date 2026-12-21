@@ -6,7 +6,7 @@
 
 仓库根目录的 `docs/`、`scripts/` 和 `.github/workflows/` 不保证包含在推送到远端的源码范围内；远端读者可能只看到 `app/`、`database/`、`infra/` 和根 `README.md`，此时各模块 README 中的 `docs/` 链接不可用。交付时按以下规则处理：
 
-- 发布版本必须同时交付 `docs/`（开发、架构、部署、接口、产品与发布文档），并与源码使用同一 `git_sha`；不要只交付源码目录。
+- 发布版本必须同时交付 `docs/`（产品需求说明、技术需求说明、技术需求分析、技术设计分析、接口约定、开发与测试、部署与运维、敏感数据加密设计），并与源码使用同一 `git_sha`；不要只交付源码目录。
 - 只读源码导出包或镜像构建上下文不包含 `docs/`，因此模块 README 的链接需要以随版本交付的文档包为准；无法确认文档版本时，不要依据旧文档执行迁移或发布。
 - 核对命令：`git ls-files docs scripts .github | wc -l` 与目标版本一致，且 `git describe --tags --always` 和部署清单中的 `git_sha` 相同。
 
@@ -96,7 +96,7 @@ psql -X -v ON_ERROR_STOP=1 --dbname="$RESTORE_DATABASE" \
    ```
 
    根据实际部署目录传入原有 Compose `--env-file` 参数，并确保所选镜像是新版本。密钥通过受保护的环境注入，不要写在命令行。两个迁移各在单个事务中持有表锁；第二个失败时第一个可能已经提交，应保持停机、修复原因后重跑，而不是启动旧服务。迁移会清除历史短信出库 `last_error` 内容。
-4. 两个迁移均成功后，数据库所有者执行 `20261223_seal_sensitive_data.sql`，阻止新明文写入；再执行 `database/scripts/audit-sensitive-storage.sql`，检查所有违规计数为零。随后执行 `20261224_architecture_hardening.sql`（迁移台账、令牌版本表、JSONB、索引、附件复合外键和严格密文约束），再核对 `schema_migrations` 与结构；重新运行两个 Java 迁移还会验证现有密文及联系人索引；这些操作不能代替对备份、密钥、磁盘和旧快照的核查。
+4. 两个迁移均成功后，数据库所有者执行 `20261223_seal_sensitive_data.sql`，阻止新明文写入；再执行 `database/scripts/audit-sensitive-storage.sql`，检查所有违规计数为零。随后执行 `20261224_architecture_hardening.sql`（迁移台账、令牌版本表、JSONB、索引、附件复合外键和严格密文约束），再核对 `schema_migrations` 与结构；重新运行两个 Java 迁移还会验证现有密文及联系人索引；这些操作不能代替对备份、密钥、磁盘和旧快照的核查。`20261225_number_claims.sql` 属于时纪号大小写与保留期变更，需在停写后按文末“时纪号大小写与保留期迁移”执行并重跑 `app-db-setup`。
 5. 启动新版服务，使用授权的测试账号验证登录、资料和时纪号、邮箱与手机号绑定、日程和待办读写、后台号码搜索以及附件上传。确认服务和权限正常后恢复入口。新客户端和新服务端应一起发布；旧客户端仍可使用旧接口，但看不到时纪号界面。
 
 回滚前必须停止写入并保存当前加密数据库快照及所有密钥。旧版应用不能读取已加密字段；回退到旧版需要恢复迁移前备份，**会丢失备份后产生的更改**，应先评估和处理这些更改。不要直接启动旧镜像对已迁移数据库写入。数据密钥和联系人索引密钥的轮换、备份恢复要求见 [敏感数据加密说明](data-encryption-plan.md)。
@@ -214,3 +214,12 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 ### 时纪号大小写与保留期迁移
 
 应用 `20261225_number_claims.sql` 前停用应用写入，并备份数据库。该迁移保留现有时纪号，建立号码占用表，将号码唯一性改为区分大小写。迁移后重新执行 `app-db-setup` 授予业务角色权限，再启动对应版本的服务。已修改或注销的号码从操作时起保留一年；此迁移无法补录上线前没有记录的历史号码。
+
+## 移动端构建与发布
+
+- **应用身份**：Android application ID 与 iOS bundle ID 为 `com.chronocloud.chronoflow`，显示名“时纪流”，深链 scheme `chronoflow`。版本号与 Android versionCode 统一读取 `app/frontend/mobile/app.json`，发布前核对实际安装包与服务端版本元数据；旧包名 `com.chronoflow.app` 不能覆盖升级。
+- **构建前置**：在 `app/frontend/mobile/.env.production` 配置可访问的 HTTPS `EXPO_PUBLIC_API_URL`、真实 App 备案号 `EXPO_PUBLIC_APP_FILING_NUMBER`（构建脚本校验格式，拒绝占位符和网站备案号）及所需的地图/AI 开关。`EXPO_PUBLIC_*` 会内联进客户端产物，禁止放服务端密钥。签名 keystore 与口令从仓库外受保护环境读取（默认 `~/.config/chronoflow/android-upload.env`，可用 `CHRONOFLOW_ANDROID_CREDENTIALS` 指定），需要 `CHRONOFLOW_ANDROID_KEYSTORE`、`CHRONOFLOW_ANDROID_KEYSTORE_PASSWORD`、`CHRONOFLOW_ANDROID_KEY_ALIAS`、`CHRONOFLOW_ANDROID_KEY_PASSWORD`；keystore 和口令不得提交到仓库。
+- **Android**：在 `app/frontend/mobile` 执行 `./scripts/build-tencent-apk.sh`（Expo Android prebuild + Gradle `assembleRelease`）。默认生成剥离应用内更新安装器的应用商店包；官网直装包设置 `CHRONOFLOW_STORE_BUILD=0`。产物位于 `android/app/build/outputs/apk/release/app-release.apk`；Release 包内含 JS bundle，不需要 Metro。发布前核对 application ID、versionCode、签名、权限、API 地址与升级路径。安装遇到 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时先核对包名、签名和版本，**不要直接卸载**（会删除设备本地数据）。
+- **iOS 与原生变更**：iOS 需 EAS/Apple Developer 构建（Windows 本地无法构建）。`expo-calendar`、桌面组件、分享扩展、更新安装器等原生模块变更必须重新构建安装包，不能走 OTA；Expo OTA 当前未启用。
+- **应用内更新**：Android 先构建并验证签名 APK、放置到可访问的更新地址，再把真实 `sha256`、`size_bytes`、版本、下载 URL 与发布说明写入 `app/backend/server/src/main/resources/app_version.json` 并部署业务服务；保留旧包用于回滚。占位值/待构建标记不得发布，客户端会校验大小与 SHA-256 后才交给系统安装器。
+- 完整的真机、商店与备案待核实项见[产品需求说明](产品需求说明.md)与[技术需求说明](技术需求说明.md)；构建脚本不能替代真实设备与正式签名验收。

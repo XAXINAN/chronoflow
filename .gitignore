@@ -49,16 +49,9 @@ backups/
 # Java 构建输出
 app/backend/*/target/
 
-# 公开技术文档纳入版本控制；内部评审、交接和发布记录仅保留在本地。
+# 技术文档统一由 docs/ 跟踪（文档入口见 docs/README.md）
 !docs/
 !docs/**
-
-# 仅本地的内部资料，不进入远端仓库
-/docs/handoff.md
-/docs/full-review.md
-/docs/mobile-release.md
-/docs/organization-acceptance.md
-/docs/archive/
 
 # 临时调试脚本（根目录与 app 下的 _xxx.sh 是调试残留）
 app/frontend/mobile/_*.sh

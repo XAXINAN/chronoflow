@@ -4,9 +4,10 @@ React Native / Expo 移动端提供日程、待办和账户。Android 和 iOS �
 
 > 本文档引用仓库根目录的 `docs/`。导出或推送源码时必须同时包含 `docs/`、`scripts/` 与 `.github/`，否则以下链接在远端不可用；交付范围说明见 `docs/deployment.md` 的「文档交付范围」。
 
-- [架构与代码分层](../../../docs/architecture.md)
+- [架构与代码分层](../../../docs/技术设计分析.md)
 - [本地开发和测试](../../../docs/development.md)
-- [产品范围和验收](../../../docs/product.md)
+- [技术需求说明](../../../docs/技术需求说明.md)
+- [产品范围和验收](../../../docs/产品需求说明.md)
 
 ## 已知产品约束（实现相关）
 

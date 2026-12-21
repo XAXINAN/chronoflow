@@ -1,6 +1,6 @@
-# 敏感数据加密改造工作记录
+# 敏感数据加密设计
 
-本文描述当前代码和上线前需要核实的事项；不是生产环境已启用加密的证明。
+本文描述当前代码的加密设计、密钥、索引、轮换和上线前需要核实的事项；不是生产环境已启用加密的证明。文档总览见 [README](README.md)，需求与验收见[技术需求说明](技术需求说明.md)。
 
 ## 范围与现状
 
@@ -26,13 +26,13 @@
 
 两个离线迁移入口分别在独立事务内锁表并转换旧行，异常时各自回滚；重复运行会先验证已有密文。密钥错误或缺失时不能读取加密后的字段。正式部署需要先停止所有旧版写入、做可恢复备份并在隔离副本演练，再执行结构迁移、数据迁移、约束校验与版本切换；迁移事务可能长时间锁表。转换只改变可见的当前行，不保证清除 PostgreSQL 旧行版本、磁盘空闲空间、历史 WAL、旧备份或存储快照中的明文；这些副本仍需磁盘/备份加密、受控保留及安全处置。
 
-迁移入口（两个都必须运行，执行顺序见部署文档）：
+先在 `app/backend` 执行 `./mvnw -pl server -am package -DskipTests` 构建可执行 jar。迁移入口（两个都必须运行，执行顺序见部署文档；以下命令在仓库根目录执行）：
 
 ```sh
 java -Dloader.main=com.chronocloud.chronoflow.common.security.SensitiveRecordMigration \
-  -cp target/chronoflow-business-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
+  -cp app/backend/server/target/chronoflow-business-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 java -Dloader.main=com.chronocloud.chronoflow.common.security.SensitiveContactMigration \
-  -cp target/chronoflow-business-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
+  -cp app/backend/server/target/chronoflow-business-1.0.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
 执行进程需要从受保护的运行环境获得 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD` 和上述三个密钥配置。不可将真实值写入命令行、版本库或日志。

@@ -10,7 +10,12 @@
 | 快捷识别 | `app/backend/ai` | 日程与待办快捷识别（Python/FastAPI） |
 | 基础设施 | `infra` | PostgreSQL、杭州 Compose 与 Nginx 配置 |
 
-`docs/` 包含开发、架构、部署、接口与产品等技术文档。
+## 文档
+
+文档总览见 [docs/README.md](docs/README.md)：
+
+- [产品需求说明](docs/产品需求说明.md) · [技术需求说明](docs/技术需求说明.md) · [技术需求分析](docs/技术需求分析.md) · [技术设计分析](docs/技术设计分析.md)
+- 运维与开发参考：[接口约定](docs/api.md)、[开发与测试](docs/development.md)、[部署与运维](docs/deployment.md)、[敏感数据加密设计](docs/data-encryption-plan.md)
 
 ## 开发入口
 

@@ -1,6 +1,6 @@
 # 接口约定
 
-**范围：** 本地服务路径；杭州网关对外提供 `/api` 前缀。接口的字段、约束和错误行为以对应控制器、请求模型和测试为准。
+**范围：** 本地服务路径；杭州网关对外提供 `/api` 前缀。接口的字段、约束和错误行为以对应控制器、请求模型和测试为准。文档总览见 [README](README.md)，技术约束见[技术需求说明](技术需求说明.md)，设计与模块归属见[技术设计分析](技术设计分析.md)。
 
 ## 入口与身份
 
@@ -98,4 +98,4 @@ curl -X POST "$BASE_URL/auth/request-code" \
 
 身份失效或缺少令牌通常返回 401，权限不足或账户停用返回 403，Java 认证数据库不可用返回 503（不应清除仍可能有效的本地会话），请求校验失败返回 422，实际业务冲突可能返回 409。错误 JSON 通常包含 `detail`；认证类错误另带 `code`（见「入口与身份」）。参数类型错误按目标类型返回 `int_parsing`、`datetime_parsing` 或 `bool_parsing`，`loc` 精确到参数名。调用方应同时处理字符串和结构化校验错误，不应依赖内部异常信息。
 
-Python 文档与 OpenAPI 端点默认不公开；可在 Python 模块目录运行 `python scripts/export_openapi.py` 导出接口快照。
+Python 文档与 OpenAPI 端点默认不公开；可在 `app/backend/ai` 目录运行 `python scripts/export_openapi.py` 导出接口快照。

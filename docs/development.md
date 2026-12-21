@@ -1,6 +1,6 @@
 # 开发与测试
 
-命令默认从仓库根目录开始。依赖版本以各模块的 `package-lock.json`、`pom.xml` 和 `requirements.txt` 为准。准备 Java 21、Python 3.14、Node.js 22 的最新维护版本及 npm、Docker Compose；Android 原生构建还需要对应 Android SDK 和 JDK。前端 CI 使用 Node.js 22，测试依赖 Node 的 TypeScript 类型擦除和模块解析钩子；旧版 Node 可能无法运行。
+文档总览见 [README.md](README.md)。命令默认从仓库根目录开始。依赖版本以各模块的 `package-lock.json`、`pom.xml` 和 `requirements.txt` 为准。准备 Java 21、Python 3.14、Node.js 22 的最新维护版本及 npm、Docker Compose；Android 原生构建还需要对应 Android SDK 和 JDK。前端 CI 使用 Node.js 22，测试依赖 Node 的 TypeScript 类型擦除和模块解析钩子；旧版 Node 可能无法运行。
 
 Java Maven Wrapper 固定发行包的 SHA-256；升级 Maven 时须从可信来源验证新发行包并同步更新校验值。已有的 Wrapper 缓存不会因配置变化自动重新下载，应按需要独立核验。
 
@@ -154,28 +154,14 @@ DASHSCOPE_API_KEY= python -m unittest discover -s tests -v
 
 ### 前端
 
-两个前端的测试统一用 Node 内置 test runner 运行 TypeScript 源码（`--experimental-strip-types`），
-`app/scripts/register-ts-hook.mjs` 由两个前端共用，负责补全项目内省略的 `.ts` / `.tsx` 扩展名：
+两个前端的测试统一用 Node 内置 test runner 运行 TypeScript 源码（`--experimental-strip-types`），`app/scripts/register-ts-hook.mjs` 由两个前端共用，负责补全项目内省略的 `.ts` / `.tsx` 扩展名：
 
 ```bash
-cd app/frontend/mobile && npm test     # 14 个文件
-cd app/frontend/admin  && npm test     # 3 个文件
+cd app/frontend/mobile && npm test
+cd app/frontend/admin  && npm test
 ```
 
-覆盖的纯逻辑：
-
-| 模块 | 测试 | 覆盖内容 |
-| --- | --- | --- |
-| 移动端 | `session-cleanup.test.mjs` | 存储异常时独立尝试会话和偏好清理 |
-| 移动端 | `token-store.test.mjs` | 旧令牌迁移和双存储清理失败处理 |
-| 两个前端 | `api-cancellation.test.mjs` | 已取消请求及响应正文读取超时 |
-| 移动端 | `real-name-url.test.mjs` | 实名认证 HTTPS 地址与回跳来源、路径校验 |
-| 移动端 | `api-session.test.mjs` | 权限拒绝与令牌失效区分、并发失效通知去重 |
-| 移动端 | `schedule.test.mjs` | 重复日程月末 clamp、远期日程、跳过日期、提醒排序 |
-| 移动端 | `expo-plugins.test.mjs` | 本地 Expo 插件解析与主清单安全标记 |
-| 移动端 | `navigation.test.mjs` / `transition.test.mjs` | 页面层级约束、**转场方向语义** |
-
-这些测试是纯函数级的；按改动范围仍需补充模拟器、真机和服务商集成验证，单元测试不能替代真实登录或正式环境验证。
+测试覆盖前端纯逻辑与规则，包括会话/令牌清理、API 取消与失效分类、日程重复规则与月末 clamp、导航与转场、系统日历/桌面组件/任务条规则、附件策略、头像上传策略、更新绑定、分页、权限与校验等；具体以各自 `tests/*.test.mjs` 为准。纯函数测试不能替代模拟器、真机与真实第三方验收。
 
 ## 静态规则
 
@@ -189,8 +175,3 @@ cd app/frontend/admin  && npm test     # 3 个文件
 | `no-green-token` | 引用已废弃的 `green` token（其值为近黑色，语义误导） |
 
 新增规则时同时更新该文件；CI 通过根 `package.json` 的 `npm run check:rules` 调用同一入口（扫描 `app/frontend/mobile/src`、`app/frontend/mobile/plugins`、`app/frontend/admin/src`），因此本地与 CI 的扫描范围不会分叉。修改扫描范围只需调整根 `package.json`，不要在 CI 中重复目录列表。
-
-
-## 移除组织功能的数据库升级
-
-已有数据库先备份，在隔离副本验证 `database/migrations/20261219_remove_organization.sql`，再按部署流程执行。该脚本删除组织、租户、部门及其历史数据，并保留个人密码和平台审计。

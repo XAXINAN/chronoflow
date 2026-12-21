@@ -10,11 +10,12 @@ React / Vite 管理后台提供平台管理员工作区。代码按职责分层�
 - `src/shared/models`、`src/shared/services`：接口类型与唯一的 HTTP 出口。
 - `src/shared/styles`：设计与样式 token。
 
-分层约定和危险操作要求见[系统架构](../../../docs/architecture.md)。开发代理及生产 API 地址见配置文件和环境模板。
+分层约定和危险操作要求见[系统架构](../../../docs/技术设计分析.md)。开发代理及生产 API 地址见配置文件和环境模板。
 
 > 本文档引用仓库根目录的 `docs/`。导出或推送源码时必须同时包含 `docs/`、`scripts/` 与 `.github/`，否则以下链接在远端不可用；交付范围说明见 `docs/deployment.md` 的「文档交付范围」。
 
 - [本地启动与构建](../../../docs/development.md)
-- [角色和产品范围](../../../docs/product.md)
+- [技术需求说明](../../../docs/技术需求说明.md)
+- [角色和产品范围](../../../docs/产品需求说明.md)
 - [API 与认证](../../../docs/api.md)
 - [杭州部署](../../../docs/deployment.md)

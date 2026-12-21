@@ -12,7 +12,7 @@
 
 ## 环境和配置
 
-- 入口：`infra/hangzhou/compose.yaml`；服务包括 PostgreSQL、Java `java-api`、Python `api`，以及 `db-admin` profile 下的 `db-init`、`app-db-setup` 和 `ai-db-setup`。Java 和 Python 分别以各自模块目录作为构建上下文，使用模块内 `.dockerignore` 排除环境文件、凭据和构建产物。
+- 入口：`infra/hangzhou/compose.yaml`；服务包括 PostgreSQL、业务后端 `java-api`、快捷识别 `api`，以及 `db-admin` profile 下的 `db-init`、`app-db-setup` 和 `ai-db-setup`。业务后端镜像以 `app/backend`（Maven reactor）为构建上下文并使用 `server/Dockerfile`；AI 模块以 `app/backend/ai` 为构建上下文并使用其 `.dockerignore`。`app/backend/.dockerignore` 排除构建产物、测试、环境文件、凭据与 `ai/` 模块。
 - Java 在本机默认仅监听回环地址；镜像通过 `SERVER_ADDRESS=0.0.0.0` 监听容器网络，杭州 Compose 的宿主机端口仍只绑定回环地址。自行覆盖该变量时需确认代理和健康检查仍可连接。
 - 路由：HTTP 重定向及上游 Host 使用固定域名 `chronocloud.top`；若部署域名变更，应同步调整证书、Nginx 和客户端配置。`infra/hangzhou/nginx.conf` 中，`/api/ai/*` 转发 Python，其他 `/api/*` 转发 Java。旧客户端 `18443` 兼容入口也在该配置中。
 - Nginx 清除客户端提供的 `Forwarded` 并覆盖 `X-Forwarded-For`，Java 使用代理传递的来源地址进行限流。Java 上游只能由可信代理访问；新增代理或直接暴露服务前必须重新核对转发头信任边界。
@@ -173,7 +173,7 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 
 ## 镜像版本、摘要与回滚
 
-- `app/backend/python/Dockerfile` 和 `app/backend/java/Dockerfile` 的基础镜像按 digest 固定，并通过 `APP_VERSION`、`GIT_SHA` 构建参数写入 OCI 标签。更新基础镜像或依赖锁时，必须同时更新 Dockerfile 中的 digest 并在隔离环境重新构建、启动和验证健康检查。
+- `app/backend/ai/Dockerfile` 和 `app/backend/server/Dockerfile` 的基础镜像按 digest 固定，并通过 `APP_VERSION`、`GIT_SHA` 构建参数写入 OCI 标签。更新基础镜像或依赖锁时，必须同时更新 Dockerfile 中的 digest 并在隔离环境重新构建、启动和验证健康检查。
 - 发布：在已提交、干净的工作区执行 `scripts/build-release-images.sh [版本]`。脚本为两个镜像打 `<版本>` 与 `sha-<12 位 SHA>` 标签，把 git SHA、镜像 ID、摘要和基础镜像 digest 写入 `dist/release/images-*.txt`。`PUSH=1` 时推送并记录仓库摘要；工作区有未提交修改时默认拒绝构建。
 - 部署：`AI_IMAGE` 和 `BUSINESS_IMAGE` 指向发布清单中的完整镜像引用（标签或 `@sha256:` 摘要）。`infra/hangzhou/compose.yaml` 中的 `chronoflow-ai:1.0.0`、`chronoflow-business:1.0.0` 只是本地构建默认值，不能作为生产版本标识。
 - 回滚：取上一次发布清单中的摘要，设置 `AI_IMAGE`/`BUSINESS_IMAGE` 后 `docker compose up -d`，再按发布流程检查健康与权限。摘要不可变，标签可变，回滚记录应保存摘要而不是仅保存标签。

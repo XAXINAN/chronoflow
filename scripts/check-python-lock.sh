@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Fail when app/backend/python/requirements.lock is missing or no longer matches
+# Fail when app/backend/ai/requirements.lock is missing or no longer matches
 # requirements.txt (review item 27). Comments are ignored so the pip-compile
 # version header does not create false failures; package pins and hashes must match.
 set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
-cd "$repo_root/app/backend/python"
+cd "$repo_root/app/backend/ai"
 
 if [[ ! -f requirements.lock ]]; then
-  echo 'FAIL: app/backend/python/requirements.lock 不存在；请按 docs/development.md 生成' >&2
+  echo 'FAIL: app/backend/ai/requirements.lock 不存在；请按 docs/development.md 生成' >&2
   exit 1
 fi
 if ! command -v pip-compile >/dev/null 2>&1; then

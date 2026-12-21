@@ -19,9 +19,24 @@ flowchart LR
 
 ## 服务职责
 
-Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台管理业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。Controller/Service 使用 `Request`/`Response` record；持久化投影放在 `model`，Mapper 不依赖 Repository 内部类型。`common.error` 定义不依赖 Spring Web 的 `ApiException`，`web.ApiErrorHandler` 统一映射 HTTP 状态和稳定 `code`；Service/Repository 不再抛出 `ResponseStatusException`。`common.storage` 提供共享 `ObjectStore`/对象删除与退避；`common.maintenance.RetentionCleanup` 负责有明确生命周期的运维记录。`config`、`web` 保存框架配置和 HTTP 适配。
+Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台管理业务。后端位于 `app/backend`，是 Maven 多模块聚合工程，**模块名即业务边界**：
 
-Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/routers` 处理 HTTP 请求，`app/services` 提供模型调用。
+| Maven 模块 | 包/职责 |
+| --- | --- |
+| `common` | 共享内核：错误模型、加密与密钥、联系方式索引、对象存储、审计、分页、保留期清理与 HTTP 错误输出；不得依赖任何业务模块 |
+| `attachment` | 日程/待办附件上传、校验、绑定、预览与清理；依赖 `common` |
+| `auth` | 账户、登录与令牌、资料、验证码、实名认证、头像、注销；依赖 `common`、`attachment` |
+| `event` | 日程、重复规则与跳过日期、批量创建幂等；依赖 `common`、`attachment` |
+| `todo` | 待办；依赖 `common`、`attachment` |
+| `platform` | 平台账户状态、管理员管理、审计查询；依赖 `common`、`auth` |
+| `admin` | `/admin/*` 管理 API 与管理员会话；依赖 `common`、`auth`、`platform` |
+| `server` | 唯一可执行装配模块：启动类、`config`、`web`（全局错误与系统接口）、资源与健康检查；依赖全部业务模块 |
+
+各业务模块内按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层，Java 包仍为 `com.chronocloud.chronoflow.<domain>`。模块间只允许调用对方的公开 Service、DTO/record 与明确契约类型，不得直接引用对方的 Mapper、Repository 或持久化 Entity；模块依赖必须单向无环，具体规则与协作约定见 [`app/backend/README.md`](../app/backend/README.md)。`server` 不写业务逻辑，新增 Controller 属于对应业务模块。
+
+数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。Controller/Service 使用 `Request`/`Response` record；持久化投影放在 `model`，Mapper 不依赖 Repository 内部类型。`common.error` 定义不依赖 Spring Web 的 `ApiException`，`server` 的 `web.ApiErrorHandler` 统一映射 HTTP 状态和稳定 `code`；Service/Repository 不再抛出 `ResponseStatusException`。`common.storage` 提供共享 `ObjectStore`/对象删除与退避；`common.maintenance.RetentionCleanup` 负责有明确生命周期的运维记录。`server` 的 `config`、`web` 保存框架配置和 HTTP 适配。
+
+AI 快捷识别模块位于 `app/backend/ai`（Python/FastAPI），验证 Java 用户令牌并提供日程和待办快捷识别。`app/routers` 处理 HTTP 请求，`app/services` 提供模型调用。
 
 移动端和管理后台的 `app` 负责应用装配，`features` 按功能聚合界面和逻辑，`shared` 保存公共组件、模型及服务。Android / iOS 应用标识均为 `com.chronocloud.chronoflow`。
 

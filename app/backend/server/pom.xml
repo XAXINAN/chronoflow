@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.chronocloud.chronoflow</groupId>
+    <artifactId>chronoflow-backend</artifactId>
+    <version>1.0.0</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>chronoflow-business</artifactId>
+  <name>ChronoFlow Business Server</name>
+  <description>Executable assembly module: Spring Boot configuration, security wiring, system endpoints, resources and healthcheck. No business logic.</description>
+  <dependencies>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-common</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-attachment</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-auth</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-event</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-todo</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-platform</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-admin</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-oauth2-resource-server</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+  </dependencies>
+  <build>
+    <testResources>
+      <testResource><directory>src/test/resources</directory></testResource>
+      <testResource><directory>../../../database</directory><includes><include>schema.sql</include><include>migrations/*.sql</include></includes></testResource>
+    </testResources>
+    <plugins>
+      <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+    </plugins>
+  </build>
+</project>

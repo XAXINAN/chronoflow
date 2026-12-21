@@ -4,7 +4,7 @@
 
 Java Maven Wrapper 固定发行包的 SHA-256；升级 Maven 时须从可信来源验证新发行包并同步更新校验值。已有的 Wrapper 缓存不会因配置变化自动重新下载，应按需要独立核验。
 
-Java 启动前需要 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和独立的 `SENSITIVE_CONTACT_INDEX_KEY`，示例见 `app/backend/java/.env.example`。本地开发也需要自己生成独立的 32 字节 Base64 密钥，并在该数据库生命周期内稳定保管；不要提交真实值。修改或丢失密钥会导致既有密文不可读取或索引不可查询，详细迁移与轮换见 [敏感数据加密说明](data-encryption-plan.md)。
+Java 启动前需要 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和独立的 `SENSITIVE_CONTACT_INDEX_KEY`，示例见 `app/backend/server/.env.example`。本地开发也需要自己生成独立的 32 字节 Base64 密钥，并在该数据库生命周期内稳定保管；不要提交真实值。修改或丢失密钥会导致既有密文不可读取或索引不可查询，详细迁移与轮换见 [敏感数据加密说明](data-encryption-plan.md)。
 
 ## 快速校验（推荐入口）
 
@@ -24,10 +24,10 @@ npm run verify
 
 ## Python 依赖锁
 
-`app/backend/python/requirements.txt` 只声明允许的版本范围；镜像和 CI 安装以 `requirements.lock` 为准，其中固定全部传递依赖并带文件哈希。锁文件以 PyPI（权威索引）解析；镜像安装优先使用阿里云镜像源，并以 PyPI 作为回退索引，因为镜像源可能滞后数天、缺少锁中刚发布的版本。哈希固定具体制品，两个索引取到的文件必须一致。在 Python 3.14 环境重新生成：
+`app/backend/ai/requirements.txt` 只声明允许的版本范围；镜像和 CI 安装以 `requirements.lock` 为准，其中固定全部传递依赖并带文件哈希。锁文件以 PyPI（权威索引）解析；镜像安装优先使用阿里云镜像源，并以 PyPI 作为回退索引，因为镜像源可能滞后数天、缺少锁中刚发布的版本。哈希固定具体制品，两个索引取到的文件必须一致。在 Python 3.14 环境重新生成：
 
 ```bash
-cd app/backend/python
+cd app/backend/ai
 pip install 'pip<26' 'pip-tools==7.6.0'
 pip-compile --generate-hashes --no-strip-extras \
   --output-file requirements.lock requirements.txt
@@ -51,17 +51,20 @@ docker compose -f infra/local/compose.yaml exec -T postgres \
 
 ## 启动后端
 
-在新的终端运行 Java，默认监听 `127.0.0.1:8081`；确需其他设备连接时可显式设置 `SERVER_ADDRESS`：
+在新的终端构建并运行 Java 后端（`server` 是唯一可执行的装配模块），默认监听 `127.0.0.1:8081`；确需其他设备连接时可显式设置 `SERVER_ADDRESS`：
 
 ```bash
-cd app/backend/java
-./mvnw spring-boot:run
+cd app/backend
+./mvnw -pl server -am -DskipTests package
+java -jar server/target/chronoflow-business-1.0.0.jar
 ```
+
+模块划分、依赖约束与单模块验证命令见 [`app/backend/README.md`](../app/backend/README.md)。
 
 Python 默认读取本地 PostgreSQL 开发连接，；以下命令监听 `8000`：
 
 ```bash
-cd app/backend/python
+cd app/backend/ai
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
@@ -110,14 +113,18 @@ Release 构建会先执行 `expo prebuild --platform android`，再执行 `assem
 
 ### Java
 
-`.github/workflows/backend.yml` 对后端和数据库变更运行 Java 与 Python 测试。
+`.github/workflows/backend.yml` 对后端和数据库变更运行 Maven 多模块测试与 `ai` 模块测试。
 
 通过 Testcontainers 使用独立 PostgreSQL，需要 Docker 可用：
 
 ```bash
-cd app/backend/java
+cd app/backend
 ./mvnw clean test
 ```
+
+只运行某个模块及其依赖：`./mvnw -pl <module> -am test`（例如 `./mvnw -pl auth -am test`）。`server` 集成测试需要 Docker/Testcontainers；没有 Docker 时按下一段设置隔离测试库。
+
+在仓库根目录执行 `python3 scripts/check-backend-modules.py` 校验 Maven 模块依赖与 Java import 边界；CI 会在 Maven 测试前执行同一检查。
 
 迁移和密钥轮换测试还使用 `SENSITIVE_TEST_DATABASE_URL` 指向的独立 PostgreSQL；CI 为此创建临时数据库。未设置该变量时，这几项测试会跳过。每项测试在该数据库内创建并删除随机测试 schema，不要指向生产数据库。
 
@@ -136,14 +143,14 @@ cd app/backend/java
 单元及 API 测试使用测试配置，不调用真实模型。先在虚拟环境中执行 `pip install -r requirements-test.txt` 安装测试依赖：
 
 ```bash
-cd app/backend/python
+cd app/backend/ai
 . .venv/bin/activate
 APP_ENV=test JWT_SECRET=test-only-secret-with-at-least-32-characters \
 DASHSCOPE_API_KEY= python -m unittest discover -s tests -v
 ```
 
 
-跨 Java 和 Python 的冒烟脚本 `app/backend/java/scripts/smoke-auth-todos.py` 会创建账户、日程数据并停用测试账户，不会自动清理。仅在一次性本地测试数据库上运行，确认两个本地服务都连接该库并启用测试用开发验证码；脚本对 `TEST_DATABASE_URL` 拒绝查询参数和片段，但无法验证服务自身的数据库连接，运行前必须人工核对。
+跨 Java 和 Python 的冒烟脚本 `app/backend/scripts/smoke-auth-todos.py` 会创建账户、日程数据并停用测试账户，不会自动清理。仅在一次性本地测试数据库上运行，确认两个本地服务都连接该库并启用测试用开发验证码；脚本对 `TEST_DATABASE_URL` 拒绝查询参数和片段，但无法验证服务自身的数据库连接，运行前必须人工核对。
 
 ### 前端
 

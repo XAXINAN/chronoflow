@@ -47,7 +47,7 @@ backups/
 *.swp
 
 # Java 构建输出
-app/backend/java/target/
+app/backend/*/target/
 
 # 公开技术文档纳入版本控制；内部评审、交接和发布记录仅保留在本地。
 !docs/

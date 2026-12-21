@@ -1,0 +1,19 @@
+# Build context is the Maven reactor (app/backend). Only server/Dockerfile uses it.
+# Keep build output, tests, secrets and the non-Maven AI module out of the context.
+**/target/
+**/src/test/
+ai/
+scripts/
+**/__pycache__/
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.db
+**/*.sqlite*
+**/*.log
+**/.git/

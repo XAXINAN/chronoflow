@@ -1,5 +1,7 @@
 # 时纪流工作交接
 
+> 目录说明（2026-12-21 之后）：后端已拆分为 `app/backend` 下的 Maven 多模块（`common`、`attachment`、`auth`、`event`、`todo`、`platform`、`admin`、`server`）与 `ai` 模块；本文中的 `app/backend/java`、`app/backend/python` 路径是拆分前的历史路径，当前入口见 [`app/backend/README.md`](../app/backend/README.md)。
+
 交接时间：2026-12-20。用户说明项目尚未正式上线，不需要把持续运行和定期备份当作当前重点。
 
 ## 先看这里
@@ -29,7 +31,7 @@
 
 ## 已完成的代码和环境工作
 
-1. Java 应用对日程、待办的敏感内容和位置，以及用户手机号、邮箱和短信出库手机号进行应用层加密；联系人精确查询和手机号片段查询使用独立密钥的索引。相关代码在 `app/backend/java/src/main/java/com/chronocloud/chronoflow/common/security/`，方案及索引泄露边界见 `docs/data-encryption-plan.md`。
+1. Java 应用对日程、待办的敏感内容和位置，以及用户手机号、邮箱和短信出库手机号进行应用层加密；联系人精确查询和手机号片段查询使用独立密钥的索引。相关代码在 `app/backend/common/src/main/java/com/chronocloud/chronoflow/common/security/`，方案及索引泄露边界见 `docs/data-encryption-plan.md`。
 2. 结构迁移依次为 `database/migrations/20261220_sensitive_record_payloads.sql`、`20261221_chronoflow_numbers.sql`、`20261222_contact_encryption_storage.sql`；两项 Java 数据迁移成功后执行 `20261223_seal_sensitive_data.sql`。**不能把所有 SQL 不加区分地连续执行。** 已在实际服务器迁移并验证；当前 `database/scripts/audit-sensitive-storage.sql` 的 11 项违规计数均为零。
 3. 时纪号由系统分配，大小写不敏感唯一；用户一年可修改一次。移动端页面显示时纪号而不是内部自增 ID。后端、管理端和移动端源码均有相应改动。
 4. 头像上传在客户端压缩缩放并保持完整画面，后端再次处理成目标尺寸；具体见 `avatarPreparation.ts` 和 `AvatarImage.java`。安卓真机或模拟器尚未验证。

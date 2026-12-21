@@ -48,10 +48,10 @@ business_tags=("$business_image:$version" "$business_image:sha-$short")
 build_args=(--build-arg "APP_VERSION=$version" --build-arg "GIT_SHA=$sha")
 tag_args=()
 for tag in "${ai_tags[@]}"; do tag_args+=(-t "$tag"); done
-docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/python/Dockerfile app/backend/python
+docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/ai/Dockerfile app/backend/ai
 tag_args=()
 for tag in "${business_tags[@]}"; do tag_args+=(-t "$tag"); done
-docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/java/Dockerfile app/backend/java
+docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/server/Dockerfile app/backend
 
 if [[ "${PUSH:-0}" == "1" ]]; then
   for tag in "${ai_tags[@]}" "${business_tags[@]}"; do docker push "$tag"; done

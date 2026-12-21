@@ -1,5 +1,7 @@
 # 架构评审记录（2026-12-20）
 
+> 目录说明（2026-12-21 之后）：后端已拆分为 `app/backend` 下的 Maven 多模块（`common`、`attachment`、`auth`、`event`、`todo`、`platform`、`admin`、`server`）与 `ai` 模块；本文中的 `app/backend/java`、`app/backend/python` 路径是拆分前的历史路径，当前入口见 [`app/backend/README.md`](../app/backend/README.md)。
+
 本次为只读评审，覆盖当前工作区的 Java 后端、Python 后端、管理后台、移动端、数据库 schema/迁移/SQL 以及相关约定。未修改业务代码，未连接生产数据库，未运行完整构建或测试。性能相关结论需用真实数据量和 `EXPLAIN` 验证，不代表当前已经发生故障。
 
 ## 总体结论

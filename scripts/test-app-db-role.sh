@@ -28,10 +28,7 @@ assert_audit_guards() {
   printf '%s\n' "$output" | grep -Fxq "missing_or_unvalidated_encryption_checks|$1" || fail 'unexpected encrypted-check audit result'
   printf '%s\n' "$output" | grep -Fxq "missing_encryption_not_null|$2" || fail 'unexpected not-null audit result'
 }
-assert_audit_guards 0 0
-"${owner[@]}" -c 'ALTER TABLE public.events DROP CONSTRAINT events_encrypted_check; ALTER TABLE public.todos ALTER COLUMN protected_payload DROP NOT NULL;' >/dev/null
-assert_audit_guards 1 1
-"${owner[@]}" -f /review/migrations/20261223_seal_sensitive_data.sql >/dev/null
+# First-version schema only: no incremental migration files are applied.
 assert_audit_guards 0 0
 
 if "${owner[@]}" -v 'app_password=' -f /review/scripts/provision-app-role.sql >/dev/null 2>&1; then

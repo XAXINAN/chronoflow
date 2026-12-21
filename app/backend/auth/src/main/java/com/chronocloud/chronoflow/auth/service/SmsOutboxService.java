@@ -91,7 +91,7 @@ public class SmsOutboxService {
         SmsOutboxMapper.Claimed row = rows.getFirst();
         try {
             String code = decrypt(row.payload());
-            if (!row.phoneProtected()) throw new IllegalStateException("Outbox phone has not been migrated");
+            if (!row.phoneProtected()) throw new IllegalStateException("Outbox phone is not encrypted");
             sms.send(contacts.decryptOutboxPhone(id, row.phone()), code);
             mapper.markSent(id);
             return true;

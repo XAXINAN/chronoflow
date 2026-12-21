@@ -14,7 +14,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Authenticated encryption for database values. Key storage and migration are the caller's responsibility. */
+/** Authenticated encryption for database values. Key storage and rotation are the caller's responsibility. */
 public final class SensitiveDataCipher {
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BYTES = 16;

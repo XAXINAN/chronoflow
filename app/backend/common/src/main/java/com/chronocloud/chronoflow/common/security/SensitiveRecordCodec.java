@@ -46,7 +46,7 @@ public final class SensitiveRecordCodec {
     }
 
     private <T> T decrypt(String table, long owner, String record, String value, Class<T> type) {
-        if (value == null) throw new IllegalStateException("Sensitive record has not been migrated");
+        if (value == null) throw new IllegalStateException("Sensitive record payload is missing");
         try {
             T result = json.readValue(cipher.decrypt(value, context(table, owner, record)), type);
             if (result == null) throw new IllegalStateException("Invalid sensitive record");

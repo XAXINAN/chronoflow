@@ -31,7 +31,7 @@
   <build>
     <testResources>
       <testResource><directory>src/test/resources</directory></testResource>
-      <testResource><directory>../../../database</directory><includes><include>schema.sql</include><include>migrations/*.sql</include></includes></testResource>
+      <testResource><directory>../../../database</directory><includes><include>schema.sql</include></includes></testResource>
     </testResources>
     <plugins>
       <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>

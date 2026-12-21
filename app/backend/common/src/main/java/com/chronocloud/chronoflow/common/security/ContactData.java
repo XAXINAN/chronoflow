@@ -2,7 +2,7 @@ package com.chronocloud.chronoflow.common.security;
 
 import java.util.Set;
 
-/** Operations shared by live contact writes and offline migration. */
+/** Operations shared by live contact writes. */
 public final class ContactData {
     private final SensitiveDataCipher cipher;
     private final ContactBlindIndex index;

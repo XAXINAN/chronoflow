@@ -17,7 +17,7 @@
 - [产品需求说明](docs/产品需求说明.md)
 - [技术需求说明](docs/技术需求说明.md)（含接口契约、开发与测试附录）
 - [技术需求分析](docs/技术需求分析.md)
-- [技术设计分析](docs/技术设计分析.md)（含敏感数据加密设计、部署、迁移与运维设计）
+- [技术设计分析](docs/技术设计分析.md)（含敏感数据加密设计、部署与运维设计）
 
 ## 开发入口
 
@@ -33,4 +33,4 @@ npm --prefix app/frontend/admin run verify
 npm --prefix app/frontend/mobile run verify
 ```
 
-以上只验证前端。后端在 `app/backend` 根目录使用 `./mvnw`（`./mvnw test` 跑全部 Maven 模块）；快捷识别测试入口为 `app/backend/ai` 下的 `python -m unittest discover -s tests`。Java 集成测试需要隔离的 PostgreSQL 测试容器，Python 测试依赖 `requirements-test.txt`；发布前还需验证数据库迁移、外部服务和移动端安装包。`database/schema.sql` 仅用于初始化新建空库，不要直接用于覆盖已有数据。生产环境使用独立密钥和数据库；不要将真实凭据提交到仓库。
+以上只验证前端。后端在 `app/backend` 根目录使用 `./mvnw`（`./mvnw test` 跑全部 Maven 模块）；快捷识别测试入口为 `app/backend/ai` 下的 `python -m unittest discover -s tests`。Java 集成测试需要隔离的 PostgreSQL 测试容器，Python 测试依赖 `requirements-test.txt`；发布前还需验证数据库初始化、外部服务和移动端安装包。`database/schema.sql` 仅用于初始化新建空库，不要直接用于覆盖已有数据。生产环境使用独立密钥和数据库；不要将真实凭据提交到仓库。

@@ -29,7 +29,7 @@ SELECT 'users_without_number', count(*) FROM public.users WHERE chronoflow_numbe
 
 -- These checks establish that the expected named protections exist and are
 -- validated, not that their definitions have not been altered. Compare the
--- definitions with the migration when auditing a deployment.
+-- definitions in database/schema.sql when auditing a deployment.
 SELECT 'missing_or_unvalidated_encryption_checks' AS check_name, count(*) AS violations
 FROM (VALUES
   ('users', 'users_phone_encrypted_check'),

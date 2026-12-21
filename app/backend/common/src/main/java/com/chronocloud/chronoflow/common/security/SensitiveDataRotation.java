@@ -105,7 +105,7 @@ public final class SensitiveDataRotation {
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
                     long id = rows.getLong(1);
-                    if (!rows.getBoolean(3)) throw new IllegalStateException("Outbox phone has not been migrated");
+                    if (!rows.getBoolean(3)) throw new IllegalStateException("Outbox phone is not encrypted");
                     update.setString(1, contacts.encryptOutboxPhone(id, contacts.decryptOutboxPhone(id, rows.getString(2))));
                     update.setLong(2, id); requireOne(update.executeUpdate());
                 }

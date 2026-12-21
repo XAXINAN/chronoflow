@@ -1,4 +1,5 @@
--- ChronoFlow initial PostgreSQL 17 schema. Apply only to a new, empty database.
+-- ChronoFlow 第一版（Version 1）PostgreSQL 17 schema. Apply only to a new, empty database.
+-- 单一初始化基线：不包含增量迁移文件，也不维护 schema_migrations 迁移记录。
 --
 -- PostgreSQL database dump
 --
@@ -911,8 +912,7 @@ CREATE INDEX sms_outbox_pending ON public.sms_outbox(next_attempt_at) WHERE stat
 CREATE INDEX sms_outbox_subject ON public.sms_outbox(subject_key);
 
 -- ---------------------------------------------------------------------------
--- 20261212 增量迁移的基线等价内容（新建空库使用本文件；已有库请执行
--- database/migrations/20261212_event_todo_attachments.sql，不要两者重复执行）
+-- 个人日程/待办附件及对象清理队列
 -- ---------------------------------------------------------------------------
 
 CREATE TABLE public.attachments (
@@ -1008,34 +1008,7 @@ CREATE TABLE public.event_batch_requests (
 );
 
 
--- 20261224 architecture hardening (baseline from the incremental migration)
-
-CREATE TABLE IF NOT EXISTS public.schema_migrations (
-    version text PRIMARY KEY,
-    applied_at timestamptz NOT NULL DEFAULT now()
-);
-
--- Existing databases have already applied the earlier dated files manually.
-INSERT INTO public.schema_migrations(version) VALUES
-    ('20261209_department_accounts'),
-    ('20261210_organization_feedback_retention'),
-    ('20261210_sms_outbox_and_admin_links'),
-    ('20261210_tenant_scoped_relations'),
-    ('20261212_event_todo_attachments'),
-    ('20261214_retention_purge_functions'),
-    ('20261216_tenant_administrator_identities'),
-    ('20261218_event_batch_requests'),
-    ('20261218_remove_conversations'),
-    ('20261219_remove_organization'),
-    ('20261220_sensitive_record_payloads'),
-    ('20261221_chronoflow_numbers'),
-    ('20261222_contact_encryption_storage'),
-    ('20261223_seal_sensitive_data'),
-    ('20261224_architecture_hardening'),
-    ('20261225_number_claims')
-ON CONFLICT (version) DO NOTHING;
-
--- Account token versions move out of the revocation ledger into typed tables.
+-- Account token versions are kept separately from the revoked-token ledger.
 CREATE TABLE IF NOT EXISTS public.user_token_versions (
     user_id integer PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
     version bigint NOT NULL DEFAULT 0,
@@ -1046,26 +1019,8 @@ CREATE TABLE IF NOT EXISTS public.admin_token_versions (
     version bigint NOT NULL DEFAULT 0,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO public.user_token_versions(user_id, version)
-SELECT split_part(token_hash, ':', 2)::integer, max(split_part(token_hash, ':', 3)::bigint)
-FROM public.revoked_user_tokens
-WHERE token_hash ~ '^uv:[0-9]+:[0-9]+$'
-GROUP BY 1
-ON CONFLICT (user_id) DO UPDATE
-SET version = GREATEST(public.user_token_versions.version, EXCLUDED.version),
-    updated_at = now();
-INSERT INTO public.admin_token_versions(admin_id, version)
-SELECT split_part(token_hash, ':', 2)::integer, max(split_part(token_hash, ':', 3)::bigint)
-FROM public.revoked_user_tokens
-WHERE token_hash ~ '^av:[0-9]+:[0-9]+$'
-GROUP BY 1
-ON CONFLICT (admin_id) DO UPDATE
-SET version = GREATEST(public.admin_token_versions.version, EXCLUDED.version),
-    updated_at = now();
-DELETE FROM public.revoked_user_tokens
-WHERE token_hash LIKE 'uv:%' OR token_hash LIKE 'av:%';
 
--- Idempotency rows need a retention timestamp; JSON documents get typed storage.
+-- JSON documents and their indexes.
 ALTER TABLE public.event_batch_requests
     ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE public.event_batch_requests
@@ -1147,7 +1102,6 @@ ALTER TABLE public.event_batch_requests DROP CONSTRAINT IF EXISTS event_batch_ha
 ALTER TABLE public.event_batch_requests ADD CONSTRAINT event_batch_hash_encrypted_check
     CHECK (payload_hash ~ '^cf1\.[A-Za-z0-9_-]{1,32}\.[A-Za-z0-9_-]+$');
 
-COMMENT ON TABLE public.schema_migrations IS '已应用的数据库迁移版本台账；按版本记录，不按文件名重放历史组织迁移。';
 COMMENT ON TABLE public.user_token_versions IS '用户令牌版本计数器；每次停用、换绑手机号或改密后递增，旧令牌据此失效。';
 COMMENT ON TABLE public.admin_token_versions IS '管理员令牌版本计数器；停用管理员后递增。';
 COMMENT ON TABLE public.revoked_user_tokens IS '已撤销的 JWT 哈希及到期时间；不保存账户版本计数器。';

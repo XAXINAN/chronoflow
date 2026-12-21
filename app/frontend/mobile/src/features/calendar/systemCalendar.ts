@@ -1,4 +1,7 @@
-import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
+import { getNativeModule } from '../../shared/native/reactNative';
+import { parseCalendarDiagnostics, parseCalendarMappedKeys } from '../../shared/native/contracts';
+import type { CalendarDiagnostics, CalendarNativeModule } from '../../shared/native/contracts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import * as iosCalendar from './systemCalendarIos';
@@ -19,26 +22,10 @@ import {
  * - iOS：expo-calendar（EventKit）写入系统默认日历；
  * 事件 id 与系统日历 id 的对应关系分别由原生模块 / AsyncStorage 维护。
  */
-const STORAGE_KEY = 'chronoflow.system-calendar';
-const NATIVE_MODULE = 'ChronoflowCalendar';
-const LEGACY_ENABLED_KEY = 'chronoflow-system-calendar-enabled-v1';
-const LEGACY_STATE_KEY = 'chronoflow-system-calendar-state-v1';
-
-interface CalendarNativeModule {
-  upsertEvent: (payloadJson: string) => Promise<unknown>;
-  replaceEventOccurrences: (eventId: number, payloadJson: string) => Promise<unknown>;
-  deleteEvent: (eventId: number) => Promise<boolean>;
-  clearAll: () => Promise<boolean>;
-  diagnostics: () => Promise<string>;
-  getMappedKeys: () => Promise<string>;
-  removeLegacyEvents?: (calendarId: string, idsJson: string) => Promise<boolean>;
-}
-
-interface CalendarDiagnostics {
-  readGranted: boolean;
-  writeGranted: boolean;
-  calendarId: number;
-}
+import { SYSTEM_CALENDAR_LEGACY_ENABLED_KEY, SYSTEM_CALENDAR_LEGACY_STATE_KEY, SYSTEM_CALENDAR_SELECTION_KEY, SYSTEM_CALENDAR_STORAGE_KEY } from '../../shared/services/storageKeys';
+const STORAGE_KEY = SYSTEM_CALENDAR_STORAGE_KEY;
+const LEGACY_ENABLED_KEY = SYSTEM_CALENDAR_LEGACY_ENABLED_KEY;
+const LEGACY_STATE_KEY = SYSTEM_CALENDAR_LEGACY_STATE_KEY;
 
 export interface SystemCalendarBackfillResult {
   exported: number;
@@ -49,7 +36,7 @@ let enabledCache: boolean | null = null;
 let activeCalendarAccount: number | null = null;
 let selectionWrites: Promise<void> = Promise.resolve();
 let calendarCleanup: Promise<unknown> = Promise.resolve();
-const SELECTION_KEY = 'chronoflow-system-calendar-selection-v1';
+const SELECTION_KEY = SYSTEM_CALENDAR_SELECTION_KEY;
 const selectionInitializations = new Map<number, Promise<CalendarSelection>>();
 
 export function setSystemCalendarAccount(accountId: number | null): void {
@@ -71,7 +58,7 @@ export async function systemCalendarSelection(accountId: number): Promise<Calend
     if (await systemCalendarEnabled()) {
       const module = native();
       if (!module?.getMappedKeys) throw new Error('无法读取原有日历同步记录');
-      selected = calendarSelectionFromMappingKeys(JSON.parse(await module.getMappedKeys()));
+      selected = calendarSelectionFromMappingKeys(parseCalendarMappedKeys(await module.getMappedKeys()));
     }
     if (activeCalendarAccount !== accountId) throw new Error('账号已切换，请重试');
     await AsyncStorage.setItem(key, JSON.stringify(selected));
@@ -114,7 +101,7 @@ const iosTransport: CalendarNativeModule = {
 
 function native(): CalendarNativeModule | null {
   if (Platform.OS === 'android') {
-    return (NativeModules[NATIVE_MODULE] as CalendarNativeModule | undefined) ?? null;
+    return getNativeModule('ChronoflowCalendar');
   }
   if (Platform.OS === 'ios') {
     return iosTransport;
@@ -179,7 +166,7 @@ export async function systemCalendarDiagnostics(): Promise<CalendarDiagnostics |
     return null;
   }
   try {
-    return JSON.parse(await module.diagnostics()) as CalendarDiagnostics;
+    return parseCalendarDiagnostics(await module.diagnostics());
   } catch {
     return null;
   }

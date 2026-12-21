@@ -3,6 +3,7 @@ package com.chronocloud.chronoflow.auth.service;
 import com.chronocloud.chronoflow.auth.service.VerificationChallengeService;
 import com.chronocloud.chronoflow.auth.service.SmsDeliveryService;
 import com.chronocloud.chronoflow.auth.mapper.SmsOutboxMapper;
+import com.chronocloud.chronoflow.common.security.ContactData;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -46,17 +47,19 @@ public class SmsOutboxService {
     private final int maxAttempts;
     private final int backoffSeconds;
     private final SecureRandom random = new SecureRandom();
+    private final ContactData contacts;
 
     public SmsOutboxService(SmsOutboxMapper mapper, SmsDeliveryService sms, VerificationChallengeService challenges,
             @Value("${chronoflow.jwt-secret}") String secret,
             @Value("${chronoflow.sms-outbox.max-attempts:6}") int maxAttempts,
-            @Value("${chronoflow.sms-outbox.retry-backoff-seconds:30}") int backoffSeconds) {
+            @Value("${chronoflow.sms-outbox.retry-backoff-seconds:30}") int backoffSeconds, ContactData contacts) {
         this.mapper = mapper;
         this.sms = sms;
         this.challenges = challenges;
         this.key = new SecretKeySpec(digest(secret + "|sms-outbox"), "AES");
         this.maxAttempts = Math.max(1, maxAttempts);
         this.backoffSeconds = Math.max(1, backoffSeconds);
+        this.contacts = contacts;
     }
 
     /**
@@ -65,7 +68,8 @@ public class SmsOutboxService {
      */
     public long schedule(String kind, String subject, String phone, String code) {
         String subjectKey = challenges.digest(kind + ":" + subject);
-        long id = mapper.insert(kind, subjectKey, phone, encrypt(code));
+        long id = mapper.nextId();
+        mapper.insert(id, kind, subjectKey, contacts.encryptOutboxPhone(id, phone), encrypt(code));
         dispatchAfterCommit(id);
         return id;
     }
@@ -87,7 +91,8 @@ public class SmsOutboxService {
         SmsOutboxMapper.Claimed row = rows.getFirst();
         try {
             String code = decrypt(row.payload());
-            sms.send(row.phone(), code);
+            if (!row.phoneProtected()) throw new IllegalStateException("Outbox phone has not been migrated");
+            sms.send(contacts.decryptOutboxPhone(id, row.phone()), code);
             mapper.markSent(id);
             return true;
         } catch (RuntimeException failure) {
@@ -106,7 +111,7 @@ public class SmsOutboxService {
             mapper.requeueStale();
             for (Long id : mapper.dueIds(MAX_DELIVERY_BATCH)) deliverQuietly(id);
         } catch (RuntimeException failure) {
-            log.warn("sms outbox retry failed", failure);
+            log.warn("sms outbox retry failed: {}", failure.getClass().getSimpleName());
         }
     }
 
@@ -114,22 +119,23 @@ public class SmsOutboxService {
         try {
             deliver(id);
         } catch (RuntimeException failure) {
-            log.warn("sms outbox delivery {} failed", id, failure);
+            log.warn("sms outbox delivery {} failed: {}", id, failure.getClass().getSimpleName());
         }
     }
 
     private void compensate(long id, SmsOutboxMapper.Claimed row, RuntimeException failure) {
-        String error = truncate(failure.getClass().getSimpleName() + ": " + failure.getMessage());
+        // Provider exceptions may contain the recipient or request body. Never persist or log them.
+        String error = truncate(failure.getClass().getSimpleName());
         if (row.attempts() >= maxAttempts) {
             // 永久失败：删除验证码与发送冷却记录，用户可立即重新获取，且不会收到无法使用的验证码。
             mapper.markFailed(id, error);
             mapper.deleteChallenge(row.subjectKey());
             mapper.deleteSends(row.subjectKey());
-            log.error("sms outbox {} permanently failed after {} attempts", id, row.attempts(), failure);
+            log.error("sms outbox {} permanently failed after {} attempts: {}", id, row.attempts(), error);
             return;
         }
         mapper.markPending(id, OffsetDateTime.now(ZoneOffset.UTC).plusSeconds(backoff(row.attempts())), error);
-        log.warn("sms outbox {} retry scheduled after attempt {}", id, row.attempts(), failure);
+        log.warn("sms outbox {} retry scheduled after attempt {}: {}", id, row.attempts(), error);
     }
 
     private long backoff(int attempts) {

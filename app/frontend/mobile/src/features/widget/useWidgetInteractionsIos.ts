@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { api, ApiError } from '../../shared/services/api';
-import type { TodoItem } from '../../shared/models/api';
+import { ApiError } from '../../shared/services/api';
+import { completeTodo } from '../../shared/services/todos';
 import { removeSystemCalendarTask, syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import ChronoWidget from './ChronoWidget.ios';
 import { latestPendingSync } from './widgetData';
@@ -34,10 +34,7 @@ export function useIosWidgetInteractions(
 
         for (const item of pending) {
           try {
-            const updated = await api<TodoItem>(`/todos/${item.id}`, accessToken, {
-              method: 'PATCH',
-              body: JSON.stringify({ completed: true }),
-            });
+            const updated = await completeTodo(accessToken, item.id);
             await syncTaskToSystemCalendar(updated);
           } catch (error) {
             // 已被其他设备删除的待办视为已完成，其余错误保留队列下次重试。

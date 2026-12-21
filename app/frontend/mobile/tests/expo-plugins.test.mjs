@@ -30,6 +30,24 @@ const restartReceiver = taskbarApplication.receiver.find(item =>
 assert.equal(restartReceiver.$['android:exported'], 'true');
 assert.equal(restartReceiver['intent-filter'][0].action.some(action => action.$['android:name'] === 'android.intent.action.BOOT_COMPLETED'), true);
 
+// 任务条：MainApplication 注入必须幂等；模板或锚点不匹配时预构建必须失败，不能静默漏包。
+const taskbarMain = taskbarConfig.mods.android.mainApplication;
+const taskbarTemplate = 'class MainApplication : Application() {\n  override fun onCreate() {\n    super.onCreate()\n    PackageList(this).packages.apply {\n    }\n  }\n}\n';
+const taskbarRegistered = await taskbarMain({ modRequest: {}, modResults: { contents: taskbarTemplate } });
+assert.equal(taskbarRegistered.modResults.contents.match(/add\(TaskBarPackage\(\)\)/g)?.length, 1);
+const taskbarAgain = await taskbarMain({ modRequest: {}, modResults: taskbarRegistered.modResults });
+assert.equal(taskbarAgain.modResults.contents.match(/add\(TaskBarPackage\(\)\)/g)?.length, 1);
+await assert.rejects(
+  taskbarMain({ modRequest: {}, modResults: { contents: 'class MainApplication {}' } }),
+  /withTaskBarNotification/,
+  '任务条模板不匹配时应让预构建失败',
+);
+await assert.rejects(
+  taskbarMain({ modRequest: {}, modResults: { contents: 'class MainApplication { /* no packages.apply */ }' } }),
+  /withTaskBarNotification/,
+  '任务条缺少 packages.apply 时应让预构建失败',
+);
+
 const signing = resolveConfigPluginFunction(root, './plugins/withChronoflowReleaseSigning.cjs');
 const previous = process.env.CHRONOFLOW_STORE_BUILD;
 try {

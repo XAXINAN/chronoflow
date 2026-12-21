@@ -22,6 +22,8 @@ Java 新签发的普通用户令牌带 `type=user`；为兼容此前签发的令
 
 `POST /auth/consent` 使用用户令牌提交 `{legal_policy_version, age_confirmed, accepted_at}` 记录最新同意版本。服务端按 `accepted_at` 比较，不接受比现有记录更旧的同意时间；重复或过期提交返回 `{"ok":true,"updated":false}`，非法请求体返回 422。
 
+`GET /auth/me` 返回公开的 `chronoflow_number`（时纪号）和 `chronoflow_number_change_available_at`。新账号系统随机分配 9 位大小写字母和数字（两者均至少包含一个），冲突较多时自动扩位；`PATCH /auth/profile/chronoflow-number` 接收 `{"number":"new_name"}`，允许 6 至 20 位 ASCII 字母、数字、下划线，区分大小写并保持唯一。修改成功后一年内不可再次修改（429），号码已占用或处于保留期返回 409；修改或注销后的旧号保留一年。内部 `id` 字段仍供现有客户端关联数据，用户界面展示时纪号。
+
 网关示例：本地 Java 的 `/events` 对外为 `/api/events`；本地 Python 的 `/ai/quick-entry` 对外为 `/api/ai/quick-entry`。`/api/ai/*` 和其他路径由 Nginx 转发到不同服务。不要将用户令牌与管理员令牌混用。
 
 ## 主要接口分组
@@ -76,7 +78,7 @@ curl -X POST "$BASE_URL/auth/request-code" \
 
 上传为三步：申请签名 → 直传 OSS → 通知服务端完成。
 
-1. `POST /attachments/upload-url`，请求 `{"file_name":"合同.pdf","content_type":"application/pdf","size_bytes":123456}`；返回 `{"upload_id","upload_url","method":"PUT","headers","expires_at","max_bytes"}`。按返回的 `method` 和 `headers` 将文件 PUT 到 `upload_url`，不得修改 `Content-Type`。
+1. `POST /attachments/upload-url`，请求 `{"file_name":"合同.pdf","content_type":"application/pdf","size_bytes":123456}`；返回 `{"upload_id","upload_url","method":"PUT","headers","expires_at","max_bytes"}`。按返回的 `method` 和全部 `headers` 将文件 PUT 到 `upload_url`，包括服务端加密头，不得更改签名头。
 2. `POST /attachments/complete`，请求 `{"upload_id":"..."}`；返回附件对象 `{"id","file_name","content_type","size_bytes","image","url","created_at"}`。服务端会校验对象大小与类型；同一 `upload_id` 重复调用返回同一附件。
 3. 保存日程/待办时，在 `POST /events`、`PUT /events/{id}`、`POST /todos`、`PATCH /todos/{id}` 中携带 `attachment_ids`（最多 5 个）。只可绑定当前用户的、尚未绑定或已绑定到当前条目的附件。
 

@@ -1,3 +1,4 @@
+import * as themeTokens from '../styles/theme';
 import React from 'react';
 import { Image, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -5,7 +6,7 @@ import { styles } from '../styles/appStyles';
 
 /** 默认头像：无上传头像时显示的人像剪影 */
 export function DefaultAvatar({ size = 34 }: { size?: number }) {
-  return <MaterialDesignIcons name="account" size={size} color="#b9c0ba" />;
+  return <MaterialDesignIcons name="account" size={size} color={themeTokens.avatarIcon} />;
 }
 
 /**
@@ -45,7 +46,7 @@ export function UserAvatar({
     <Image
       source={{ uri: url }}
       onError={() => setFailed(true)}
-      style={{ width: box, height: box, borderRadius: corner, backgroundColor: '#eef1ee' }}
+      style={{ width: box, height: box, borderRadius: corner, backgroundColor: themeTokens.surfaceGreenTint3 }}
       accessibilityIgnoresInvertColors
     />
   );

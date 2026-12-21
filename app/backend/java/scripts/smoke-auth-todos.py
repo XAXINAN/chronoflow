@@ -105,7 +105,11 @@ def main() -> None:
     claims = jwt.decode(token1, JWT_SECRET, algorithms=["HS256"])
     assert claims["sub"] == str(first["user"]["id"]) and "exp" in claims
     assert claims.get("type") == "user"
-
+    ai_probe = {"kind": "todo", "text": "", "files": [], "local_now": datetime.now(timezone.utc).isoformat()}
+    assert request(PYTHON_API, "POST", "/ai/quick-entry", ai_probe)[0] == 401
+    # An authenticated empty request fails validation before any model call.
+    ai_status, ai_result = request(PYTHON_API, "POST", "/ai/quick-entry", ai_probe, token1)
+    assert ai_status == 422 and ai_result.get("detail") == "请输入内容或添加文件", (ai_status, ai_result)
 
     due_at = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
     status, todo = request(JAVA_API, "POST", "/todos", {
@@ -131,10 +135,13 @@ def main() -> None:
     assert request(JAVA_API, "GET", "/todos")[0] == 401
     assert request(JAVA_API, "POST", "/auth/logout", token=token1) == (200, {"ok": True})
     assert request(JAVA_API, "GET", "/todos", token=token1)[0] == 401
+    assert request(PYTHON_API, "POST", "/ai/quick-entry", ai_probe, token1)[0] == 401
 
     with psycopg.connect(TEST_DATABASE_URL) as database:
         database.execute("UPDATE users SET disabled = true WHERE id = %s", (second["user"]["id"],))
-    assert request(JAVA_API, "GET", "/todos", token=token2) == (403, {"detail": "Account disabled"})
+    disabled_status, disabled = request(JAVA_API, "GET", "/todos", token=token2)
+    assert disabled_status == 403 and disabled.get("detail") == "Account disabled" and disabled.get("code") == "account_disabled", (disabled_status, disabled)
+    assert request(PYTHON_API, "POST", "/ai/quick-entry", ai_probe, token2)[0] == 403
     print("PASS: Java/PostgreSQL auth, todo and Python AI identity contracts (OTP, HS256, shared revocation/disabled checks, isolation, patch, 404).")
 
 

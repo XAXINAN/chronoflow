@@ -3,9 +3,10 @@
 React / Vite 管理后台提供平台管理员工作区。代码按职责分层：
 
 - `src/app`：应用装配、工作台与登录会话（`useAdminSession`），不写业务规则。
-- `src/features/<domain>`：一个领域的界面与控制器，如 `accounts`、`audit`。控制器（`use*`）承担全部状态，组件只渲染。
-- `src/shared/components`：跨领域复用组件，如确认弹窗 `confirm.tsx` 与页面外壳 `shell.tsx`。
-- `src/shared/domain`：纯函数业务规则，必须可单测。
+- `src/features/<domain>`：一个领域的界面与控制器，如 `accounts`、`audit`；`api.ts` 收敛接口路径与响应校验，纯规则文件可单测。
+- `src/shared/components`：跨领域复用组件，如确认弹窗 `confirm.tsx`、共享模态框 `modal.tsx` 与页面外壳 `shell.tsx`。
+- `src/shared/domain`：纯函数业务规则（权限、会话、分页、校验），必须可单测。
+- `src/shared/hooks`：跨领域 React 数据钩子，如统一分页与请求代次的 `usePagedQuery`。
 - `src/shared/models`、`src/shared/services`：接口类型与唯一的 HTTP 出口。
 - `src/shared/styles`：设计与样式 token。
 

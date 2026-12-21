@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import java.awt.Color;
@@ -11,8 +13,6 @@ import java.io.ByteArrayOutputStream;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 final class AvatarImage {
     /** Conservative fallback used by direct callers; the service applies its configured budget. */
@@ -25,7 +25,7 @@ final class AvatarImage {
     }
 
     static byte[] normalize(byte[] data, int maxBytes, int maxPixels) {
-        if (data.length == 0 || data.length > maxBytes) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "头像文件超过大小限制");
+        if (data.length == 0 || data.length > maxBytes) throw ApiException.payloadTooLarge("头像文件超过大小限制");
         if (maxPixels < 1) throw new IllegalArgumentException("invalid pixel budget");
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             var readers = ImageIO.getImageReaders(input);
@@ -37,8 +37,7 @@ final class AvatarImage {
                 reader.setInput(input, false, false);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
                 if (width <= 0 || height <= 0 || (long) width * height > maxPixels) {
-                    throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
-                            "图片像素尺寸过大，最多支持 " + maxPixels + " 像素");
+                    throw ApiException.payloadTooLarge("图片像素尺寸过大，最多支持 " + maxPixels + " 像素");
                 }
                 BufferedImage image = reader.read(0);
                 int orientation = 1;
@@ -62,19 +61,22 @@ final class AvatarImage {
                 }
                 transform.drawImage(image, 0, 0, null);
                 transform.dispose();
-                int crop = Math.min(w, h), x = (w - crop) / 2, y = (h - crop) / 2;
                 BufferedImage result = new BufferedImage(512, 512, BufferedImage.TYPE_INT_RGB);
                 Graphics2D g = result.createGraphics();
                 g.setColor(Color.WHITE); g.fillRect(0, 0, 512, 512);
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                g.drawImage(oriented, 0, 0, 512, 512, x, y, x + crop, y + crop, null);
+                double scale = Math.min(512.0 / w, 512.0 / h);
+                int scaledWidth = Math.max(1, (int) Math.round(w * scale));
+                int scaledHeight = Math.max(1, (int) Math.round(h * scale));
+                int x = (512 - scaledWidth) / 2, y = (512 - scaledHeight) / 2;
+                g.drawImage(oriented, x, y, scaledWidth, scaledHeight, null);
                 g.dispose();
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
                 if (!ImageIO.write(result, "jpeg", output)) throw new IllegalStateException("JPEG writer unavailable");
                 return output.toByteArray();
             } finally { reader.dispose(); }
-        } catch (ResponseStatusException ex) { throw ex; }
-        catch (Exception ex) { throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "文件不是有效图片或图片尺寸过大", ex); }
+        } catch (ApiException ex) { throw ex; }
+        catch (Exception ex) { throw ApiException.unsupportedMediaType("文件不是有效图片或图片尺寸过大", ex); }
     }
 
     private static boolean animated(byte[] data, String format) {

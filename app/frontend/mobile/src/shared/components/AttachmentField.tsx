@@ -1,3 +1,5 @@
+import * as themeTokens from '../styles/theme';
+import { inkStrong, surface } from '../styles/theme';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Modal, Pressable, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
@@ -62,7 +64,7 @@ function RemoteAttachmentThumb({ token, item }: { token: string | null; item: At
     <MaterialDesignIcons
       name={item.image ? 'image-off-outline' : attachmentIconName(item.content_type, item.file_name)}
       size={30}
-      color="#8a8a8a"
+      color={themeTokens.textTertiaryGray2}
     />
   </View>;
 }
@@ -73,7 +75,7 @@ function AttachmentThumb({ token, item }: { token: string | null; item: DraftAtt
     return <Image source={{ uri: item.uri }} style={styles.attachmentThumb} />;
   }
   return <View style={styles.attachmentDocIcon}>
-    <MaterialDesignIcons name={attachmentIconName(item.content_type, item.file_name)} size={30} color="#8a8a8a" />
+    <MaterialDesignIcons name={attachmentIconName(item.content_type, item.file_name)} size={30} color={themeTokens.textTertiaryGray2} />
   </View>;
 }
 
@@ -139,7 +141,7 @@ export function AttachmentField({ token, attachments, busy, progress,
     <View style={styles.attachmentSectionHeader}>
       <Text style={styles.attachmentSectionTitle}>附件</Text>
       <Pressable disabled={busy} onPress={() => full ? Alert.alert('附件数量已达上限', attachmentLimitMessage()) : onAdd()} accessibilityRole="button" accessibilityLabel="添加附件" hitSlop={8} style={styles.attachmentAdd}>
-        <MaterialDesignIcons name="plus" size={18} color="#242424" /><Text style={styles.attachmentAddText}>添加</Text>
+        <MaterialDesignIcons name="plus" size={18} color={inkStrong} /><Text style={styles.attachmentAddText}>添加</Text>
       </Pressable>
     </View>
     {attachments.map(item => <View key={attachmentDraftKey(item)} style={styles.attachmentRow}>
@@ -148,7 +150,7 @@ export function AttachmentField({ token, attachments, busy, progress,
         <Text style={styles.attachmentName} numberOfLines={1}>{item.file_name}</Text>
       </Pressable>
       <Pressable onPress={() => onRemove(item)} disabled={busy} hitSlop={8} accessibilityRole="button" accessibilityLabel={`移除附件：${item.file_name}`} style={styles.attachmentRemove}>
-        <MaterialDesignIcons name="close" size={20} color="#777777" />
+        <MaterialDesignIcons name="close" size={20} color={themeTokens.textLabelMuted} />
       </Pressable>
     </View>)}
     {busy && <Text style={styles.attachmentBusy}>{progress || '附件上传中…'}</Text>}
@@ -160,7 +162,7 @@ export function AttachmentField({ token, attachments, busy, progress,
           style={styles.attachmentPreviewImage} onError={() => void refreshPreview()} />}
         <Pressable onPress={() => setPreview(null)} accessibilityRole="button" accessibilityLabel="关闭附件预览"
           style={styles.attachmentPreviewClose}>
-          <MaterialDesignIcons name="close" size={20} color="#ffffff" />
+          <MaterialDesignIcons name="close" size={20} color={surface} />
         </Pressable>
       </View>
     </Modal>

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.aliyun.sdk.service.oss2.OSSClient;
 import com.chronocloud.chronoflow.attachment.mapper.AttachmentCleanupMapper;
-import com.chronocloud.chronoflow.auth.service.ProfileDataService;
+import com.chronocloud.chronoflow.common.storage.ObjectStore;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 class AttachmentCleanupTest {
     private final AttachmentCleanupMapper mapper = mock(AttachmentCleanupMapper.class);
-    private final ProfileDataService storage = mock(ProfileDataService.class);
+    private final ObjectStore storage = mock(ObjectStore.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final OSSClient client = mock(OSSClient.class);
     private AttachmentCleanup cleanup;
@@ -26,7 +26,7 @@ class AttachmentCleanupTest {
         when(storage.storageConfigured()).thenReturn(true);
         when(storage.storageClient()).thenReturn(client);
         when(storage.bucket()).thenReturn("bucket");
-        when(mapper.deleteOrphans(any())).thenReturn(List.of());
+        when(mapper.deleteOrphans(any(), anyInt())).thenReturn(List.of());
         cleanup = new AttachmentCleanup(mapper, storage, manager);
         ReflectionTestUtils.setField(cleanup, "enabled", true);
         ReflectionTestUtils.setField(cleanup, "leaseSeconds", 300);
@@ -59,7 +59,7 @@ class AttachmentCleanupTest {
     }
 
     @Test void queuesOrphanRowsReturnedByTheDelete() {
-        when(mapper.deleteOrphans(any())).thenReturn(List.of("orphan.pdf"));
+        when(mapper.deleteOrphans(any(), anyInt())).thenReturn(List.of("orphan.pdf"));
         when(mapper.claimDue(300, 10)).thenReturn(List.of());
         cleanup.clean();
         verify(mapper).queueCleanupAt(eq("orphan.pdf"), any());

@@ -6,8 +6,12 @@ on:
       - 'database/schema.sql'
       - 'database/scripts/provision-ai-role.sql'
       - 'database/scripts/provision-app-role.sql'
+      - 'database/scripts/audit-sensitive-storage.sql'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
+      - 'scripts/backup-postgres-encrypted.sh'
+      - 'scripts/backup-container-postgres-encrypted.sh'
+      - 'scripts/test-encrypted-backup.sh'
       - 'scripts/test-remove-organization-migration.sh'
       - 'database/migrations/**'
       - 'infra/hangzhou/compose.yaml'
@@ -17,8 +21,12 @@ on:
       - 'database/schema.sql'
       - 'database/scripts/provision-ai-role.sql'
       - 'database/scripts/provision-app-role.sql'
+      - 'database/scripts/audit-sensitive-storage.sql'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
+      - 'scripts/backup-postgres-encrypted.sh'
+      - 'scripts/backup-container-postgres-encrypted.sh'
+      - 'scripts/test-encrypted-backup.sh'
       - 'scripts/test-remove-organization-migration.sh'
       - 'database/migrations/**'
       - 'infra/hangzhou/compose.yaml'
@@ -41,3 +49,4 @@ jobs:
       - run: ./scripts/test-ai-db-role.sh
       - run: ./scripts/test-app-db-role.sh
       - run: ./scripts/test-remove-organization-migration.sh
+      - run: ./scripts/test-encrypted-backup.sh

@@ -4,7 +4,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface PersonalPasswordMapper {
     @Select("SELECT phone FROM users WHERE id=#{user} AND NOT disabled FOR UPDATE") String lockPhone(@Param("user") long user);
-    @Select("SELECT u.id,u.disabled,p.password_hash,p.failed_attempts,p.locked_until FROM users u LEFT JOIN user_login_passwords p ON p.user_id=u.id WHERE u.phone=#{phone} FOR UPDATE OF u")
+    @Select("SELECT u.id,u.disabled,p.password_hash,p.failed_attempts,p.locked_until FROM users u LEFT JOIN user_login_passwords p ON p.user_id=u.id WHERE u.phone_index=#{phone} FOR UPDATE OF u")
     Login lookup(@Param("phone") String phone);
     @Insert("INSERT INTO user_login_passwords(user_id,password_hash,failed_attempts,locked_until,updated_at) VALUES(#{user},#{hash},0,NULL,now()) ON CONFLICT(user_id) DO UPDATE SET password_hash=excluded.password_hash,failed_attempts=0,locked_until=NULL,updated_at=now()")
     void save(@Param("user") long user,@Param("hash") String hash);
@@ -14,6 +14,5 @@ public interface PersonalPasswordMapper {
     @Select("SELECT count(*) FROM personal_password_attempts WHERE subject_hash=#{key} AND created_at>now()-interval '15 minutes'") int subjectAttempts(@Param("key") String key);
     @Select("SELECT count(*) FROM personal_password_attempts WHERE ip_hash=#{key} AND created_at>now()-interval '15 minutes'") int ipAttempts(@Param("key") String key);
     @Insert("INSERT INTO personal_password_attempts(subject_hash,ip_hash) VALUES(#{subject},#{ip})") void attempt(@Param("subject") String subject,@Param("ip") String ip);
-    @Delete("DELETE FROM personal_password_attempts WHERE created_at<now()-interval '1 day'") void clearAttempts();
     record Login(long id,boolean disabled,String passwordHash,Integer failedAttempts,OffsetDateTime lockedUntil) {}
 }

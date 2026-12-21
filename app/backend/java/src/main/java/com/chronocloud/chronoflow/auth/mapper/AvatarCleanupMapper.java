@@ -24,7 +24,7 @@ public interface AvatarCleanupMapper {
         WITH due AS (
             SELECT id FROM avatar_object_cleanups
             WHERE next_attempt_at <= now()
-            ORDER BY id
+            ORDER BY next_attempt_at, id
             LIMIT #{batch}
             FOR UPDATE SKIP LOCKED
         )

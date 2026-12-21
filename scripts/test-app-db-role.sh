@@ -20,6 +20,20 @@ expect_denied() {
 
 "${owner[@]}" -f /review/schema.sql >/dev/null
 
+# Audit the guards themselves, not only the contents of an empty database.
+audit=(docker exec "$container_id" psql -U postgres -d role_test -X -v ON_ERROR_STOP=1 -q -tA -f /review/scripts/audit-sensitive-storage.sql)
+assert_audit_guards() {
+  local output
+  output=$("${audit[@]}")
+  printf '%s\n' "$output" | grep -Fxq "missing_or_unvalidated_encryption_checks|$1" || fail 'unexpected encrypted-check audit result'
+  printf '%s\n' "$output" | grep -Fxq "missing_encryption_not_null|$2" || fail 'unexpected not-null audit result'
+}
+assert_audit_guards 0 0
+"${owner[@]}" -c 'ALTER TABLE public.events DROP CONSTRAINT events_encrypted_check; ALTER TABLE public.todos ALTER COLUMN protected_payload DROP NOT NULL;' >/dev/null
+assert_audit_guards 1 1
+"${owner[@]}" -f /review/migrations/20261223_seal_sensitive_data.sql >/dev/null
+assert_audit_guards 0 0
+
 if "${owner[@]}" -v 'app_password=' -f /review/scripts/provision-app-role.sql >/dev/null 2>&1; then
   fail 'provisioning accepted an empty password'
 fi
@@ -29,12 +43,13 @@ docker exec -e 'APP_DB_PASSWORD=isolated@role:#password' "$container_id" \
 "${owner[@]}" -v 'app_password=isolated@role:#password' -f /review/scripts/provision-app-role.sql >/dev/null
 
 # Business paths used by the Java mappers, including serial/identity sequences.
-"${app[@]}" -c "INSERT INTO users(phone,disabled,created_at) VALUES('13900000001',false,now())" >/dev/null
-"${app[@]}" -c "INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES((SELECT id FROM users LIMIT 1),'测试日程',now(),'[]',now(),now())" >/dev/null
-"${app[@]}" -c "INSERT INTO todos(user_id,title,completed,created_at) VALUES((SELECT id FROM users LIMIT 1),'测试待办',false,now())" >/dev/null
+"${app[@]}" -c "INSERT INTO users(phone,phone_index,chronoflow_number,disabled,created_at) VALUES('cf1.test.test',repeat('0',64),'test_account',false,now())" >/dev/null
+"${app[@]}" -c "INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at,protected_payload) VALUES((SELECT id FROM users LIMIT 1),'',now(),'[]',now(),now(),'cf1.test.test')" >/dev/null
+"${app[@]}" -c "INSERT INTO todos(user_id,title,completed,created_at,protected_payload) VALUES((SELECT id FROM users LIMIT 1),'',false,now(),'cf1.test.test')" >/dev/null
 "${app[@]}" -c "INSERT INTO verification_challenges(subject_key,code_hash,expires_at,attempts) VALUES('subject','hash',now()+interval '5 minutes',0)" >/dev/null
 "${app[@]}" -c "INSERT INTO audit_logs(actor_kind,action,target_type,result,created_at) VALUES('user','test.action','test','success',now())" >/dev/null
-"${app[@]}" -c "UPDATE users SET nickname='新昵称' WHERE phone='13900000001'" >/dev/null
+"${app[@]}" -c "UPDATE users SET nickname='新昵称' WHERE phone_index=repeat('0',64) RETURNING nickname" | grep -qx '新昵称' || fail 'business update did not affect the expected account'
+"${app[@]}" -c "INSERT INTO user_phone_fragments(user_id,fragment_index) VALUES((SELECT id FROM users LIMIT 1),repeat('1',64))" >/dev/null
 "${app[@]}" -c "SELECT current_user" | grep -qx 'chronoflow_app' || fail 'app connection is not using chronoflow_app'
 
 # Account deletion path from ProfileMapper: delete AI rows without read access to them.

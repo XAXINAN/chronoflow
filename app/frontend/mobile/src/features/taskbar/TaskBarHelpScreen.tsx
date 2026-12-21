@@ -1,11 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as themeTokens from '../../shared/styles/theme';
+import { surface } from '../../shared/styles/theme';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
-import appConfig from '../../../app.json';
 import { accent, ink, line, muted, success } from '../../shared/styles/theme';
-import { taskBarDiagnostics } from './native';
-import { useAppDialog } from '../../shared/components/AppDialog';
+import { FEEDBACK_CATEGORIES, FEEDBACK_MAX_LENGTH, useTaskBarFeedback } from './useTaskBarFeedback';
 
 type Props = {
   enabled: boolean;
@@ -21,12 +20,7 @@ type Props = {
 type FaqItem = { id: string; question: string; answer: string };
 type FaqSection = { title: string; items: FaqItem[] };
 
-const FEEDBACK_KEY = 'chronoflow-taskbar-feedback-v1';
-const FEEDBACK_MAX_LENGTH = 500;
-
-const FEEDBACK_CATEGORIES = ['日程', '待办', '账号', '悬浮窗与通知', '其他'] as const;
-type FeedbackCategory = typeof FEEDBACK_CATEGORIES[number];
-
+import { TASK_BAR_FEEDBACK_KEY } from '../../shared/services/storageKeys';
 const APP_FAQ_SECTIONS: FaqSection[] = [
   { title: '日程与待办', items: [
     { id: 'create-event', question: '如何新建日程或待办？', answer: '在日历或待办页面点击添加，填写内容后保存。' },
@@ -253,77 +247,10 @@ const FAQ_SECTIONS: FaqSection[] = [
   },
 ];
 
-function formatDiagnosticsText(diag: Record<string, unknown>): string {
-  const manufacturer = typeof diag.manufacturer === 'string' ? diag.manufacturer : '';
-  const model = typeof diag.model === 'string' ? diag.model : '';
-  const sdk = typeof diag.sdk === 'number' ? diag.sdk : Platform.Version;
-  const device = [manufacturer, model].filter(Boolean).join(' ');
-  return `${device || '未知设备'} / Android SDK ${sdk}`;
-}
-
 export function TaskBarHelpScreen(props: Props) {
-  const Alert = useAppDialog();
+  const { formOpen, setFormOpen, category, setCategory, message, setMessage, submitting, saved, setSaved, canSubmit, submitFeedback } = useTaskBarFeedback(props);
   const [openKeys, setOpenKeys] = useState<Record<string, boolean>>({});
-  const [formOpen, setFormOpen] = useState(false);
-  const [category, setCategory] = useState<FeedbackCategory>(FEEDBACK_CATEGORIES[0]);
-  const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [saved, setSaved] = useState(false);
-
   const toggle = (id: string) => setOpenKeys(prev => ({ ...prev, [id]: !prev[id] }));
-  const canSubmit = useMemo(() => message.trim().length > 0 && !submitting, [message, submitting]);
-
-  const submitFeedback = async () => {
-    const trimmed = message.trim();
-    if (!trimmed) {
-      Alert.alert('请填写反馈内容', '请描述你遇到的问题。');
-      return;
-    }
-    setSubmitting(true);
-    setSaved(false);
-    try {
-      const diag = await taskBarDiagnostics().catch(() => ({} as Record<string, unknown>));
-      const entry = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        createdAt: new Date().toISOString(),
-        category,
-        message: trimmed,
-        diagnostics: {
-          appVersion: appConfig.expo.version,
-          versionCode: appConfig.expo.android.versionCode,
-          platform: Platform.OS,
-          device: formatDiagnosticsText(diag),
-          taskbarEnabled: props.enabled,
-          desktopEnabled: props.desktopEnabled,
-          statusEnabled: props.statusEnabled,
-          taskbarRunning: props.running,
-          overlayPermission: props.overlayPermission,
-          notificationPermission: props.notificationsAllowed,
-          usageAccess: props.usageAccess,
-          itemCount: props.itemCount,
-        },
-      };
-      const raw = await AsyncStorage.getItem(FEEDBACK_KEY);
-      let list: unknown[] = [];
-      if (raw) {
-        try {
-          const parsed: unknown = JSON.parse(raw);
-          if (Array.isArray(parsed)) list = parsed;
-        } catch {
-          list = [];
-        }
-      }
-      list.push(entry);
-      await AsyncStorage.setItem(FEEDBACK_KEY, JSON.stringify(list));
-      setMessage('');
-      setSaved(true);
-      Alert.alert('已记录在本机', '感谢你的反馈。反馈已保存在本机，不会自动提交到后台。');
-    } catch {
-      Alert.alert('记录失败', '暂时无法保存到本机，请稍后再试。');
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return <View style={styles.page}>
     {[...APP_FAQ_SECTIONS, { title: '悬浮窗与通知', items: FAQ_SECTIONS.flatMap(section => section.items) }].map(section => <View key={section.title}>
@@ -378,7 +305,7 @@ export function TaskBarHelpScreen(props: Props) {
           value={message}
           onChangeText={value => { setMessage(value); setSaved(false); }}
           placeholder="请描述遇到的问题"
-          placeholderTextColor="#a0a5a0"
+          placeholderTextColor={themeTokens.textPlaceholder}
           multiline
           maxLength={FEEDBACK_MAX_LENGTH}
           editable={!submitting}
@@ -405,26 +332,26 @@ export function TaskBarHelpScreen(props: Props) {
 const styles = StyleSheet.create({
   page: { paddingBottom: 28 },
   sectionTitle: { color: ink, fontSize: 13, fontWeight: '700', marginTop: 22, marginBottom: 9 },
-  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
+  card: { backgroundColor: surface, borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
   qaItem: { paddingVertical: 4 },
   rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   questionRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },
   questionText: { flex: 1, color: ink, fontSize: 13, fontWeight: '600', lineHeight: 19 },
-  answerText: { color: '#5f665f', fontSize: 12, lineHeight: 20, paddingBottom: 9 },
+  answerText: { color: themeTokens.textOliveDeep, fontSize: 12, lineHeight: 20, paddingBottom: 9 },
   feedbackToggle: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   feedbackToggleText: { flex: 1, color: ink, fontSize: 13, fontWeight: '600' },
   form: { paddingBottom: 16 },
   fieldLabel: { color: ink, fontSize: 12, fontWeight: '600', marginTop: 12, marginBottom: 7 },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: { borderRadius: 16, borderWidth: 1, borderColor: line, backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 7 },
+  categoryChip: { borderRadius: 16, borderWidth: 1, borderColor: line, backgroundColor: surface, paddingHorizontal: 12, paddingVertical: 7 },
   categoryChipActive: { borderColor: accent, backgroundColor: accent },
   categoryText: { color: muted, fontSize: 12 },
-  categoryTextActive: { color: '#fff', fontWeight: '700' },
-  input: { minHeight: 96, borderRadius: 12, borderWidth: 1, borderColor: line, paddingHorizontal: 12, paddingVertical: 10, color: ink, fontSize: 13, textAlignVertical: 'top', backgroundColor: '#fafaf8' },
+  categoryTextActive: { color: surface, fontWeight: '700' },
+  input: { minHeight: 96, borderRadius: 12, borderWidth: 1, borderColor: line, paddingHorizontal: 12, paddingVertical: 10, color: ink, fontSize: 13, textAlignVertical: 'top', backgroundColor: themeTokens.surfacePaperAlt },
   counter: { alignSelf: 'flex-end', color: muted, fontSize: 10.5, marginTop: 4 },
-  hint: { color: '#989d97', fontSize: 10.5, lineHeight: 17, marginTop: 6 },
+  hint: { color: themeTokens.textTertiaryMuted, fontSize: 10.5, lineHeight: 17, marginTop: 6 },
   savedText: { color: success, fontSize: 12, fontWeight: '600', marginTop: 10 },
   submitButton: { marginTop: 12, height: 42, borderRadius: 21, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   submitButtonDisabled: { opacity: 0.4 },
-  submitText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  submitText: { color: surface, fontSize: 13, fontWeight: '700' },
 });

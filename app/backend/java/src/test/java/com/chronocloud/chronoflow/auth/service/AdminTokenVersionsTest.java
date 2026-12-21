@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.chronocloud.chronoflow.auth.mapper.AuthenticationMapper;
-import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -21,8 +20,8 @@ class AdminTokenVersionsTest {
         assertEquals(1L, versions.invalidateAll(5));
         assertEquals(2L, versions.invalidateAll(5));
         verify(mapper, times(2)).advisoryLock(-5L);
-        verify(mapper).addAdminTokenVersion(eq(5L), eq(1L), any(OffsetDateTime.class));
-        verify(mapper).addAdminTokenVersion(eq(5L), eq(2L), any(OffsetDateTime.class));
+        verify(mapper).addAdminTokenVersion(eq(5L), eq(1L));
+        verify(mapper).addAdminTokenVersion(eq(5L), eq(2L));
     }
 
     @Test void currentVersionComesFromTheSharedRevocationLedger() {

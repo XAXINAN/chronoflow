@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
@@ -27,7 +29,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,7 +47,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"APP_ENV=development", "DEV_OTP=123456", "SMS_PROVIDER=", "ALIYUN_SMS_ACCESS_KEY_ID=",
                 "ALIYUN_SMS_ACCESS_KEY_SECRET=", "ALIYUN_SMS_SIGN_NAME=", "ALIYUN_SMS_TEMPLATE_CODE=",
@@ -55,24 +55,44 @@ import com.fasterxml.jackson.databind.ObjectMapper;
                 "EMAIL_SMTP_USERNAME=", "EMAIL_SMTP_PASSWORD=", "EMAIL_FROM=",
                 "OSS_ACCESS_KEY_ID=", "OSS_ACCESS_KEY_SECRET=", "ALIYUN_CLOUDAUTH_ACCESS_KEY_ID=",
                 "ALIYUN_CLOUDAUTH_ACCESS_KEY_SECRET=", "REALNAME_DATA_KEY=UNLUb1ju-iH0DdMHEdz6tslo_qngA9X2GZzP0OG49Ko=",
-                "chronoflow.retention.enabled=true", "chronoflow.retention.batch-size=2"})
+                "chronoflow.retention.enabled=true", "chronoflow.retention.batch-size=2",
+                "SENSITIVE_DATA_ACTIVE_KEY=test", "SENSITIVE_DATA_KEYS=test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "SENSITIVE_CONTACT_INDEX_KEY=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="})
 class BusinessApiIntegrationTest {
     private static final String JWT_SECRET = "test-only-jwt-secret-for-postgresql-contracts";
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("chronoflow_test")
-            .withUsername("chronoflow_test")
-            .withPassword("chronoflow_test")
-            .withInitScript("schema.sql");
+    static PostgreSQLContainer<?> postgres;
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        String external = System.getenv("CHRONOFLOW_INTEGRATION_JDBC_URL");
+        if (external == null || external.isBlank()) {
+            postgres = new PostgreSQLContainer<>("postgres:17-alpine")
+                    .withDatabaseName("chronoflow_test").withUsername("chronoflow_test")
+                    .withPassword("chronoflow_test").withInitScript("schema.sql");
+            postgres.start();
+            registry.add("spring.datasource.url", postgres::getJdbcUrl);
+            registry.add("spring.datasource.username", postgres::getUsername);
+            registry.add("spring.datasource.password", postgres::getPassword);
+        } else {
+            if (!external.startsWith("jdbc:postgresql://")) throw new IllegalArgumentException("Invalid integration database URL");
+            var url = java.net.URI.create(external.substring(5));
+            if (!java.util.Set.of("localhost", "127.0.0.1", "::1").contains(url.getHost())
+                    || url.getPath() == null || !url.getPath().endsWith("_test")
+                    || url.getRawQuery() != null || url.getRawFragment() != null || url.getUserInfo() != null) {
+                throw new IllegalArgumentException("Integration database must be a loopback database ending in _test without URL options");
+            }
+            String user = java.util.Objects.requireNonNull(System.getenv("CHRONOFLOW_INTEGRATION_DB_USER"));
+            String password = java.util.Objects.requireNonNull(System.getenv("CHRONOFLOW_INTEGRATION_DB_PASSWORD"));
+            registry.add("spring.datasource.url", () -> external);
+            registry.add("spring.datasource.username", () -> user);
+            registry.add("spring.datasource.password", () -> password);
+        }
         registry.add("chronoflow.jwt-secret", () -> JWT_SECRET);
     }
+
+    @org.junit.jupiter.api.AfterAll
+    static void stopDatabase() { if (postgres != null) postgres.stop(); }
 
     @LocalServerPort
     int port;
@@ -80,12 +100,16 @@ class BusinessApiIntegrationTest {
     @Autowired TestRestTemplate http;
     @Autowired JdbcTemplate jdbc;
     @Autowired com.chronocloud.chronoflow.todo.mapper.TodoMapper todoMapper;
+    @Autowired com.chronocloud.chronoflow.event.mapper.EventMapper eventMapper;
+    @Autowired com.chronocloud.chronoflow.auth.mapper.SmsOutboxMapper smsOutboxMapper;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired com.chronocloud.chronoflow.auth.mapper.AvatarMapper avatarRepository;
     @Autowired com.chronocloud.chronoflow.auth.mapper.RealNameMapper realNameRepository;
     @Autowired JwtEncoder jwtEncoder;
     @Autowired JwtDecoder jwtDecoder;
     @Autowired ObjectMapper objectMapper;
+    @Autowired com.chronocloud.chronoflow.common.security.ContactData contacts;
+    @Autowired com.chronocloud.chronoflow.common.security.SensitiveRecordCodec sensitiveRecords;
     @Autowired com.chronocloud.chronoflow.auth.service.UserTokenVersions userTokenVersions;
     @Autowired com.chronocloud.chronoflow.auth.service.AdminTokenVersions adminTokenVersions;
     @Autowired com.chronocloud.chronoflow.auth.mapper.AuthMapper authMapper;
@@ -111,9 +135,12 @@ class BusinessApiIntegrationTest {
         jdbc.update("DELETE FROM todos");
         jdbc.update("DELETE FROM events");
         jdbc.update("DELETE FROM revoked_user_tokens");
+        jdbc.update("DELETE FROM user_token_versions");
+        jdbc.update("DELETE FROM admin_token_versions");
         jdbc.update("DELETE FROM verification_challenges");
         jdbc.update("DELETE FROM verification_sends");
         jdbc.update("DELETE FROM users");
+        jdbc.update("DELETE FROM chronoflow_number_claims");
     }
 
     @Test
@@ -121,11 +148,28 @@ class BusinessApiIntegrationTest {
         long userId = createUser("13800139887");
         var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         transaction.executeWithoutResult(status -> {
-            long first = todoMapper.create(userId, "same", false, null, null, null, null);
-            long second = todoMapper.create(userId, "same", false, null, null, null, null);
+            assertNotEquals(authMapper.nextUserId(), authMapper.nextUserId());
+            assertNotEquals(eventMapper.nextId(), eventMapper.nextId());
+            assertNotEquals(smsOutboxMapper.nextId(), smsOutboxMapper.nextId());
+            long firstId = todoMapper.nextId(), secondId = todoMapper.nextId();
+            long first = todoMapper.create(firstId, userId, false, null, sensitiveRecords.encryptTodo(userId, Long.toString(firstId), new com.chronocloud.chronoflow.common.security.SensitiveRecordCodec.TodoValues("same", null, null, null)));
+            long second = todoMapper.create(secondId, userId, false, null, sensitiveRecords.encryptTodo(userId, Long.toString(secondId), new com.chronocloud.chronoflow.common.security.SensitiveRecordCodec.TodoValues("same", null, null, null)));
             assertNotEquals(first, second);
         });
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM todos WHERE user_id=?", Integer.class, userId));
+    }
+
+    @Test
+    void databaseConstraintsRejectNewPlaintextWrites() {
+        long userId = createUser("13800139888");
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE users SET phone='13800139888' WHERE id=?", userId));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at,protected_payload) VALUES (?,'plaintext',now(),'[]',now(),now(),'cf1.test.x')", userId));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO todos(user_id,title,completed,created_at,protected_payload) VALUES (?,'',false,now(),'plaintext')", userId));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> jdbc.update("INSERT INTO event_batch_requests(user_id,request_id,payload_hash,event_ids) VALUES (?,'test',repeat('a',64),'[]')", userId));
     }
 
     @Test
@@ -140,7 +184,7 @@ class BusinessApiIntegrationTest {
         assertNull(intent.completed());
         assertTrue(avatarRepository.lockIntent("intent-test", userId + 1).isEmpty());
 
-        realNameRepository.savePending(userId, "certify-test", "encrypted-name", "encrypted-id", "fingerprint");
+        realNameRepository.savePending(userId, "certify-test", "ZW5jcnlwdGVkLW5hbWU=", "ZW5jcnlwdGVkLWlk", "a".repeat(64));
         var identity = realNameRepository.verification(userId);
         assertEquals("certify-test", identity.certifyId());
         assertFalse(identity.verified());
@@ -170,8 +214,15 @@ class BusinessApiIntegrationTest {
                 "phone", phone, "code", "123456", "age_confirmed", true, "legal_policy_version", "1.0"));
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         JsonNode payload = json(response);
+        String generatedNumber = jdbc.queryForObject("SELECT chronoflow_number FROM users WHERE phone_index=?", String.class, contacts.phoneIndex(phone));
+        assertTrue(generatedNumber.matches("[A-Za-z0-9]{9}"));
+        assertTrue(generatedNumber.matches(".*[A-Za-z].*"));
+        assertTrue(generatedNumber.matches(".*[0-9].*"));
         assertEquals("bearer", payload.path("token_type").asText());
         assertEquals(phone, payload.path("user").path("phone").asText());
+        String userToken = payload.path("access_token").asText();
+        String number = json(get("/auth/me", userToken)).path("chronoflow_number").asText();
+        assertEquals(generatedNumber, number);
         Jwt jwt = jwtDecoder.decode(payload.path("access_token").asText());
         assertEquals(Long.toString(payload.path("user").path("id").asLong()), jwt.getSubject());
         assertEquals("user", jwt.getClaimAsString("type"));
@@ -217,9 +268,56 @@ class BusinessApiIntegrationTest {
         String code=json(issued).path("development_code").asText(); assertEquals("123456",code);
         ResponseEntity<String> verified=send(HttpMethod.POST,"/auth/email/verify",Map.of("email","owner@example.test","code",code),userToken);
         assertEquals(200,verified.getStatusCode().value(),verified.getBody());
-        assertEquals("owner@example.test",jdbc.queryForObject("SELECT email FROM email_bindings WHERE user_id=?",String.class,userId));
+        String encryptedEmail = jdbc.queryForObject("SELECT email FROM email_bindings WHERE user_id=?",String.class,userId);
+        assertNotEquals("owner@example.test", encryptedEmail);
+        assertEquals("owner@example.test", contacts.decryptEmail(userId, encryptedEmail));
         long other=createUser("13800139014");
         assertEquals(409,send(HttpMethod.POST,"/auth/email/request-code",Map.of("email","owner@example.test"),token(other,null,Instant.now().plusSeconds(3600),true)).getStatusCode().value());
+    }
+
+    @Test
+    void concurrentEmailBindingsReturnConflictWithoutCorruptingIndexes() throws Exception {
+        long first = createUser("13800139921"), second = createUser("13800139922");
+        String firstToken = token(first, null, Instant.now().plusSeconds(3600), true);
+        String secondToken = token(second, null, Instant.now().plusSeconds(3600), true);
+        String email = "shared@example.test";
+        assertEquals(200, send(HttpMethod.POST, "/auth/email/request-code", Map.of("email", email), firstToken).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.POST, "/auth/email/request-code", Map.of("email", email), secondToken).getStatusCode().value());
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var one = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/auth/email/verify", Map.of("email", email, "code", "123456"), firstToken); });
+            var two = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/auth/email/verify", Map.of("email", email, "code", "123456"), secondToken); });
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
+            int a = one.get(15, TimeUnit.SECONDS).getStatusCode().value(), b = two.get(15, TimeUnit.SECONDS).getStatusCode().value();
+            assertTrue(a == 200 && b == 409 || a == 409 && b == 200, a + ", " + b);
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM email_bindings WHERE email_index=?", Integer.class, contacts.emailIndex(email)));
+    }
+
+    @Test
+    void concurrentPhoneChangesReturnConflictWithoutCorruptingIndexes() throws Exception {
+        String phone1 = "13800139923", phone2 = "13800139924", target = "13800139925";
+        long first = createUser(phone1), second = createUser(phone2);
+        String firstToken = token(first, null, Instant.now().plusSeconds(3600), true);
+        String secondToken = token(second, null, Instant.now().plusSeconds(3600), true);
+        OffsetDateTime expires = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(5);
+        for (var entry : List.of(Map.entry(first, phone1), Map.entry(second, phone2))) {
+            String currentKey = hmac("phone-change-current:" + entry.getKey() + ":" + entry.getValue());
+            String targetKey = hmac("phone-change-new:" + entry.getKey() + ":" + target);
+            jdbc.update("INSERT INTO verification_challenges(subject_key,code_hash,expires_at,attempts) VALUES (?,?,?,0),(?,?,?,0)",
+                    currentKey, hmac(currentKey + ":111111"), expires, targetKey, hmac(targetKey + ":222222"), expires);
+        }
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        var body = Map.of("phone", target, "current_code", "111111", "new_code", "222222");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var one = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/auth/phone-change/verify", body, firstToken); });
+            var two = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.POST, "/auth/phone-change/verify", body, secondToken); });
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
+            int a = one.get(15, TimeUnit.SECONDS).getStatusCode().value(), b = two.get(15, TimeUnit.SECONDS).getStatusCode().value();
+            assertTrue(a == 200 && b == 409 || a == 409 && b == 200, a + ", " + b);
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM users WHERE phone_index=?", Integer.class, contacts.phoneIndex(target)));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM user_phone_fragments WHERE fragment_index=?", Integer.class, contacts.phoneFragment(target)));
     }
 
     @Test
@@ -324,9 +422,9 @@ class BusinessApiIntegrationTest {
     void accountDeletionRemovesOwnedRecordsAndQueuesPrivateAvatarObjects() throws Exception {
         long userId=createUser("13800139011");
         jdbc.update("UPDATE users SET avatar_key='avatars/users/1/current.jpg' WHERE id=?",userId);
-        jdbc.update("INSERT INTO todos(user_id,title,completed,created_at) VALUES (?, 'owned',false,now())",userId);
-        jdbc.update("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES (?, 'owned', now(),'[]',now(),now())",userId);
-        jdbc.update("INSERT INTO email_bindings(user_id,email,verified_at) VALUES (?, 'owner@example.test',now())",userId);
+        insertTestTodo(userId, "owned");
+        insertTestEvent(userId, "owned", null, null, "[]");
+        jdbc.update("INSERT INTO email_bindings(user_id,email,email_index,verified_at) VALUES (?,?,?,now())",userId,contacts.encryptEmail(userId,"owner@example.test"),contacts.emailIndex("owner@example.test"));
         jdbc.update("INSERT INTO avatar_upload_intents(id,user_id,object_key,expected_size,expires_at) VALUES ('upload-1',?,'avatars/staging/1/upload.jpg',20,now()+interval '5 minutes')",userId);
         HttpHeaders headers=bearer(token(userId,null,Instant.now().plusSeconds(3600),true));
         ResponseEntity<String> response=http.exchange(uri("/auth/account"),HttpMethod.DELETE,new HttpEntity<>(null,headers),String.class);
@@ -340,8 +438,8 @@ class BusinessApiIntegrationTest {
     @Test
     void platformAccountManagementIsScopedAuditedAndNeverReturnsPersonalContent() throws Exception {
         long userId=createUser("13800139012");
-        jdbc.update("INSERT INTO todos(user_id,title,completed,created_at) VALUES (?, 'private todo',false,now())",userId);
-        jdbc.update("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) VALUES (?, 'private event',now(),'[]',now(),now())",userId);
+        insertTestTodo(userId, "private todo");
+        insertTestEvent(userId, "private event", null, null, "[]");
         long platformId=createAdmin("super_admin",null);
         long tenantAdminId=createAdmin("tenant_admin",null);
         String platform=token(platformId,"admin",Instant.now().plusSeconds(3600),true);
@@ -350,6 +448,11 @@ class BusinessApiIntegrationTest {
         assertEquals(200,list.getStatusCode().value(),list.getBody());
         JsonNode items=json(list).path("items"); assertEquals(1,items.size());
         assertEquals("138****9012",items.get(0).path("phone_masked").asText());
+        ResponseEntity<String> fragment = get("/platform/accounts?q=9012", platform);
+        assertEquals(200, fragment.getStatusCode().value(), fragment.getBody());
+        assertEquals(1, json(fragment).path("total").asInt());
+        assertEquals("138****9012", json(fragment).path("items").get(0).path("phone_masked").asText());
+        assertEquals(0, json(get("/platform/accounts?q=9999", platform)).path("total").asInt());
         assertFalse(items.get(0).toString().contains("private todo"));
         assertEquals(403,get("/platform/accounts",tenantAdmin).getStatusCode().value());
         ResponseEntity<String> changed=http.exchange(uri("/platform/accounts/"+userId+"/status"),HttpMethod.PATCH,
@@ -357,6 +460,61 @@ class BusinessApiIntegrationTest {
         assertEquals(200,changed.getStatusCode().value(),changed.getBody());
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM audit_logs WHERE target_id=? AND reason='用户请求停用'",Integer.class,Long.toString(userId)));
         assertEquals(403,get("/todos",token(userId,null,Instant.now().plusSeconds(3600),true)).getStatusCode().value());
+    }
+
+    @Test
+    void chronoflowNumberIsVisibleUniqueAndCanChangeOncePerYear() throws Exception {
+        long first = createUser("13800139901"), second = createUser("13800139902");
+        String firstToken = token(first, null, Instant.now().plusSeconds(3600), true);
+        String secondToken = token(second, null, Instant.now().plusSeconds(3600), true);
+        assertEquals("test_" + first, json(get("/auth/me", firstToken)).path("chronoflow_number").asText());
+        var changed = send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "New_Name"), firstToken);
+        assertEquals(200, changed.getStatusCode().value(), changed.getBody());
+        assertEquals("New_Name", json(get("/auth/me", firstToken)).path("chronoflow_number").asText());
+        assertEquals(429, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "another_name"), firstToken).getStatusCode().value());
+        assertEquals(409, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "New_Name"), secondToken).getStatusCode().value());
+        assertEquals(422, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "a b"), secondToken).getStatusCode().value());
+        long adminId = createAdmin("super_admin", null);
+        var admin = token(adminId, "admin", Instant.now().plusSeconds(3600), true);
+        var results = get("/platform/accounts?q=New_Name", admin);
+        assertEquals(200, results.getStatusCode().value(), results.getBody());
+        assertEquals("New_Name", json(results).path("items").get(0).path("chronoflow_number").asText());
+        jdbc.update("UPDATE users SET chronoflow_number_changed_at=now()-interval '1 year 1 day' WHERE id=?", first);
+        assertEquals(200, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "another_name"), firstToken).getStatusCode().value());
+    }
+
+    @Test
+    void numberClaimsAreCaseSensitiveAndReleasedNumbersAreReserved() throws Exception {
+        long first = createUser("13800139907"), second = createUser("13800139908");
+        String firstToken = token(first, null, Instant.now().plusSeconds(3600), true);
+        String secondToken = token(second, null, Instant.now().plusSeconds(3600), true);
+        String original = "test_" + first;
+        assertEquals(200, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "Alpha123X"), firstToken).getStatusCode().value());
+        assertEquals(409, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", original), secondToken).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "alpha123X"), secondToken).getStatusCode().value());
+        assertEquals(200, send(HttpMethod.DELETE, "/auth/account", Map.of(), firstToken).getStatusCode().value());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM chronoflow_number_claims WHERE number_key=? AND reserved_until > now()", Integer.class, "Alpha123X"));
+        long third = createUser("13800139909");
+        String thirdToken = token(third, null, Instant.now().plusSeconds(3600), true);
+        assertEquals(409, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "Alpha123X"), thirdToken).getStatusCode().value());
+        jdbc.update("UPDATE chronoflow_number_claims SET reserved_until=now()-interval '1 second' WHERE number_key=?", "Alpha123X");
+        assertEquals(200, send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "Alpha123X"), thirdToken).getStatusCode().value());
+    }
+
+    @Test
+    void concurrentNumberClaimsCannotBothSucceed() throws Exception {
+        long first = createUser("13800139903"), second = createUser("13800139904");
+        String firstToken = token(first, null, Instant.now().plusSeconds(3600), true);
+        String secondToken = token(second, null, Instant.now().plusSeconds(3600), true);
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var one = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "same_account"), firstToken); });
+            var two = executor.submit(() -> { ready.countDown(); start.await(); return send(HttpMethod.PATCH, "/auth/profile/chronoflow-number", Map.of("number", "same_account"), secondToken); });
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); start.countDown();
+            int a = one.get(15, TimeUnit.SECONDS).getStatusCode().value(), b = two.get(15, TimeUnit.SECONDS).getStatusCode().value();
+            assertTrue(a == 200 && b == 409 || a == 409 && b == 200, a + ", " + b);
+        }
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM users WHERE chronoflow_number='same_account'", Integer.class));
     }
 
     @Test
@@ -391,6 +549,11 @@ class BusinessApiIntegrationTest {
         assertEquals(200, created.getStatusCode().value(), created.getBody());
         JsonNode item = json(created);
         long todoId = item.path("id").asLong();
+        var storedTodo = jdbc.queryForMap("SELECT title,place_name,latitude,longitude,protected_payload FROM todos WHERE id=?", todoId);
+        assertEquals("", storedTodo.get("title"));
+        assertNull(storedTodo.get("place_name")); assertNull(storedTodo.get("latitude")); assertNull(storedTodo.get("longitude"));
+        assertFalse(((String) storedTodo.get("protected_payload")).contains("my task"));
+        assertEquals("my task", sensitiveRecords.decryptTodo(firstUser, Long.toString(todoId), (String) storedTodo.get("protected_payload")).title());
         assertEquals(firstUser, item.path("user_id").asLong());
         assertEquals("office", item.path("place_name").asText());
         assertEquals(30.25, item.path("latitude").asDouble(), 0.00001);
@@ -477,6 +640,7 @@ class BusinessApiIntegrationTest {
             assertEquals(json(responseOne).get(0).path("id"), json(responseTwo).get(0).path("id"));
         }
         assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM events WHERE user_id=?", Integer.class, user));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM event_batch_requests WHERE user_id=? AND payload_hash NOT LIKE 'cf1.%'", Integer.class, user));
         long attachment = insertAttachment(user, "agenda.txt", "text/plain");
         var attached = Map.of("title", "附件日程", "start_at", "2027-01-03T10:00:00+08:00", "attachment_ids", List.of(attachment), "reminder_minutes", 15,
                 "recurrence", Map.of("interval", 1, "unit", "week", "end_type", "count", "end_value", 3));
@@ -510,6 +674,11 @@ class BusinessApiIntegrationTest {
         assertEquals(200, created.getStatusCode().value(), created.getBody());
         JsonNode event = json(created);
         long eventId = event.path("id").asLong();
+        var storedEvent = jdbc.queryForMap("SELECT title,notes,place_name,address,latitude,longitude,protected_payload FROM events WHERE id=?", eventId);
+        assertEquals("", storedEvent.get("title")); assertNull(storedEvent.get("notes"));
+        assertNull(storedEvent.get("place_name")); assertNull(storedEvent.get("address"));
+        assertNull(storedEvent.get("latitude")); assertNull(storedEvent.get("longitude"));
+        assertEquals("notes", sensitiveRecords.decryptEvent(firstId, Long.toString(eventId), (String) storedEvent.get("protected_payload")).notes());
         assertEquals("planning", event.path("title").asText());
         assertEquals("week", event.path("recurrence").path("unit").asText());
         assertFalse(event.path("recurrence").has("ignored"));
@@ -650,8 +819,7 @@ class BusinessApiIntegrationTest {
     @Test
     void accountDeletionQueuesAttachmentObjectsBeforeRemovingRows() throws Exception {
         long userId = createUser("13800139105");
-        long eventId = jdbc.queryForObject("INSERT INTO events(user_id,title,start_at,skipped_dates,created_at,updated_at) "
-                + "VALUES (?, 'owned', now(),'[]',now(),now()) RETURNING id", Long.class, userId);
+        long eventId = insertTestEvent(userId, "owned", null, null, "[]");
         insertAttachment(userId, "bound.pdf", "application/pdf", eventId, null);
         insertAttachment(userId, "loose.jpg", "image/jpeg");
         jdbc.update("INSERT INTO attachment_upload_intents(id,user_id,object_key,file_name,content_type,expected_size,expires_at) "
@@ -795,8 +963,7 @@ class BusinessApiIntegrationTest {
         long userId = createUser("13800139102");
         String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
         String longNotes = "x".repeat(6000);
-        jdbc.update("INSERT INTO events(user_id,title,start_at,notes,skipped_dates,created_at,updated_at) VALUES (?, 'legacy', now(), ?, '[]', now(), now())",
-                userId, longNotes);
+        insertTestEvent(userId, "legacy", longNotes, null, "[]");
         ResponseEntity<String> read = get("/events", accessToken);
         assertEquals(200, read.getStatusCode().value(), read.getBody());
         assertEquals(6000, json(read).get(0).path("notes").asText().length());
@@ -865,7 +1032,9 @@ class BusinessApiIntegrationTest {
         ResponseEntity<String> changed = send(HttpMethod.POST, "/auth/phone-change/verify",
                 Map.of("phone", newPhone, "current_code", "111111", "new_code", "222222"), oldToken);
         assertEquals(200, changed.getStatusCode().value(), changed.getBody());
-        assertEquals(newPhone, jdbc.queryForObject("SELECT phone FROM users WHERE id=?", String.class, userId));
+        String encryptedPhone = jdbc.queryForObject("SELECT phone FROM users WHERE id=?", String.class, userId);
+        assertNotEquals(newPhone, encryptedPhone);
+        assertEquals(newPhone, contacts.decryptPhone(userId, encryptedPhone));
         assertEquals(401, get("/todos", oldToken).getStatusCode().value());
 
         String beforeDisable = versionedToken(userId, userTokenVersions.currentVersion(userId));
@@ -912,7 +1081,7 @@ class BusinessApiIntegrationTest {
 
         body.put("recurrence", Map.of("interval", 1, "unit", "day", "end_type", "date", "end_value", "2029-12-31"));
         assertEquals(200, send(HttpMethod.PUT, "/events/" + eventId, body, accessToken).getStatusCode().value());
-        jdbc.update("UPDATE events SET skipped_dates=? WHERE id=?", "[\"2026-12-15\",\"bogus\"]", eventId);
+        jdbc.update("UPDATE events SET skipped_dates=CAST(? AS jsonb) WHERE id=?", "[\"2026-12-15\",\"bogus\"]", eventId);
         assertEquals(200, send(HttpMethod.POST, "/events/" + eventId + "/skip",
                 Map.of("date", "2026-12-20"), accessToken).getStatusCode().value());
         JsonNode normalized = json(get("/events", accessToken)).get(0).path("skipped_dates");
@@ -921,7 +1090,7 @@ class BusinessApiIntegrationTest {
         java.util.List<String> many = new java.util.ArrayList<>();
         LocalDate date = LocalDate.parse("2026-01-01");
         for (int i = 0; i < 500; i++) many.add(date.plusDays(i).toString());
-        jdbc.update("UPDATE events SET skipped_dates=? WHERE id=?", objectMapper.writeValueAsString(many), eventId);
+        jdbc.update("UPDATE events SET skipped_dates=CAST(? AS jsonb) WHERE id=?", objectMapper.writeValueAsString(many), eventId);
         ResponseEntity<String> capped = send(HttpMethod.POST, "/events/" + eventId + "/skip",
                 Map.of("date", "2028-06-01"), accessToken);
         assertEquals(422, capped.getStatusCode().value());
@@ -932,8 +1101,8 @@ class BusinessApiIntegrationTest {
     void otpSendStateAllowsRetryAfterProviderFailureWithoutBypassingCooldown() {
         String ip = "198.51.100.77", subject = "13800139107";
         var first = verificationChallenges.reserve("sms", subject, ip, "123456");
-        assertEquals(429, assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> verificationChallenges.reserve("sms", subject, ip, "654321")).getStatusCode().value());
+        assertEquals(ApiException.Kind.TOO_MANY_REQUESTS, assertThrows(ApiException.class,
+                () -> verificationChallenges.reserve("sms", subject, ip, "654321")).kind());
         verificationChallenges.failSend(first);
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM verification_sends WHERE ip_key=?",
                 Integer.class, verificationChallenges.digest(ip)));
@@ -942,8 +1111,8 @@ class BusinessApiIntegrationTest {
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM verification_sends WHERE ip_key=?",
                 Integer.class, verificationChallenges.digest(ip)),
                 "the failed attempt must keep counting toward the per-IP abuse budget");
-        assertEquals(429, assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> verificationChallenges.reserve("sms", subject, ip, "111111")).getStatusCode().value(),
+        assertEquals(ApiException.Kind.TOO_MANY_REQUESTS, assertThrows(ApiException.class,
+                () -> verificationChallenges.reserve("sms", subject, ip, "111111")).kind(),
                 "a successful retry must keep the 60s cooldown");
     }
 
@@ -997,9 +1166,7 @@ class BusinessApiIntegrationTest {
     void historicalBadRecurrenceRowsRemainReadable() throws Exception {
         long userId = createUser("13800139110");
         String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
-        jdbc.update("INSERT INTO events(user_id,title,start_at,recurrence,skipped_dates,created_at,updated_at) "
-                        + "VALUES (?, 'legacy', '2026-01-03T00:00:00Z', ?, '[\"2026-01-01\",\"bogus\"]', now(), now())",
-                userId, "{\"interval\":1,\"unit\":\"day\",\"end_type\":\"date\",\"end_value\":\"2026-01-01\"}");
+        insertTestEvent(userId, "legacy", null, "{\"interval\":1,\"unit\":\"day\",\"end_type\":\"date\",\"end_value\":\"2026-01-01\"}", "[\"2026-01-01\",\"bogus\"]");
         ResponseEntity<String> response = get("/events", accessToken);
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         assertEquals("legacy", json(response).get(0).path("title").asText());
@@ -1034,11 +1201,16 @@ class BusinessApiIntegrationTest {
         assertEquals(1L, ((Number) jwtDecoder.decode(freshToken).getClaim("ver")).longValue());
         assertEquals(200, get("/admin/me", freshToken).getStatusCode().value());
 
-        // Both version ledgers survive the expiry sweep used by logout.
-        jdbc.update("INSERT INTO revoked_user_tokens(token_hash,expires_at) VALUES ('av:999:1', now()-interval '1 day'),('uv:999:1', now()-interval '1 day')");
+        // Version rows live in their own tables and are not touched by the token expiry sweep.
+        jdbc.update("INSERT INTO revoked_user_tokens(token_hash,expires_at) VALUES ('expired-token-hash', now()-interval '1 day')");
+        jdbc.update("INSERT INTO user_token_versions(user_id,version) VALUES (?, 3) ON CONFLICT (user_id) DO UPDATE SET version=3",
+                createUser("13800139888"));
         authMapper.deleteExpiredTokens();
-        assertEquals(2, jdbc.queryForObject(
-                "SELECT count(*) FROM revoked_user_tokens WHERE token_hash IN ('av:999:1','uv:999:1')", Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM revoked_user_tokens WHERE token_hash='expired-token-hash'", Integer.class));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM user_token_versions WHERE user_id=(SELECT id FROM users WHERE phone_index IS NOT NULL) AND version=3",
+                Integer.class));
     }
 
     private int reserveStatus(CountDownLatch ready, CountDownLatch start, String subject, String ip) throws Exception {
@@ -1047,8 +1219,8 @@ class BusinessApiIntegrationTest {
         try {
             verificationChallenges.reserve("sms", subject, ip, "123456");
             return 200;
-        } catch (org.springframework.web.server.ResponseStatusException exception) {
-            return exception.getStatusCode().value();
+        } catch (ApiException exception) {
+            return new com.chronocloud.chronoflow.web.ApiErrorHandler().api(exception).getStatusCode().value();
         }
     }
 
@@ -1161,8 +1333,28 @@ class BusinessApiIntegrationTest {
     }
 
     private long createUser(String phone) {
-        return jdbc.queryForObject("INSERT INTO users(phone, disabled, created_at) VALUES (?, false, now()) RETURNING id",
-                Long.class, phone);
+        long id = jdbc.queryForObject("SELECT nextval('users_id_seq')", Long.class);
+        jdbc.update("INSERT INTO users(id, phone, phone_index, chronoflow_number, disabled, created_at) VALUES (?, ?, ?, ?, false, now())",
+                id, contacts.encryptPhone(id, phone), contacts.phoneIndex(phone), "test_" + id);
+        jdbc.update("INSERT INTO chronoflow_number_claims(number_key) VALUES (?)", "test_" + id);
+        for (String fragment : contacts.phoneFragments(phone)) {
+            jdbc.update("INSERT INTO user_phone_fragments(user_id,fragment_index) VALUES (?,?)", id, fragment);
+        }
+        return id;
+    }
+
+    private long insertTestTodo(long userId, String title) {
+        long id = jdbc.queryForObject("SELECT nextval('todos_id_seq')", Long.class);
+        String payload = sensitiveRecords.encryptTodo(userId, Long.toString(id), new com.chronocloud.chronoflow.common.security.SensitiveRecordCodec.TodoValues(title, null, null, null));
+        jdbc.update("INSERT INTO todos(id,user_id,title,completed,created_at,protected_payload) VALUES (?,?,'',false,now(),?)", id,userId,payload);
+        return id;
+    }
+
+    private long insertTestEvent(long userId, String title, String notes, String recurrence, String skipped) {
+        long id = jdbc.queryForObject("SELECT nextval('events_id_seq')", Long.class);
+        String payload = sensitiveRecords.encryptEvent(userId, Long.toString(id), new com.chronocloud.chronoflow.common.security.SensitiveRecordCodec.EventValues(title, notes, null, null, null, null));
+        jdbc.update("INSERT INTO events(id,user_id,title,start_at,recurrence,skipped_dates,created_at,updated_at,protected_payload) VALUES (?,?,'',now(),CAST(? AS jsonb),CAST(? AS jsonb),now(),now(),?)", id,userId,recurrence,skipped,payload);
+        return id;
     }
 
     private long createAdmin(String role, Long unused) {

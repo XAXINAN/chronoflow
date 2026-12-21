@@ -6,12 +6,12 @@ import static org.mockito.Mockito.*;
 
 import com.chronocloud.chronoflow.auth.mapper.AuthMapper;
 import com.chronocloud.chronoflow.auth.model.AuthRequests.PasswordLoginRequest;
+import com.chronocloud.chronoflow.common.error.ApiException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.web.server.ResponseStatusException;
 
 class PasswordLoginTest {
     @Test
@@ -19,13 +19,21 @@ class PasswordLoginTest {
         var mapper = mock(AuthMapper.class);
         var encoder = mock(JwtEncoder.class);
         var versions = mock(UserTokenVersions.class);
-        var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class), mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), versions);
+        var contacts = mock(com.chronocloud.chronoflow.common.security.ContactData.class);
+        var passwords = mock(PersonalPasswordService.class);
+        when(contacts.phoneIndex(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contacts.decryptPhone(anyLong(), anyString())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(passwords.authenticateUser(anyString(), anyString(), anyString()))
+                .thenReturn(new PersonalPasswordService.AuthenticatedUser(42, 7));
+        when(mapper.phone(42)).thenReturn("13800138000");
+        var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), versions, contacts, passwords);
         var body = new PasswordLoginRequest("13800138000", "long-password", true, "2026-01");
         when(mapper.findByPhone("13800138000")).thenReturn(new AuthMapper.UserRow(42, "13800138000", false));
         var token = mock(Jwt.class);
         when(token.getTokenValue()).thenReturn("signed-token");
         when(encoder.encode(any())).thenReturn(token);
-        assertEquals("signed-token", service.passwordLogin(body, 42, 7).get("access_token"));
+        assertEquals("signed-token", service.passwordLogin(body, "127.0.0.1").access_token());
         var captor = ArgumentCaptor.forClass(JwtEncoderParameters.class);
         verify(encoder).encode(captor.capture());
         assertEquals(7L, ((Number) captor.getValue().getClaims().getClaim("ver")).longValue());
@@ -38,10 +46,30 @@ class PasswordLoginTest {
     void rejectsDisabledOrChangedAccountBeforeIssuingToken() {
         var mapper = mock(AuthMapper.class);
         var encoder = mock(JwtEncoder.class);
-        var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class), mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(UserTokenVersions.class));
+        var contacts = mock(com.chronocloud.chronoflow.common.security.ContactData.class);
+        var passwords = mock(PersonalPasswordService.class);
+        when(contacts.phoneIndex(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(passwords.authenticateUser(anyString(), anyString(), anyString()))
+                .thenReturn(new PersonalPasswordService.AuthenticatedUser(42, 0));
+        var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class),
+                mock(UserTokenVersions.class), contacts, passwords);
         var body = new PasswordLoginRequest("13800138000", "long-password", true, "2026-01");
         when(mapper.findByPhone("13800138000")).thenReturn(new AuthMapper.UserRow(42, "13800138000", true));
-        assertThrows(ResponseStatusException.class, () -> service.passwordLogin(body, 42, 0));
+        assertThrows(ApiException.class, () -> service.passwordLogin(body, "127.0.0.1"));
         verifyNoInteractions(encoder);
+    }
+
+    @Test
+    void missingConsentNeverChecksPassword() {
+        var mapper = mock(AuthMapper.class);
+        var passwords = mock(PersonalPasswordService.class);
+        var service = new AuthService(mapper, mock(JwtEncoder.class), mock(VerificationChallengeService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class),
+                mock(UserTokenVersions.class), mock(com.chronocloud.chronoflow.common.security.ContactData.class),
+                passwords);
+        var body = new PasswordLoginRequest("13800138000", "long-password", false, "2026-01");
+        assertThrows(ApiException.class, () -> service.passwordLogin(body, "127.0.0.1"));
+        verifyNoInteractions(passwords, mapper);
     }
 }

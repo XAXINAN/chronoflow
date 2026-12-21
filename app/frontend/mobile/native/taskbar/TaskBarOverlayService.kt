@@ -155,7 +155,6 @@ class TaskBarOverlayService : Service() {
     }
 
     private enum class Presentation { FULL, COMPACT }
-    private enum class Scene { UNKNOWN, LAUNCHER, OTHER_APP, OWN_APP }
 
     private var windowManager: WindowManager? = null
     private var rootView: View? = null
@@ -176,16 +175,9 @@ class TaskBarOverlayService : Service() {
     private var presentation = Presentation.FULL
     private var appVisible = false
     private var lifecycleObserved = false
-    private var lastScene = Scene.UNKNOWN
-    private var sceneCheckedAt = 0L
-    private var cachedScene = Scene.UNKNOWN
-    private var taskRemovedAt = 0L
-    private var usageAccessAllowed = false
-    private var usageAccessCheckedAt = 0L
-    private var usageStatsFallbackAt = 0L
+    private val sceneTracker by lazy { TaskBarSceneTracker(this) }
     private var statusBarInsetCache = -1
     private var lastLandscapeTopInset = -1
-    private var launcherPackages: Set<String>? = null
     private var nextContentRefreshAt = 0L
     private var lastNotificationSignature: String? = null
     private var lastRenderSignature: String? = null
@@ -229,7 +221,7 @@ class TaskBarOverlayService : Service() {
         override fun onActivityStarted(activity: Activity) {
             lifecycleObserved = true
             appVisible = true
-            usageAccessCheckedAt = 0L
+            sceneTracker.invalidateUsageAccess()
             render()
         }
         override fun onActivityResumed(activity: Activity) {
@@ -241,14 +233,14 @@ class TaskBarOverlayService : Service() {
         override fun onActivityStopped(activity: Activity) {
             lifecycleObserved = true
             appVisible = false
-            sceneCheckedAt = 0L
+            sceneTracker.invalidateScene()
             handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 120L)
         }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) {
             lifecycleObserved = true
             appVisible = false
-            sceneCheckedAt = 0L
+            sceneTracker.invalidateScene()
             handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 120L)
         }
     }
@@ -258,15 +250,15 @@ class TaskBarOverlayService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
-                    sceneCheckedAt = 0L
-                    usageAccessCheckedAt = 0L
+                    sceneTracker.invalidateScene()
+                    sceneTracker.invalidateUsageAccess()
                     handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 160L)
                 }
                 Intent.ACTION_CONFIGURATION_CHANGED -> {
-                    sceneCheckedAt = 0L
+                    sceneTracker.invalidateScene()
                     statusBarInsetCache = -1
                     lastLandscapeTopInset = -1
-                    launcherPackages = null
+                    sceneTracker.invalidateLaunchers()
                     nextContentRefreshAt = 0L
                     lastRenderSignature = null
                     lastWindowParamsSignature = null
@@ -275,7 +267,7 @@ class TaskBarOverlayService : Service() {
                     handler.postDelayed({ if (active === this@TaskBarOverlayService) render() }, 160L)
                 }
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
-                    sceneCheckedAt = 0L
+                    sceneTracker.invalidateScene()
                     nextContentRefreshAt = 0L
                     lastRenderSignature = null
                     lastNotificationSignature = null
@@ -339,9 +331,9 @@ class TaskBarOverlayService : Service() {
             ACTION_START -> {
                 lifecycleObserved = true
                 appVisible = true
-                usageAccessCheckedAt = 0L
-                sceneCheckedAt = 0L
-                launcherPackages = null
+                sceneTracker.invalidateUsageAccess()
+                sceneTracker.invalidateScene()
+                sceneTracker.invalidateLaunchers()
                 expanded = false
                 cardShowAll = false
                 selectedGroupKey = null
@@ -399,11 +391,9 @@ class TaskBarOverlayService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         lifecycleObserved = true
         appVisible = false
-        sceneCheckedAt = 0L
-        taskRemovedAt = System.currentTimeMillis()
+        sceneTracker.onTaskRemoved()
         // 最近任务划掉后的几百毫秒里，UsageStats 仍可能把本 App 报成前台。
         // 先把场景按桌面处理，让胶囊立即回来，再由下一次查询纠正。
-        cachedScene = Scene.LAUNCHER
         render()
         handler.postDelayed({ if (active === this) render() }, 900L)
         if (canRun(this)) {
@@ -472,10 +462,10 @@ class TaskBarOverlayService : Service() {
         val geometry = geometryKey()
         if (geometry != lastGeometryKey) {
             lastGeometryKey = geometry
-            sceneCheckedAt = 0L
+            sceneTracker.invalidateScene()
             statusBarInsetCache = -1
             lastLandscapeTopInset = -1
-            launcherPackages = null
+            sceneTracker.invalidateLaunchers()
             nextContentRefreshAt = 0L
             lastRenderSignature = null
             lastWindowParamsSignature = null
@@ -492,13 +482,13 @@ class TaskBarOverlayService : Service() {
             hideWindowIfNeeded()
             return
         }
-        val scene = currentScene()
+        val scene = sceneTracker.currentScene()
         if (scene == Scene.OWN_APP) {
             hideWindowIfNeeded()
             return
         }
         val forcedFull = shouldForceFull(now)
-        val desired = if (!forcedFull && scene == Scene.OTHER_APP && hasUsageAccess()) {
+        val desired = if (!forcedFull && scene == Scene.OTHER_APP && sceneTracker.hasUsageAccess()) {
             Presentation.COMPACT
         } else {
             Presentation.FULL
@@ -543,7 +533,7 @@ class TaskBarOverlayService : Service() {
             hideWindowIfNeeded()
             return
         }
-        val scene = sceneHint ?: currentScene()
+        val scene = sceneHint ?: sceneTracker.currentScene()
         if (scene == Scene.OWN_APP) {
             hideWindowIfNeeded()
             return
@@ -553,7 +543,7 @@ class TaskBarOverlayService : Service() {
         } ?: return
 
         val forcedFull = shouldForceFull(now)
-        presentation = if (!forcedFull && scene == Scene.OTHER_APP && hasUsageAccess()) {
+        presentation = if (!forcedFull && scene == Scene.OTHER_APP && sceneTracker.hasUsageAccess()) {
             Presentation.COMPACT
         } else {
             Presentation.FULL
@@ -584,11 +574,11 @@ class TaskBarOverlayService : Service() {
         // 也不会出现「先移除旧窗再加新窗」造成的闪烁或双胶囊残影。
         val compact = presentation == Presentation.COMPACT
         val barWidth = if (compact) {
-            compactBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2)
+            compactBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2)
         } else {
-            collapsedBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2)
+            collapsedBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2)
         }
-        val barHeight = dp(if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
+        val barHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
         val barParams = windowParams().apply {
             width = barWidth
             height = barHeight
@@ -646,10 +636,10 @@ class TaskBarOverlayService : Service() {
         return base.apply {
             y = if (isLandscape()) {
                 // 横屏：卡片紧跟在可见胶囊（安全区 + 2dp）下方 2dp，不压住任务条。
-                landscapeBarTopPx() + dp(FULL_PILL_HEIGHT_DP) + dp(2)
+                landscapeBarTopPx() + TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_PILL_HEIGHT_DP) + TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
             } else {
                 // 竖屏：紧贴在胶囊触摸区下方，保留旧版的 -2dp 贴合。
-                base.y + dp(FULL_TOUCH_TARGET_HEIGHT_DP) - dp(2)
+                base.y + TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_TOUCH_TARGET_HEIGHT_DP) - TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
             }
             width = expandedCardWidth()
             this.height = height
@@ -842,148 +832,6 @@ class TaskBarOverlayService : Service() {
         removeWindow()
     }
 
-    private fun currentScene(): Scene {
-        if (!hasUsageAccess()) return Scene.UNKNOWN
-        val elapsed = SystemClock.elapsedRealtime()
-        if (sceneCheckedAt > 0L && elapsed - sceneCheckedAt < SCENE_CACHE_MS) return cachedScene
-        sceneCheckedAt = elapsed
-        val manager = getSystemService(UsageStatsManager::class.java) ?: return cachedScene
-        val now = System.currentTimeMillis()
-        val events = try {
-            manager.queryEvents(now - USAGE_LOOKBACK_MS, now)
-        } catch (_: Throwable) {
-            null
-        } ?: return cachedScene
-        val event = UsageEvents.Event()
-        var foreground: String? = null
-        var sawActivityEvent = false
-        val resumed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            UsageEvents.Event.ACTIVITY_RESUMED
-        } else {
-            @Suppress("DEPRECATION")
-            UsageEvents.Event.MOVE_TO_FOREGROUND
-        }
-        val paused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            UsageEvents.Event.ACTIVITY_PAUSED
-        } else {
-            @Suppress("DEPRECATION")
-            UsageEvents.Event.MOVE_TO_BACKGROUND
-        }
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            when (event.eventType) {
-                resumed -> {
-                    if (isSystemUiPackage(event.packageName)) continue
-                    foreground = event.packageName
-                    sawActivityEvent = true
-                }
-                paused -> {
-                    if (event.packageName == foreground) {
-                        foreground = null
-                        sawActivityEvent = true
-                    }
-                }
-            }
-        }
-        if (foreground == null && sawActivityEvent) {
-            // 旧前台已暂停但新页面尚未上报：按未知处理并保持完整胶囊，
-            // 不能一直沿用 OTHER_APP 让细条卡住。
-            return rememberScene(Scene.UNKNOWN)
-        }
-        // 用户可能已经在同一个 App 停留超过 30 秒，这段时间不会再产生切换事件。
-        // 保留最近一次可靠场景；只有完全未知时才低频查一次统计兜底。
-        if (foreground == null && cachedScene == Scene.UNKNOWN &&
-            (usageStatsFallbackAt == 0L || elapsed - usageStatsFallbackAt >= USAGE_STATS_FALLBACK_INTERVAL_MS)) {
-            usageStatsFallbackAt = elapsed
-            val stats = try {
-                manager.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY,
-                    now - 24 * 60 * 60 * 1000L,
-                    now,
-                )
-            } catch (_: Throwable) {
-                null
-            }
-            foreground = stats
-                ?.asSequence()
-                ?.filterNot { isSystemUiPackage(it.packageName) }
-                ?.maxByOrNull { it.lastTimeUsed }
-                ?.packageName
-        }
-        if (foreground == null) return cachedScene
-        val scene = when {
-            foreground == packageName && now - taskRemovedAt < 5_000L -> Scene.LAUNCHER
-            foreground == packageName -> Scene.OWN_APP
-            isLauncherPackage(foreground) -> Scene.LAUNCHER
-            else -> Scene.OTHER_APP
-        }
-        return rememberScene(scene)
-    }
-
-    private fun rememberScene(scene: Scene): Scene {
-        if (scene != lastScene) {
-            lastScene = scene
-            Log.d(TAG, "前台场景=$scene")
-        }
-        cachedScene = scene
-        return scene
-    }
-
-    private fun isLauncherPackage(value: String): Boolean {
-        val packages = launcherPackages ?: resolveLauncherPackages().also { launcherPackages = it }
-        return value in packages || value == "com.miui.home" || value.contains("launcher", ignoreCase = true)
-    }
-
-    private fun resolveLauncherPackages(): Set<String> {
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val packages = mutableSetOf<String>()
-        packageManager.queryIntentActivities(home, 0).forEach { info ->
-            val activity = info.activityInfo ?: return@forEach
-            // 系统的 FallbackHome 归属 com.android.settings，但它不是桌面；把它算作桌面会导致
-            // 设置页被误判成桌面场景而显示完整胶囊/细条。
-            if (activity.name.endsWith("FallbackHome")) return@forEach
-            packages.add(activity.packageName)
-        }
-        val resolved = packageManager.resolveActivity(home, 0)?.activityInfo
-        if (resolved != null && !resolved.name.endsWith("FallbackHome")) {
-            packages.add(resolved.packageName)
-        }
-        return packages
-    }
-
-    private fun isSystemUiPackage(value: String): Boolean =
-        value == "com.android.systemui" || value == "android" || value.contains("permissioncontroller")
-
-    private fun hasUsageAccess(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (usageAccessCheckedAt > 0L && now - usageAccessCheckedAt < USAGE_ACCESS_CACHE_MS) {
-            return usageAccessAllowed
-        }
-        val appOps = getSystemService(AppOpsManager::class.java)
-        val allowed = if (appOps == null) {
-            false
-        } else {
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    packageName,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    packageName,
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        }
-        usageAccessAllowed = allowed
-        usageAccessCheckedAt = now
-        return allowed
-    }
-
     private fun buildBar(snapshot: TaskBarModel.Snapshot): View =
         buildBarInto(LinearLayout(this), snapshot)
 
@@ -1004,8 +852,8 @@ class TaskBarOverlayService : Service() {
             root.addView(
                 buildCompactBar(snapshot),
                 LinearLayout.LayoutParams(
-                    compactBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2),
-                    dp(COMPACT_TOUCH_TARGET_HEIGHT_DP),
+                    compactBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2),
+                    TaskBarDrawing.dp(this@TaskBarOverlayService, COMPACT_TOUCH_TARGET_HEIGHT_DP),
                 ).apply { gravity = rootBarGravity() },
             )
             return root
@@ -1013,8 +861,8 @@ class TaskBarOverlayService : Service() {
         root.addView(
             buildCollapsedBar(snapshot),
             LinearLayout.LayoutParams(
-                collapsedBarWidth() + dp(HORIZONTAL_TOUCH_PADDING_DP * 2),
-                dp(FULL_TOUCH_TARGET_HEIGHT_DP),
+                collapsedBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2),
+                TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_TOUCH_TARGET_HEIGHT_DP),
             ).apply { gravity = rootBarGravity() },
         )
         return root
@@ -1028,8 +876,8 @@ class TaskBarOverlayService : Service() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(HORIZONTAL_TOUCH_PADDING_DP), 0, dp(HORIZONTAL_TOUCH_PADDING_DP), 0)
-            background = rounded(COLOR_INK, 13f)
+            setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP), 0)
+            background = TaskBarDrawing.rounded(this@TaskBarOverlayService, COLOR_INK, 13f)
             isClickable = true
         }
         val colorBar = distribution(
@@ -1045,10 +893,10 @@ class TaskBarOverlayService : Service() {
         pill.setOnTouchListener(gesture)
         touch.addView(
             pill,
-            FrameLayout.LayoutParams(collapsedBarWidth(), dp(FULL_PILL_HEIGHT_DP), pillGravity()),
+            FrameLayout.LayoutParams(collapsedBarWidth(), TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_PILL_HEIGHT_DP), pillGravity()),
         )
         val confirmingStop = isStopConfirmArmed()
-        val brand = label(
+        val brand = TaskBarDrawing.label(this@TaskBarOverlayService, 
             if (confirmingStop) "再滑一次关闭" else "时纪流",
             if (confirmingStop) 9f else 10f,
             if (confirmingStop) 0xFFFFD27A.toInt() else 0xFFFFFFFF.toInt(),
@@ -1061,12 +909,12 @@ class TaskBarOverlayService : Service() {
         pill.addView(brand)
         pill.addView(
             colorBar,
-            LinearLayout.LayoutParams(0, dp(3), 1f).apply {
-                marginStart = dp(7)
-                marginEnd = dp(7)
+            LinearLayout.LayoutParams(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 3), 1f).apply {
+                marginStart = TaskBarDrawing.dp(this@TaskBarOverlayService, 7)
+                marginEnd = TaskBarDrawing.dp(this@TaskBarOverlayService, 7)
             },
         )
-        pill.addView(label("${snapshot.total} 项", 10f, 0xE6FFFFFF.toInt(), true))
+        pill.addView(TaskBarDrawing.label(this@TaskBarOverlayService, "${snapshot.total} 项", 10f, 0xE6FFFFFF.toInt(), true))
         return touch
     }
 
@@ -1076,8 +924,8 @@ class TaskBarOverlayService : Service() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), 0, dp(9), 0)
-            background = rounded(0xD925262A.toInt(), 3f)
+            setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 9), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 9), 0)
+            background = TaskBarDrawing.rounded(this@TaskBarOverlayService, 0xD925262A.toInt(), 3f)
         }
         val colorBar = distribution(
             snapshot,
@@ -1087,13 +935,13 @@ class TaskBarOverlayService : Service() {
         )
         row.addView(
             colorBar,
-            LinearLayout.LayoutParams(0, dp(3), 1f),
+            LinearLayout.LayoutParams(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 3), 1f),
         )
         touch.addView(
             row,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(COMPACT_PILL_HEIGHT_DP),
+                TaskBarDrawing.dp(this@TaskBarOverlayService, COMPACT_PILL_HEIGHT_DP),
                 pillGravity(),
             ),
         )
@@ -1107,9 +955,9 @@ class TaskBarOverlayService : Service() {
                 val dy = event.rawY - downY
                 when {
                     // 第一次滑动只提示确认，避免误触把任务条关掉。
-                    dx <= -dp(36) || dy <= -dp(36) -> requestStopBySwipe()
+                    dx <= -TaskBarDrawing.dp(this@TaskBarOverlayService, 36) || dy <= -TaskBarDrawing.dp(this@TaskBarOverlayService, 36) -> requestStopBySwipe()
                     // 轻点先把细条撑成完整胶囊并展开卡片，用户点里面的日程才进 App。
-                    kotlin.math.abs(dx) <= dp(10) && kotlin.math.abs(dy) <= dp(10) -> {
+                    kotlin.math.abs(dx) <= TaskBarDrawing.dp(this@TaskBarOverlayService, 10) && kotlin.math.abs(dy) <= TaskBarDrawing.dp(this@TaskBarOverlayService, 10) -> {
                         clearStopConfirmState()
                         expandFromCompact()
                     }
@@ -1141,9 +989,9 @@ class TaskBarOverlayService : Service() {
             MotionEvent.ACTION_UP -> {
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
-                if ((dx <= -dp(36) && abs(dx) >= abs(dy)) || (dy <= -dp(36) && abs(dy) > abs(dx))) {
+                if ((dx <= -TaskBarDrawing.dp(this@TaskBarOverlayService, 36) && abs(dx) >= abs(dy)) || (dy <= -TaskBarDrawing.dp(this@TaskBarOverlayService, 36) && abs(dy) > abs(dx))) {
                     requestStopBySwipe()
-                } else if (abs(dx) < dp(16) && abs(dy) < dp(16)) {
+                } else if (abs(dx) < TaskBarDrawing.dp(this@TaskBarOverlayService, 16) && abs(dy) < TaskBarDrawing.dp(this@TaskBarOverlayService, 16)) {
                     clearStopConfirmState()
                     if (expanded) collapseOverlay() else expandOverlay()
                 }
@@ -1306,9 +1154,9 @@ class TaskBarOverlayService : Service() {
     private fun buildExpandedCard(snapshot: TaskBarModel.Snapshot): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(13), dp(14), dp(7))
-            background = rounded(0xFFFFFFFF.toInt(), 21f)
-            elevation = dp(6).toFloat()
+            setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 14), TaskBarDrawing.dp(this@TaskBarOverlayService, 13), TaskBarDrawing.dp(this@TaskBarOverlayService, 14), TaskBarDrawing.dp(this@TaskBarOverlayService, 7))
+            background = TaskBarDrawing.rounded(this@TaskBarOverlayService, 0xFFFFFFFF.toInt(), 21f)
+            elevation = TaskBarDrawing.dp(this@TaskBarOverlayService, 6).toFloat()
         }
 
         val visibleGroups = snapshot.groups.filter { it.key != TaskBarModel.UNSCHEDULED && it.count > 0 }
@@ -1322,22 +1170,22 @@ class TaskBarOverlayService : Service() {
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        titles.addView(label("任务总览", 17.5f, 0xFF22241F.toInt(), true))
+        titles.addView(TaskBarDrawing.label(this@TaskBarOverlayService, "任务总览", 17.5f, 0xFF22241F.toInt(), true))
         titles.addView(
-            label(cardSubtitle(snapshot, activeGroup), 11f, 0xFF7F817A.toInt(), false).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, TaskBarFormatters.cardSubtitle(snapshot, activeGroup), 11f, 0xFF7F817A.toInt(), false).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = -dp(2)
+                topMargin = -TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
             },
         )
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (visibleGroups.isNotEmpty()) {
             header.addView(
-                label("收起", 10.5f, 0xFF7F817A.toInt(), false).apply {
+                TaskBarDrawing.label(this@TaskBarOverlayService, "收起", 10.5f, 0xFF7F817A.toInt(), false).apply {
                     gravity = Gravity.CENTER
-                    setPadding(dp(8), dp(2), 0, dp(2))
+                    setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 8), TaskBarDrawing.dp(this@TaskBarOverlayService, 2), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 2))
                     isClickable = true
                     contentDescription = "收起任务总览"
                     setOnClickListener { collapseOverlay() }
@@ -1351,7 +1199,7 @@ class TaskBarOverlayService : Service() {
             card.addView(
                 buildPendingBanner(pendingCount),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(6)
+                    topMargin = TaskBarDrawing.dp(this@TaskBarOverlayService, 6)
                 },
             )
         }
@@ -1360,15 +1208,15 @@ class TaskBarOverlayService : Service() {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(14), 0, dp(12))
+                setPadding(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 14), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 12))
             }
             empty.addView(ImageView(this).apply {
                 setImageResource(R.drawable.chrono_empty_tasks)
                 contentDescription = null
-            }, LinearLayout.LayoutParams(dp(24), dp(24)))
-            empty.addView(label(if (pendingCount > 0) "等待同步" else "暂无日程和待办", 11.5f, COLOR_MUTED, false).apply {
+            }, LinearLayout.LayoutParams(TaskBarDrawing.dp(this@TaskBarOverlayService, 24), TaskBarDrawing.dp(this@TaskBarOverlayService, 24)))
+            empty.addView(TaskBarDrawing.label(this@TaskBarOverlayService, if (pendingCount > 0) "等待同步" else "暂无日程和待办", 11.5f, COLOR_MUTED, false).apply {
                 gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(7) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = TaskBarDrawing.dp(this@TaskBarOverlayService, 7) })
             card.addView(empty, LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             return card
         }
@@ -1378,34 +1226,34 @@ class TaskBarOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val denseChips = visibleGroups.size >= 5
-        val chipHeight = dp(30)
-        val chipGap = dp(4)
+        val chipHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, 30)
+        val chipGap = TaskBarDrawing.dp(this@TaskBarOverlayService, 4)
         val chipLabelSize = if (denseChips) 11f else 12f
         val chipCountSize = if (denseChips) 9.5f else 10.5f
-        val chipDotSize = if (denseChips) dp(7) else dp(8)
+        val chipDotSize = if (denseChips) TaskBarDrawing.dp(this@TaskBarOverlayService, 7) else TaskBarDrawing.dp(this@TaskBarOverlayService, 8)
         visibleGroups.forEachIndexed { index, group ->
             val active = group.key == activeGroup?.key
-            val soft = blend(group.color, 0xFFFFFFFF.toInt(), 0.84f)
+            val soft = TaskBarDrawing.blend(group.color, 0xFFFFFFFF.toInt(), 0.84f)
             val chip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 0)
-                background = rounded(soft, 8f).apply {
-                    if (active) setStroke(dp(1), 0x1F000000)
+                background = TaskBarDrawing.rounded(this@TaskBarOverlayService, soft, 8f).apply {
+                    if (active) setStroke(TaskBarDrawing.dp(this@TaskBarOverlayService, 1), 0x1F000000)
                 }
                 isClickable = true
                 contentDescription = "${group.label} ${group.count} 项"
                 setOnClickListener { selectGroup(group.key) }
             }
             chip.addView(
-                View(this).apply { background = oval(group.color) },
-                LinearLayout.LayoutParams(chipDotSize, chipDotSize).apply { marginEnd = dp(3) },
+                View(this).apply { background = TaskBarDrawing.oval(group.color) },
+                LinearLayout.LayoutParams(chipDotSize, chipDotSize).apply { marginEnd = TaskBarDrawing.dp(this@TaskBarOverlayService, 3) },
             )
-            chip.addView(label(group.label, chipLabelSize, group.textColor, true).apply { maxLines = 1 })
+            chip.addView(TaskBarDrawing.label(this@TaskBarOverlayService, group.label, chipLabelSize, group.textColor, true).apply { maxLines = 1 })
             chip.addView(
-                label(group.count.toString(), chipCountSize, group.textColor, true).apply {
+                TaskBarDrawing.label(this@TaskBarOverlayService, group.count.toString(), chipCountSize, group.textColor, true).apply {
                     maxLines = 1
-                    setPadding(dp(3), 0, 0, 0)
+                    setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 3), 0, 0, 0)
                 },
             )
             val chipParams = LinearLayout.LayoutParams(0, chipHeight, 1f).apply {
@@ -1416,7 +1264,7 @@ class TaskBarOverlayService : Service() {
         card.addView(
             chips,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, chipHeight).apply {
-                topMargin = dp(4)
+                topMargin = TaskBarDrawing.dp(this@TaskBarOverlayService, 4)
             },
         )
 
@@ -1432,16 +1280,16 @@ class TaskBarOverlayService : Service() {
                 if (index > 0) {
                     rows.addView(
                         View(this).apply { setBackgroundColor(0xFFEFEFE9.toInt()) },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)),
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, TaskBarDrawing.dp(this@TaskBarOverlayService, 1)),
                     )
                 }
                 rows.addView(buildTaskRow(item, group.color, group.textColor))
             }
             if (!cardShowAll && rowEntries.size > CARD_ROW_LIMIT) {
                 rows.addView(
-                    label("查看更多 · 还有 ${rowEntries.size - CARD_ROW_LIMIT} 项", 10f, 0xFF176A51.toInt(), true).apply {
+                    TaskBarDrawing.label(this@TaskBarOverlayService, "查看更多 · 还有 ${rowEntries.size - CARD_ROW_LIMIT} 项", 10f, 0xFF176A51.toInt(), true).apply {
                         gravity = Gravity.CENTER
-                        setPadding(0, dp(5), 0, dp(2))
+                        setPadding(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 2))
                         isClickable = true
                         setOnClickListener {
                             cardShowAll = true
@@ -1454,9 +1302,9 @@ class TaskBarOverlayService : Service() {
                 )
             } else if (cardShowAll && rowEntries.size > CARD_ROW_LIMIT_EXPANDED) {
                 rows.addView(
-                    label("其余 ${rowEntries.size - CARD_ROW_LIMIT_EXPANDED} 项 · 打开时纪流", 10f, 0xFF7F817A.toInt(), true).apply {
+                    TaskBarDrawing.label(this@TaskBarOverlayService, "其余 ${rowEntries.size - CARD_ROW_LIMIT_EXPANDED} 项 · 打开时纪流", 10f, 0xFF7F817A.toInt(), true).apply {
                         gravity = Gravity.CENTER
-                        setPadding(0, dp(5), 0, dp(2))
+                        setPadding(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 2))
                         isClickable = true
                         setOnClickListener {
                             openApp(rowEntries.drop(CARD_ROW_LIMIT_EXPANDED).firstOrNull()?.first ?: rowEntries.first().first)
@@ -1468,7 +1316,7 @@ class TaskBarOverlayService : Service() {
             card.addView(
                 rows,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(2)
+                    topMargin = TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
                 },
             )
         }
@@ -1479,19 +1327,19 @@ class TaskBarOverlayService : Service() {
         val banner = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(5), dp(6), dp(5))
-            background = rounded(0xFFFFF4D9.toInt(), 9f)
+            setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 9), TaskBarDrawing.dp(this@TaskBarOverlayService, 5), TaskBarDrawing.dp(this@TaskBarOverlayService, 6), TaskBarDrawing.dp(this@TaskBarOverlayService, 5))
+            background = TaskBarDrawing.rounded(this@TaskBarOverlayService, 0xFFFFF4D9.toInt(), 9f)
         }
         banner.addView(
-            label("已勾选 $count 项 · 待回到时纪流同步", 10f, 0xFF7A5A00.toInt(), true).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, "已勾选 $count 项 · 待回到时纪流同步", 10f, 0xFF7A5A00.toInt(), true).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         banner.addView(
-            label("撤销", 10.5f, 0xFF176A51.toInt(), true).apply {
-                setPadding(dp(10), dp(3), dp(6), dp(3))
+            TaskBarDrawing.label(this@TaskBarOverlayService, "撤销", 10.5f, 0xFF176A51.toInt(), true).apply {
+                setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 10), TaskBarDrawing.dp(this@TaskBarOverlayService, 3), TaskBarDrawing.dp(this@TaskBarOverlayService, 6), TaskBarDrawing.dp(this@TaskBarOverlayService, 3))
                 isClickable = true
                 contentDescription = "撤销最近一次勾选"
                 setOnClickListener { undoLastPending() }
@@ -1507,48 +1355,22 @@ class TaskBarOverlayService : Service() {
         renderFromOverlay()
     }
 
-    private fun cardSubtitle(
-        snapshot: TaskBarModel.Snapshot,
-        group: TaskBarModel.Group?,
-        now: Long = System.currentTimeMillis(),
-    ): String {
-        val items = group?.items ?: snapshot.groups
-            .filter { it.key != TaskBarModel.UNSCHEDULED }
-            .flatMap { it.items }
-        if (items.isEmpty()) return ""
-        val today = items.count { isSameLocalDay(it.at, now) }
-        val prefix = group?.let { "${it.label} · " }.orEmpty()
-        return if (today > 0) {
-            "${prefix}$today 项今日截止 · 共 ${items.size} 项"
-        } else {
-            "${prefix}共 ${items.size} 项待处理"
-        }
-    }
-
-    private fun isSameLocalDay(at: Long?, now: Long): Boolean {
-        if (at == null) return false
-        val left = Calendar.getInstance().apply { timeInMillis = at }
-        val right = Calendar.getInstance().apply { timeInMillis = now }
-        return left.get(Calendar.YEAR) == right.get(Calendar.YEAR) &&
-            left.get(Calendar.DAY_OF_YEAR) == right.get(Calendar.DAY_OF_YEAR)
-    }
-
     private fun buildTaskRow(item: TaskBarModel.Item, color: Int, textColor: Int): View {
         val kindLabel = if (item.kind == "event") "日程" else "待办"
-        val soft = blend(color, 0xFFFFFFFF.toInt(), 0.84f)
+        val soft = TaskBarDrawing.blend(color, 0xFFFFFFFF.toInt(), 0.84f)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(46)
+            minimumHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, 46)
             setPadding(0, 0, 0, 0)
             isClickable = true
             contentDescription = "打开$kindLabel ${item.title}"
             setOnClickListener { openApp(item) }
         }
         row.addView(
-            View(this).apply { background = rounded(color, 2f) },
-            LinearLayout.LayoutParams(dp(4), dp(31)).apply {
-                marginEnd = dp(9)
+            View(this).apply { background = TaskBarDrawing.rounded(this@TaskBarOverlayService, color, 2f) },
+            LinearLayout.LayoutParams(TaskBarDrawing.dp(this@TaskBarOverlayService, 4), TaskBarDrawing.dp(this@TaskBarOverlayService, 31)).apply {
+                marginEnd = TaskBarDrawing.dp(this@TaskBarOverlayService, 9)
             },
         )
         val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1557,7 +1379,7 @@ class TaskBarOverlayService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         title.addView(
-            label(item.title, 13.5f, 0xFF20231F.toInt(), true).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, item.title, 13.5f, 0xFF20231F.toInt(), true).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             },
@@ -1568,23 +1390,23 @@ class TaskBarOverlayService : Service() {
         val subtitle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, 0)
+            setPadding(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 2), 0, 0)
         }
         subtitle.addView(
-            label(kindLabel, 9.5f, textColor, true).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, kindLabel, 9.5f, textColor, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(5), 0, dp(5), 0)
-                background = rounded(soft, 4f)
+                setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0)
+                background = TaskBarDrawing.rounded(this@TaskBarOverlayService, soft, 4f)
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(16)),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, TaskBarDrawing.dp(this@TaskBarOverlayService, 16)),
         )
         subtitle.addView(
-            label(TaskBarModel.formatWhen(item.at), 10f, textColor, false).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, TaskBarModel.formatWhen(item.at), 10f, textColor, false).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(4)
+                marginStart = TaskBarDrawing.dp(this@TaskBarOverlayService, 4)
             },
         )
         text.addView(subtitle, LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1605,19 +1427,19 @@ class TaskBarOverlayService : Service() {
                 }
             }
             complete.addView(
-                View(this).apply { background = circleOutline(textColor) },
-                FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER),
+                View(this).apply { background = TaskBarDrawing.circleOutline(this@TaskBarOverlayService, textColor) },
+                FrameLayout.LayoutParams(TaskBarDrawing.dp(this@TaskBarOverlayService, 25), TaskBarDrawing.dp(this@TaskBarOverlayService, 25), Gravity.CENTER),
             )
-            actions.addView(complete, LinearLayout.LayoutParams(dp(32), dp(46)))
+            actions.addView(complete, LinearLayout.LayoutParams(TaskBarDrawing.dp(this@TaskBarOverlayService, 32), TaskBarDrawing.dp(this@TaskBarOverlayService, 46)))
         }
         actions.addView(
-            label("›", 20f, 0xFFAAACA5.toInt(), false).apply {
+            TaskBarDrawing.label(this@TaskBarOverlayService, "›", 20f, 0xFFAAACA5.toInt(), false).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 contentDescription = "打开$kindLabel ${item.title}"
                 setOnClickListener { openApp(item) }
             },
-            LinearLayout.LayoutParams(dp(24), dp(46)),
+            LinearLayout.LayoutParams(TaskBarDrawing.dp(this@TaskBarOverlayService, 24), TaskBarDrawing.dp(this@TaskBarOverlayService, 46)),
         )
         row.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return row
@@ -1672,7 +1494,7 @@ class TaskBarOverlayService : Service() {
                 width = width.toFloat(),
                 height = height.toFloat(),
                 trackColor = trackColor,
-                gapPx = dp(gapDp).toFloat(),
+                gapPx = TaskBarDrawing.dp(this@TaskBarOverlayService, gapDp).toFloat(),
             )
         }
     }
@@ -1702,7 +1524,7 @@ class TaskBarOverlayService : Service() {
         val widths = TaskBarModel.segmentWidths(
             filled.map { it.count },
             usable,
-            dp(MIN_SEGMENT_WIDTH_DP).toFloat(),
+            TaskBarDrawing.dp(this@TaskBarOverlayService, MIN_SEGMENT_WIDTH_DP).toFloat(),
         )
         var left = 0f
         filled.forEachIndexed { index, group ->
@@ -1780,24 +1602,24 @@ class TaskBarOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             val compact = presentation == Presentation.COMPACT
-            val touchHeight = dp(if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
-            val pillHeight = dp(if (compact) COMPACT_PILL_HEIGHT_DP else FULL_PILL_HEIGHT_DP)
+            val touchHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
+            val pillHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, if (compact) COMPACT_PILL_HEIGHT_DP else FULL_PILL_HEIGHT_DP)
             if (isLandscape()) {
                 // 横屏：可见条顶部 = 当前可见顶部安全区 + 2dp；窗口 y 直接等于可见条顶部，
                 // 触摸区向下保留 48dp / 40dp。
                 val top = landscapeTopInsetPx()
                 lastLandscapeTopInset = top
-                y = top + dp(2)
+                y = top + TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
             } else {
                 val touchPadding = (touchHeight - pillHeight) / 2
                 val topInset = statusBarInsetPx()
                 val pillTop = if (compact) {
                     // 细条贴着状态栏底边（可调 COMPACT_PILL_TOP_GAP_DP）：状态栏窗口更靠上，
                     // 顶进状态栏太多会点不到，所以只允许小幅度上移。
-                    topInset + dp(COMPACT_PILL_TOP_GAP_DP)
+                    topInset + TaskBarDrawing.dp(this@TaskBarOverlayService, COMPACT_PILL_TOP_GAP_DP)
                 } else {
                     // 桌面完整胶囊落在状态栏下方，和旧版位置一致。
-                    topInset + dp(FULL_PILL_TOP_GAP_DP)
+                    topInset + TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_PILL_TOP_GAP_DP)
                 }
                 y = (pillTop - touchPadding).coerceAtLeast(0)
             }
@@ -1852,10 +1674,10 @@ class TaskBarOverlayService : Service() {
         }
         // Android 10 以下：横屏状态栏高度，没有则按 24dp 兜底。
         val id = resources.getIdentifier("status_bar_height_landscape", "dimen", "android")
-        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+        return if (id > 0) resources.getDimensionPixelSize(id) else TaskBarDrawing.dp(this@TaskBarOverlayService, 24)
     }
 
-    private fun landscapeBarTopPx(): Int = landscapeTopInsetPx() + dp(2)
+    private fun landscapeBarTopPx(): Int = landscapeTopInsetPx() + TaskBarDrawing.dp(this@TaskBarOverlayService, 2)
 
     private fun currentVisibleTopInsetPx(): Int =
         if (isLandscape()) landscapeTopInsetPx() else statusBarInsetPx()
@@ -1865,7 +1687,7 @@ class TaskBarOverlayService : Service() {
         // 悬浮窗里 currentWindowMetrics 的 insets 往往不含状态栏（实测只有 38px），
         // 以 status_bar_height 为基准、insets 只用来取更大值，避免细条压在状态栏下面点不到。
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        val fallback = if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+        val fallback = if (id > 0) resources.getDimensionPixelSize(id) else TaskBarDrawing.dp(this@TaskBarOverlayService, 24)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val manager = getSystemService(WindowManager::class.java)
             val top = manager?.currentWindowMetrics?.windowInsets
@@ -1880,62 +1702,21 @@ class TaskBarOverlayService : Service() {
 
     private fun collapsedBarWidth(): Int {
         val screenWidth = windowWidthPx()
-        val available = screenWidth - dp(128)
+        val available = screenWidth - TaskBarDrawing.dp(this@TaskBarOverlayService, 128)
         val desired = (screenWidth * 0.40f).roundToInt()
-        return desired.coerceAtMost(available).coerceIn(dp(132), dp(176))
+        return desired.coerceAtMost(available).coerceIn(TaskBarDrawing.dp(this@TaskBarOverlayService, 132), TaskBarDrawing.dp(this@TaskBarOverlayService, 176))
     }
 
     private fun compactBarWidth(): Int {
         val screenWidth = windowWidthPx()
         val desired = (screenWidth * 0.26f).roundToInt()
-        return desired.coerceIn(dp(88), dp(112))
+        return desired.coerceIn(TaskBarDrawing.dp(this@TaskBarOverlayService, 88), TaskBarDrawing.dp(this@TaskBarOverlayService, 112))
     }
 
     private fun expandedCardWidth(): Int {
         val width = windowWidthPx()
-        return (width - dp(24)).coerceAtMost(dp(420)).coerceAtLeast(dp(260))
+        return (width - TaskBarDrawing.dp(this@TaskBarOverlayService, 24)).coerceAtMost(TaskBarDrawing.dp(this@TaskBarOverlayService, 420)).coerceAtLeast(TaskBarDrawing.dp(this@TaskBarOverlayService, 260))
     }
-
-    private fun label(value: String, sizeSp: Float, color: Int, bold: Boolean): TextView =
-        TextView(this).apply {
-            text = value
-            setTextColor(color)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            includeFontPadding = false
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-        }
-
-    private fun rounded(color: Int, radiusDp: Float): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        setColor(color)
-        cornerRadius = dp(radiusDp.toInt()).toFloat()
-    }
-
-    private fun oval(color: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(color)
-    }
-
-    private fun circleOutline(color: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(0x00000000)
-        val stroke = (1.5f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-        setStroke(stroke, color)
-    }
-
-    private fun blend(color: Int, white: Int, ratio: Float): Int {
-        val inverse = 1f - ratio
-        val r = ((color shr 16 and 0xFF) * inverse + (white shr 16 and 0xFF) * ratio).roundToInt()
-        val g = ((color shr 8 and 0xFF) * inverse + (white shr 8 and 0xFF) * ratio).roundToInt()
-        val b = ((color and 0xFF) * inverse + (white and 0xFF) * ratio).roundToInt()
-        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-    }
-
-    private fun dp(value: Int): Int = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP,
-        value.toFloat(),
-        resources.displayMetrics,
-    ).roundToInt()
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -2273,7 +2054,7 @@ class TaskBarOverlayService : Service() {
         )
         val cellCount = segIds.size
         val bandCount = bands.size
-        val cellSizes = allocateNotificationCells(bands, cellCount)
+        val cellSizes = TaskBarFormatters.allocateNotificationCells(bands, cellCount)
         var bandIndex = 0
         var boundary = cellSizes.firstOrNull()?.coerceAtLeast(1) ?: cellCount
         for (cell in 0 until cellCount) {
@@ -2304,7 +2085,7 @@ class TaskBarOverlayService : Service() {
             for (index in 1 until chipIds.size) {
                 card.setViewVisibility(chipIds[index], View.GONE)
             }
-            val summary = compactTaskSummary(selected)
+            val summary = TaskBarFormatters.compactTaskSummary(selected)
             card.setViewVisibility(chipIds[0], View.VISIBLE)
             card.setTextViewText(chipIds[0], summary)
             card.setTextColor(chipIds[0], selected?.textColor ?: COLOR_MUTED)
@@ -2343,8 +2124,8 @@ class TaskBarOverlayService : Service() {
             }
             card.setViewVisibility(rowIds[index], View.VISIBLE)
             card.setInt(stripeIds[index], "setBackgroundColor", selected?.color ?: COLOR_INK)
-            card.setTextViewText(titleIds[index], notificationTitle(item))
-            card.setTextViewText(subtitleIds[index], notificationSubtitle(item))
+            card.setTextViewText(titleIds[index], TaskBarFormatters.notificationTitle(item))
+            card.setTextViewText(subtitleIds[index], TaskBarFormatters.notificationSubtitle(item))
             card.setTextColor(subtitleIds[index], selected?.textColor ?: COLOR_MUTED)
             val open = activityPendingIntent(item, 73160 + index)
             if (item.kind == "todo" && item.canComplete) {
@@ -2384,52 +2165,6 @@ class TaskBarOverlayService : Service() {
             }
         }
         return card
-    }
-
-    /** 通知栏的 24 个等宽小格按数量分配，每个非空分组至少保留 2 格（空间不足时 1 格）。 */
-    private fun allocateNotificationCells(bands: List<TaskBarModel.Group>, totalCells: Int): IntArray {
-        if (bands.isEmpty() || totalCells <= 0) return IntArray(0)
-        val minimum = if (bands.size * 2 <= totalCells) 2 else 1
-        val widths = TaskBarModel.segmentWidths(
-            bands.map { it.count },
-            totalCells.toFloat(),
-            minimum.toFloat(),
-        )
-        val cells = IntArray(bands.size)
-        var cumulative = 0f
-        var previous = 0
-        for (index in bands.indices) {
-            cumulative += widths.getOrElse(index) { 0f }
-            val remaining = bands.lastIndex - index
-            val end = if (index == bands.lastIndex) {
-                totalCells
-            } else {
-                cumulative.roundToInt().coerceIn(previous + 1, totalCells - remaining)
-            }
-            cells[index] = (end - previous).coerceAtLeast(1)
-            previous = end
-        }
-        val sum = cells.sum()
-        if (sum != totalCells) cells[cells.lastIndex] += totalCells - sum
-        return cells
-    }
-
-    /** 折叠/锁屏卡片的一行任务摘要：只显示当前选中颜色的事项标题。 */
-    private fun compactTaskSummary(group: TaskBarModel.Group?): String {
-        val items = group?.items.orEmpty()
-        if (items.isEmpty()) return "这个时间段没有事项"
-        val titles = items.take(2).joinToString("、") { notificationTitle(it) }
-        val suffix = if (items.size > 2) " 等${items.size}项" else ""
-        val prefix = group?.label?.let { "$it · " }.orEmpty()
-        return prefix + titles + suffix
-    }
-
-    private fun notificationTitle(item: TaskBarModel.Item): String =
-        item.title
-
-    private fun notificationSubtitle(item: TaskBarModel.Item): String {
-        val kindLabel = if (item.kind == "event") "日程" else "待办"
-        return "$kindLabel · ${TaskBarModel.formatWhen(item.at)}"
     }
 
     private fun completionIntent(item: TaskBarModel.Item, requestCode: Int): PendingIntent =

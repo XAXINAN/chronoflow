@@ -29,8 +29,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.equals("/admin/login") || !(path.startsWith("/admin/")
-                || path.startsWith("/platform/"));
+        return RoutePolicy.isAdminLogin(path) || !RoutePolicy.isAdminPath(path);
     }
 
     @Override
@@ -38,7 +37,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            UserAuthFilter.writeError(response, 401, "Missing bearer token");
+            UserAuthFilter.writeError(response, 401, "Missing bearer token", "unauthenticated");
             return;
         }
         String raw = header.substring(7);
@@ -65,7 +64,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 return;
             }
             if (!"super_admin".equals(account.role())) {
-                UserAuthFilter.writeError(response, 403, "当前账号没有管理权限");
+                UserAuthFilter.writeError(response, 403, "当前账号没有管理权限", "forbidden");
                 return;
             }
             Boolean disabled = mapper.adminDisabled(id);
@@ -74,7 +73,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 return;
             }
             if (disabled) {
-                UserAuthFilter.writeError(response, 403, "管理员账号已停用");
+                UserAuthFilter.writeError(response, 403, "管理员账号已停用", "account_disabled");
                 return;
             }
             if (tokenVersion < mapper.adminTokenVersion(id)) {
@@ -85,7 +84,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             }
         } catch (DataAccessException exception) {
             SecurityContextHolder.clearContext();
-            UserAuthFilter.writeError(response, 503, "Authentication temporarily unavailable");
+            UserAuthFilter.writeError(response, 503, "Authentication temporarily unavailable", null);
             return;
         }
         SecurityContextHolder.getContext().setAuthentication(

@@ -1,21 +1,21 @@
 import { type ReactNode } from 'react';
-import { AlertTriangle, LogOut, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, LogOut } from 'lucide-react';
 
-export type NavItem = { id: string; label: string; icon: ReactNode; badge?: number };
+export type NavItem<K extends string = string> = { id: K; label: string; icon: ReactNode; badge?: number };
 
-type Props = {
+type Props<K extends string> = {
   title: string;
   workspaceLabel: string;
   username: string;
   roleLabel: string;
-  nav: NavItem[];
-  active: string;
-  onNavigate: (id: string) => void;
+  nav: readonly NavItem<K>[];
+  active: K;
+  onNavigate: (id: K) => void;
   onLogout: () => void;
   children: ReactNode;
 };
 
-export function WorkspaceShell({ title, workspaceLabel, username, roleLabel, nav, active, onNavigate, onLogout, children }: Props) {
+export function WorkspaceShell<K extends string>({ title, workspaceLabel, username, roleLabel, nav, active, onNavigate, onLogout, children }: Props<K>) {
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="工作台导航">
@@ -64,16 +64,6 @@ export function WorkspaceShell({ title, workspaceLabel, username, roleLabel, nav
   );
 }
 
-export function Metric({ label, value, trend }: { label: string; value: ReactNode; trend?: string }) {
-  return (
-    <div className="metric-card">
-      <span className="metric-icon green"><ShieldCheck size={17} /></span>
-      <div><small>{label}</small><b>{value}</b></div>
-      {trend && <span className="metric-trend">{trend}</span>}
-    </div>
-  );
-}
-
 export function ErrorBar({ message, onClose, onRetry }: { message: string; onClose: () => void; onRetry?: () => void }) {
   if (!message) return null;
   return <div className="alert" role="alert">
@@ -113,29 +103,20 @@ export function StatusPill({ disabled, onText = '正常', offText = '已停用' 
   return <span className={`status ${disabled ? 'disabled' : ''}`}><i aria-hidden="true" />{disabled ? offText : onText}</span>;
 }
 
-/** 骨架屏行，替代整表卸载造成的布局跳动。 */
-export function SkeletonRows({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
-  return <div className="skeleton-table" aria-busy="true" aria-label="加载中">
-    {Array.from({ length: rows }).map((_, rowIndex) => (
-      <div className="skeleton-row" key={rowIndex}>
-        {Array.from({ length: cols }).map((__, colIndex) => <span className="skeleton-cell" key={colIndex} />)}
-      </div>
-    ))}
-  </div>;
-}
-
-export function Pagination({ page, total, pageSize, onChange, unit = '条' }: {
+export function Pagination({ page, total, pageSize, onChange, unit = '条', disabled = false, hideWhenSinglePage = false }: {
   page: number;
   total: number;
   pageSize: number;
   onChange: (page: number) => void;
   unit?: string;
+  disabled?: boolean;
+  hideWhenSinglePage?: boolean;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (total === 0) return null;
+  if (total === 0 || (hideWhenSinglePage && pages <= 1)) return null;
   return <nav className="pagination" aria-label="分页">
-    <span>共 {total} {unit} · 第 {page} / {pages} 页</span>
-    <button type="button" className="button ghost" disabled={page <= 1} onClick={() => onChange(page - 1)}>上一页</button>
-    <button type="button" className="button ghost" disabled={page >= pages} onClick={() => onChange(page + 1)}>下一页</button>
+    <span>共 {total} {unit} · 第 {page} 页</span>
+    <button type="button" className="button ghost" disabled={disabled || page <= 1} onClick={() => onChange(page - 1)}>上一页</button>
+    <button type="button" className="button ghost" disabled={disabled || page >= pages} onClick={() => onChange(page + 1)}>下一页</button>
   </nav>;
 }

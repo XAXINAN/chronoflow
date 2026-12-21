@@ -1,8 +1,11 @@
+import * as themeTokens from '../../shared/styles/theme';
+import { surface } from '../../shared/styles/theme';
 import React from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import { accent, ink, line, muted, success } from '../../shared/styles/theme';
+import { accent, ink, line, muted, success, urgencyColors } from '../../shared/styles/theme';
+import { URGENCY_BANDS } from '../../shared/domain/urgency';
 
 type Props = {
   available: boolean;
@@ -24,14 +27,6 @@ type Props = {
   onToggleLockScreenPrivacy: (value: boolean) => Promise<boolean>;
   onRetryPending: () => Promise<void>;
 };
-
-const COLOR_RULES = [
-  { label: '紧急', range: '24 小时内', color: '#D94A3D' },
-  { label: '较急', range: '1–3 天', color: '#EF8A2B' },
-  { label: '近期', range: '3–7 天', color: '#E3B62C' },
-  { label: '计划中', range: '7–30 天', color: '#2E9B79' },
-  { label: '远期', range: '30 天以上', color: '#4F73D9' },
-] as const;
 
 function PermissionRow({ label, granted, onPress, last }: {
   label: string;
@@ -94,8 +89,8 @@ export function TaskBarSettingsScreen(props: Props) {
           value={props.desktopEnabled}
           disabled={!props.available || props.busy || !android}
           onValueChange={value => void props.onToggleDesktop(value)}
-          trackColor={{ false: '#d9dcd6', true: '#9eaaa0' }}
-          thumbColor={props.desktopEnabled ? accent : '#ffffff'}
+          trackColor={{ false: themeTokens.borderSoftGreen, true: themeTokens.textMutedGreen }}
+          thumbColor={props.desktopEnabled ? accent : surface}
           accessibilityLabel="桌面悬浮条开关"
         />
       </View>
@@ -108,8 +103,8 @@ export function TaskBarSettingsScreen(props: Props) {
           value={props.statusEnabled}
           disabled={!props.available || props.busy || !android}
           onValueChange={value => void props.onToggleStatus(value)}
-          trackColor={{ false: '#d9dcd6', true: '#9eaaa0' }}
-          thumbColor={props.statusEnabled ? accent : '#ffffff'}
+          trackColor={{ false: themeTokens.borderSoftGreen, true: themeTokens.textMutedGreen }}
+          thumbColor={props.statusEnabled ? accent : surface}
           accessibilityLabel="状态栏与锁屏开关"
         />
       </View>
@@ -133,19 +128,19 @@ export function TaskBarSettingsScreen(props: Props) {
       accessibilityRole="button"
       accessibilityLabel="重新启动任务条"
     >
-      <MaterialDesignIcons name="restart" size={17} color="#fff" />
+      <MaterialDesignIcons name="restart" size={17} color={themeTokens.surface} />
       <Text style={styles.restartButtonText}>{props.busy ? '正在重启…' : '重新启动任务条'}</Text>
     </Pressable>}
 
     <Text style={styles.sectionTitle}>五色规则</Text>
     <View style={styles.card}>
-      {COLOR_RULES.map((rule, index) => <View
-        key={rule.label}
-        style={[styles.colorRow, index === COLOR_RULES.length - 1 && styles.lastRow]}
+      {URGENCY_BANDS.map((band, index) => <View
+        key={band.id}
+        style={[styles.colorRow, index === URGENCY_BANDS.length - 1 && styles.lastRow]}
       >
-        <View style={[styles.colorDot, { backgroundColor: rule.color }]} />
-        <Text style={styles.colorLabel}>{rule.label}</Text>
-        <Text style={styles.colorRange}>{rule.range}</Text>
+        <View style={[styles.colorDot, { backgroundColor: urgencyColors[band.id] }]} />
+        <Text style={styles.colorLabel}>{band.label}</Text>
+        <Text style={styles.colorRange}>{band.hint}</Text>
       </View>)}
     </View>
 
@@ -179,8 +174,8 @@ export function TaskBarSettingsScreen(props: Props) {
           value={props.lockScreenHideTitles}
           disabled={!props.available || !android || !props.statusEnabled}
           onValueChange={value => void props.onToggleLockScreenPrivacy(value)}
-          trackColor={{ false: '#d9dcd6', true: '#9eaaa0' }}
-          thumbColor={props.lockScreenHideTitles ? accent : '#ffffff'}
+          trackColor={{ false: themeTokens.borderSoftGreen, true: themeTokens.textMutedGreen }}
+          thumbColor={props.lockScreenHideTitles ? accent : surface}
         />
       </View>
     </View>
@@ -190,12 +185,12 @@ export function TaskBarSettingsScreen(props: Props) {
 
 const styles = StyleSheet.create({
   page: { paddingBottom: 28 },
-  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 15, borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: '#fff' },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 15, borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: surface },
   heroTitle: { color: ink, fontSize: 18, fontWeight: '700' },
   heroBody: { color: muted, fontSize: 12, lineHeight: 19, marginTop: 5 },
-  warning: { color: '#9a5b20', backgroundColor: '#fff5e8', borderRadius: 12, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
+  warning: { color: themeTokens.warningText, backgroundColor: themeTokens.warningSoft, borderRadius: 12, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
   sectionTitle: { color: ink, fontSize: 13, fontWeight: '700', marginTop: 22, marginBottom: 9 },
-  card: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
+  card: { backgroundColor: surface, borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
   attentionCard: { marginTop: 12 },
   statusRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, gap: 16 },
   lastRow: { borderBottomWidth: 0 },
@@ -205,25 +200,25 @@ const styles = StyleSheet.create({
   restartButton: { height: 44, marginTop: 10, borderRadius: 14, backgroundColor: accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   restartButtonPressed: { opacity: 0.82 },
   restartButtonBusy: { opacity: 0.55 },
-  restartButtonText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  restartButtonText: { color: surface, fontSize: 13, fontWeight: '700' },
   colorRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, gap: 10 },
   colorDot: { width: 10, height: 10, borderRadius: 5 },
   colorLabel: { color: ink, fontSize: 13, fontWeight: '600', flex: 1 },
   colorRange: { color: muted, fontSize: 12 },
-  caption: { color: '#989d97', fontSize: 10.5, lineHeight: 17, marginTop: 7, paddingHorizontal: 2 },
+  caption: { color: themeTokens.textTertiaryMuted, fontSize: 10.5, lineHeight: 17, marginTop: 7, paddingHorizontal: 2 },
   permissionRow: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, paddingVertical: 9 },
   permissionText: { flex: 1 },
   compactPermissionRow: { minHeight: 52, paddingVertical: 6, justifyContent: 'space-between' },
   permissionLabel: { color: ink, fontSize: 13, fontWeight: '600', flex: 1 },
   permissionHint: { color: muted, fontSize: 10.5, lineHeight: 16, marginTop: 4 },
   permissionButton: { minWidth: 64, height: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
-  permissionButtonGranted: { backgroundColor: '#eef2ed' },
-  permissionButtonText: { color: '#fff', fontSize: 10.5, fontWeight: '700' },
+  permissionButtonGranted: { backgroundColor: themeTokens.surfaceGreenTint5 },
+  permissionButtonText: { color: surface, fontSize: 10.5, fontWeight: '700' },
   permissionButtonTextGranted: { color: success },
   deviceRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
   deviceBrand: { color: ink, fontSize: 12, fontWeight: '600', marginBottom: 3 },
-  devicePath: { color: '#5f665f', fontSize: 11.5, lineHeight: 18 },
-  settingsButton: { height: 44, marginTop: 10, borderRadius: 14, backgroundColor: '#fff', borderWidth: StyleSheet.hairlineWidth, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  devicePath: { color: themeTokens.textOliveDeep, fontSize: 11.5, lineHeight: 18 },
+  settingsButton: { height: 44, marginTop: 10, borderRadius: 14, backgroundColor: surface, borderWidth: StyleSheet.hairlineWidth, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   settingsButtonPressed: { opacity: 0.72 },
   settingsButtonText: { color: ink, fontSize: 13, fontWeight: '600' },
   linkRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

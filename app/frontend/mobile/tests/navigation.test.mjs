@@ -29,6 +29,10 @@ assert.equal(back(navigate(inProfile, { tab: '我的', profileSubpage: '个人�
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '实名认证' }), false, '实名认证只能从个人资料进入');
 const profilePage = navigate(inSettings, { tab: '我的', profileSubpage: '个人资料' });
 assert.equal(canNavigate(profilePage.current, { tab: '我的', profileSubpage: '实名认证' }), true);
+const numberPage = navigate(profilePage, { tab: '我的', profileSubpage: '时纪号修改' });
+assert.equal(routeTitle(numberPage.current), '时纪号修改');
+assert.equal(back(numberPage).current.profileSubpage, '个人资料');
+assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '时纪号修改' }), false);
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '会员' }), false, '设置 不能横跳到 会员');
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '关于' }), true, '设置 → 关于 属于向下进入');
 const deep = navigate(navigate(inSettings, { tab: '我的', profileSubpage: '关于' }), { tab: '我的', profileSubpage: '昵称修改' });

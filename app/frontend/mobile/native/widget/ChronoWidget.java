@@ -115,6 +115,7 @@ public class ChronoWidget extends AppWidgetProvider {
         }
 
         // 日程：未到时间的按时间升序优先，已经过去的排最后；最多显示 3 条。
+        // 排序与展示规则必须与 shared/domain/widgetDisplay.ts 保持一致。
         JSONArray events = snapshot.optJSONArray("events");
         List<JSONObject> futureEvents = new ArrayList<>();
         List<JSONObject> pastEvents = new ArrayList<>();
@@ -190,7 +191,6 @@ public class ChronoWidget extends AppWidgetProvider {
 
     private static int renderEvents(RemoteViews views, List<JSONObject> events, Date now, PendingIntent openApp) {
         int visible = Math.min(events.size(), EVENT_ROWS.length);
-        String todayKey = dayKey(now);
         for (int i = 0; i < EVENT_ROWS.length; i += 1) {
             if (i >= visible) {
                 views.setViewVisibility(EVENT_ROWS[i], View.GONE);
@@ -198,8 +198,7 @@ public class ChronoWidget extends AppWidgetProvider {
             }
             JSONObject event = events.get(i);
             Date at = parseDate(event.optString("at", ""));
-            boolean today = todayKey.equals(dayKey(at));
-            views.setTextViewText(EVENT_TIMES[i], today ? timeLabel(at) : shortDayLabel(at, now));
+            views.setTextViewText(EVENT_TIMES[i], shortDayLabel(at, now));
             views.setTextViewText(EVENT_TITLES[i], event.optString("title", ""));
             views.setViewVisibility(EVENT_ROWS[i], View.VISIBLE);
             views.setOnClickPendingIntent(EVENT_ROWS[i], openApp);
@@ -317,21 +316,27 @@ public class ChronoWidget extends AppWidgetProvider {
         return new SimpleDateFormat("HH:mm", Locale.US).format(date);
     }
 
+    /** 与 shared/domain/widgetDisplay.ts 的 formatWidgetDay 保持一致。 */
     private static String dayLabel(Date date, Date now) {
         String key = dayKey(date);
         if (key.equals(dayKey(now))) return "今天";
-        Date tomorrow = new Date(now.getTime() + 24L * 60 * 60 * 1000);
-        if (key.equals(dayKey(tomorrow))) return "明天";
+        if (key.equals(dayKey(nextLocalDay(now)))) return "明天";
         return new SimpleDateFormat("M月d日", Locale.CHINA).format(date);
     }
 
-    /** 左侧时间列只放短标签；更远的日期用“12/13”。 */
+    /** 左侧时间列：今天只放时间，明天放“明天”，更远的日期用“12/13”。 */
     private static String shortDayLabel(Date date, Date now) {
         String key = dayKey(date);
-        if (key.equals(dayKey(now))) return "今天";
-        Date tomorrow = new Date(now.getTime() + 24L * 60 * 60 * 1000);
-        if (key.equals(dayKey(tomorrow))) return "明天";
+        if (key.equals(dayKey(now))) return timeLabel(date);
+        if (key.equals(dayKey(nextLocalDay(now)))) return "明天";
         return new SimpleDateFormat("M/d", Locale.US).format(date);
+    }
+
+    /** 按本地日历加一天，避免夏令时下 24 小时偏移跨过/回退一天。 */
+    private static Date nextLocalDay(Date date) {
+        java.util.Calendar calendar = calendar(date);
+        calendar.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        return calendar.getTime();
     }
 
     private static String dueLabel(Date date, Date now) {

@@ -4,6 +4,8 @@
 
 Java Maven Wrapper 固定发行包的 SHA-256；升级 Maven 时须从可信来源验证新发行包并同步更新校验值。已有的 Wrapper 缓存不会因配置变化自动重新下载，应按需要独立核验。
 
+Java 启动前需要 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和独立的 `SENSITIVE_CONTACT_INDEX_KEY`，示例见 `app/backend/java/.env.example`。本地开发也需要自己生成独立的 32 字节 Base64 密钥，并在该数据库生命周期内稳定保管；不要提交真实值。修改或丢失密钥会导致既有密文不可读取或索引不可查询，详细迁移与轮换见 [敏感数据加密说明](data-encryption-plan.md)。
+
 ## 快速校验（推荐入口）
 
 前端改动提交前，在**仓库根目录**执行一条命令即可完成全部检查：
@@ -116,6 +118,10 @@ Release 构建会先执行 `expo prebuild --platform android`，再执行 `assem
 cd app/backend/java
 ./mvnw clean test
 ```
+
+迁移和密钥轮换测试还使用 `SENSITIVE_TEST_DATABASE_URL` 指向的独立 PostgreSQL；CI 为此创建临时数据库。未设置该变量时，这几项测试会跳过。每项测试在该数据库内创建并删除随机测试 schema，不要指向生产数据库。
+
+如果本机没有 Docker，可在**一次性的本地测试数据库**上手动初始化当前 `database/schema.sql`，将数据库名设为以 `_test` 结尾，并通过 `CHRONOFLOW_INTEGRATION_JDBC_URL`、`CHRONOFLOW_INTEGRATION_DB_USER`、`CHRONOFLOW_INTEGRATION_DB_PASSWORD` 运行 Java 集成测试；测试会清空其中的业务数据。该 URL 只接受回环地址、以 `_test` 结尾的数据库名，且不接受 URL 参数。不要连接有保留价值的数据库。独立设置 `SENSITIVE_TEST_DATABASE_URL` 以运行迁移和轮换测试。
 
 ### AI 数据库权限
 

@@ -1,3 +1,4 @@
+import * as themeTokens from '../styles/theme';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -38,7 +39,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     overflow: 'hidden',
     borderRadius: 7,
-    backgroundColor: '#eff1ed',
+    backgroundColor: themeTokens.surfaceGreenTint2,
   },
   segment: {
     height: 12,

@@ -2,6 +2,7 @@ package com.chronocloud.chronoflow.auth.security;
 
 import java.io.IOException;
 import com.chronocloud.chronoflow.auth.mapper.AuthenticationMapper;
+import com.chronocloud.chronoflow.web.ErrorResponseWriter;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,10 +29,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.equals("/health") || path.equals("/ready") || path.startsWith("/actuator/")
-                || path.startsWith("/attachments/preview/")
-                || path.equals("/auth/request-code") || path.equals("/auth/verify") || path.equals("/auth/password")
-                || path.startsWith("/admin/") || path.startsWith("/platform/");
+        return RoutePolicy.isPublic(path) || RoutePolicy.isAdminPath(path);
     }
 
     @Override
@@ -39,8 +37,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            if (request.getRequestURI().equals("/app/version")) chain.doFilter(request, response);
-            else writeError(response, 401, "Missing bearer token");
+            writeError(response, 401, "Missing bearer token", "unauthenticated");
             return;
         }
         String token = header.substring(7);
@@ -68,7 +65,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
             if (disabled) {
                 // Report the disabled state first so clients can distinguish a
                 // suspended account from a revoked session.
-                writeError(response, 403, "Account disabled");
+                writeError(response, 403, "Account disabled", "account_disabled");
                 return;
             }
             // Account-level invalidation: tokens older than the current account
@@ -79,7 +76,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
             }
         } catch (DataAccessException exception) {
             SecurityContextHolder.clearContext();
-            writeError(response, 503, "Authentication temporarily unavailable");
+            writeError(response, 503, "Authentication temporarily unavailable", null);
             return;
         }
         var authentication = new UsernamePasswordAuthenticationToken(userId, token, java.util.List.of());
@@ -91,15 +88,10 @@ public class UserAuthFilter extends OncePerRequestFilter {
 
     static void invalidToken(HttpServletResponse response) throws IOException {
         SecurityContextHolder.clearContext();
-        writeError(response, 401, "Invalid token");
+        writeError(response, 401, "Invalid token", "unauthenticated");
     }
 
-    static void writeError(HttpServletResponse response, int status, String detail) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        String code = com.chronocloud.chronoflow.web.ApiErrorHandler.authCode(status, detail);
-        response.getWriter().write(code == null
-                ? "{\"detail\":\"" + detail + "\"}"
-                : "{\"detail\":\"" + detail + "\",\"code\":\"" + code + "\"}");
+    static void writeError(HttpServletResponse response, int status, String detail, String code) throws IOException {
+        ErrorResponseWriter.write(response, status, detail, code);
     }
 }

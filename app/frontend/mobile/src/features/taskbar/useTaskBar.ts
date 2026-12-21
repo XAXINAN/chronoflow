@@ -5,7 +5,9 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import { api, ApiError } from '../../shared/services/api';
+import { ApiError } from '../../shared/services/api';
+import { completeTodo } from '../../shared/services/todos';
+import { TASK_BAR_DESKTOP_KEY, TASK_BAR_ENABLED_KEY, TASK_BAR_STATUS_KEY } from '../../shared/services/storageKeys';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import { buildTaskBarPayload, summarizeTaskBarPayload } from './model';
 import {
@@ -28,9 +30,9 @@ import {
 } from './native';
 import type { PendingTaskBarCompletion } from './native';
 
-const ENABLED_KEY = 'chronoflow-taskbar-enabled-v1';
-const DESKTOP_KEY = 'chronoflow-taskbar-desktop-v1';
-const STATUS_KEY = 'chronoflow-taskbar-status-v1';
+const ENABLED_KEY = TASK_BAR_ENABLED_KEY;
+const DESKTOP_KEY = TASK_BAR_DESKTOP_KEY;
+const STATUS_KEY = TASK_BAR_STATUS_KEY;
 const appEnabledKey = (userId: number) => `${ENABLED_KEY}-${userId}`;
 const appDesktopKey = (userId: number) => `${DESKTOP_KEY}-${userId}`;
 const appStatusKey = (userId: number) => `${STATUS_KEY}-${userId}`;
@@ -184,7 +186,7 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
       for (const item of pending) {
         try {
           if (item.source !== 'personal') { acknowledged.push(item.key); continue; }
-          const updated = await api<TodoItem>(`/todos/${item.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) });
+          const updated = await completeTodo(token, item.id);
           await syncTaskToSystemCalendar(updated);
           acknowledged.push(item.key);
           changed = true;

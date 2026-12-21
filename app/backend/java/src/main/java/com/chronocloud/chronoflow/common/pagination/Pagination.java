@@ -1,9 +1,8 @@
 package com.chronocloud.chronoflow.common.pagination;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Shared pagination for list endpoints that historically returned every row.
@@ -28,11 +27,10 @@ public final class Pagination {
         int size = limit == null ? defaultLimit : limit;
         int start = offset == null ? 0 : offset;
         if (size < 1 || size > maxLimit) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                    "分页数量必须在 1 到 " + maxLimit + " 之间");
+            throw ApiException.unprocessable("分页数量必须在 1 到 " + maxLimit + " 之间");
         }
         if (start < 0) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "分页偏移量不能为负数");
+            throw ApiException.unprocessable("分页偏移量不能为负数");
         }
         return new Page(size, start);
     }

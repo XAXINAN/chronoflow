@@ -1,3 +1,5 @@
+import * as themeTokens from '../../shared/styles/theme';
+import { iconMuted, surface } from '../../shared/styles/theme';
 import { EmptyState } from '../../shared/components/EmptyState';
 import React from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -52,7 +54,7 @@ function TodoRow({ todo, completed, bulkSelecting, bulkDeleting, selected,
       accessibilityState={{ checked: checkboxChecked, disabled: bulkDeleting }}
       accessibilityLabel={completed ? `恢复待办：${todo.title}` : `完成待办：${todo.title}`}
     >
-      {checkboxChecked && <MaterialDesignIcons name="check" size={15} color="#ffffff" />}
+      {checkboxChecked && <MaterialDesignIcons name="check" size={15} color={surface} />}
     </Pressable>
     <Pressable
       onLongPress={() => startTodoSelection(todo)}
@@ -66,7 +68,7 @@ function TodoRow({ todo, completed, bulkSelecting, bulkDeleting, selected,
       <Text style={[styles.todoTitle, completed && styles.todoDone]}>{todo.title}</Text>
       {todoMetaLines(todo).map((line, index) => <Text key={index} style={styles.todoMeta}>{line}</Text>)}
       {(todo.attachments?.length ?? 0) > 0 && <Text style={styles.todoMeta}>
-        <MaterialDesignIcons name="paperclip" size={12} color="#888888" />  {todo.attachments?.length} 个附件
+        <MaterialDesignIcons name="paperclip" size={12} color={themeTokens.textGray888} />  {todo.attachments?.length} 个附件
       </Text>}
     </Pressable>
     {!bulkSelecting && <Pressable
@@ -77,7 +79,7 @@ function TodoRow({ todo, completed, bulkSelecting, bulkDeleting, selected,
       accessibilityLabel={`删除待办：${todo.title}`}
       style={styles.todoRowAction}
     >
-      <MaterialDesignIcons name="delete-outline" size={20} color="#6b6b6b" />
+      <MaterialDesignIcons name="delete-outline" size={20} color={iconMuted} />
     </Pressable>}
   </View>;
 }
@@ -89,7 +91,7 @@ export function TodoScreen({ todos, todoBulkSelecting, todoBulkDeleting, selecte
   const rowProps = { bulkSelecting: todoBulkSelecting, bulkDeleting: todoBulkDeleting,
     startTodoSelection, toggleTodoSelection, openTodoEditor, toggleTodo, deleteTodo };
 
-  return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]} alwaysBounceVertical refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#242424" colors={["#242424"]} />}>
+  return <ScrollView contentContainerStyle={[styles.content, styles.todoContent]} alwaysBounceVertical refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={themeTokens.inkStrong} colors={[themeTokens.inkStrong]} />}>
     {todos.length === 0 ? <EmptyState icon="clipboard-check-outline" label="暂无待办" /> : null}
     {active.length > 0 && <>
       <View style={styles.listHeading}>

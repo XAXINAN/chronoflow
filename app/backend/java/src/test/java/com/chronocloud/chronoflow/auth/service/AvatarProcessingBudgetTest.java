@@ -1,30 +1,32 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import static org.junit.jupiter.api.Assertions.*;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.server.ResponseStatusException;
+
 
 /** Item 14: configurable pixel and concurrency budgets. */
 class AvatarProcessingBudgetTest {
     @Test void rejectsImagesAboveConfiguredPixelBudget() throws Exception {
         var budget = budget(100, 1, 10);
-        var exception = assertThrows(ResponseStatusException.class,
+        var exception = assertThrows(ApiException.class,
                 () -> budget.normalize(png(20, 20), 5_242_880));
-        assertEquals(413, exception.getStatusCode().value());
-        assertTrue(exception.getReason().contains("像素"));
+        assertEquals(ApiException.Kind.PAYLOAD_TOO_LARGE, exception.kind());
+        assertTrue(exception.detail().contains("像素"));
     }
 
     @Test void rejectsWhenConcurrentProcessingBudgetIsExhausted() throws Exception {
         var budget = budget(100_000_000, 1, 20);
         assertTrue(budget.acquire());
         try {
-            var exception = assertThrows(ResponseStatusException.class,
+            var exception = assertThrows(ApiException.class,
                     () -> budget.normalize(png(20, 20), 5_242_880));
-            assertEquals(429, exception.getStatusCode().value());
+            assertEquals(ApiException.Kind.TOO_MANY_REQUESTS, exception.kind());
         } finally {
             budget.release();
         }

@@ -1,9 +1,9 @@
 package com.chronocloud.chronoflow.web;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
 import java.util.Map;
 import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,37 +18,49 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 
 @RestControllerAdvice
 public class ApiErrorHandler {
-    /** Details that mean the account itself was disabled. */
-    private static final Set<String> ACCOUNT_DISABLED_DETAILS = Set.of("Account disabled", "管理员账号已停用");
-    /** Details that mean the session must be discarded for another reason. */
-    private static final Set<String> SESSION_INVALID_DETAILS = Set.of("会话已失效", "Session invalid");
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> api(ApiException exception) {
+        if (exception.kind() == ApiException.Kind.UNPROCESSABLE) {
+            return invalid("body", "value_error", exception.detail());
+        }
+        return error(statusFor(exception.kind()), exception.detail(), exception.code());
+    }
 
+    /** Fallback for Spring/framework errors that still use ResponseStatusException. */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> status(ResponseStatusException exception) {
         String detail = exception.getReason() == null ? HttpStatus.valueOf(exception.getStatusCode().value()).getReasonPhrase() : exception.getReason();
         if (exception.getStatusCode().value() == HttpStatus.UNPROCESSABLE_ENTITY.value())
             return invalid("body", "value_error", detail);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("detail", detail);
-        String code = authCode(exception.getStatusCode().value(), detail);
-        if (code != null) body.put("code", code);
-        return ResponseEntity.status(exception.getStatusCode()).body(body);
+        int status = exception.getStatusCode().value();
+        String code = status == HttpStatus.UNAUTHORIZED.value() ? "unauthenticated"
+                : status == HttpStatus.FORBIDDEN.value() ? "forbidden" : null;
+        return error(HttpStatus.valueOf(status), detail, code);
     }
 
-    /**
-     * Machine-readable authentication state for clients that must distinguish
-     * an expired/invalid session from an ordinary permission failure. Ordinary
-     * 403 responses carry {@code forbidden}; non-auth errors carry no code.
-     */
-    public static String authCode(int status, String detail) {
-        if (status == HttpStatus.UNAUTHORIZED.value()) return "unauthenticated";
-        if (status == HttpStatus.FORBIDDEN.value()) {
-            if (detail != null && ACCOUNT_DISABLED_DETAILS.contains(detail)) return "account_disabled";
-            if (detail != null && SESSION_INVALID_DETAILS.contains(detail)) return "session_invalid";
-            return "forbidden";
-        }
-        if (detail != null && SESSION_INVALID_DETAILS.contains(detail)) return "session_invalid";
-        return null;
+    private static HttpStatus statusFor(ApiException.Kind kind) {
+        return switch (kind) {
+            case BAD_REQUEST -> HttpStatus.BAD_REQUEST;
+            case UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT -> HttpStatus.CONFLICT;
+            case GONE -> HttpStatus.GONE;
+            case PAYLOAD_TOO_LARGE -> HttpStatus.PAYLOAD_TOO_LARGE;
+            case UNSUPPORTED_MEDIA_TYPE -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            case UNPROCESSABLE -> HttpStatus.UNPROCESSABLE_ENTITY;
+            case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
+            case INTERNAL -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case BAD_GATEWAY -> HttpStatus.BAD_GATEWAY;
+        };
+    }
+
+    private static ResponseEntity<Map<String, Object>> error(HttpStatus status, String detail, String code) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("detail", detail);
+        if (code != null) body.put("code", code);
+        return ResponseEntity.status(status).body(body);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

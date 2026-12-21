@@ -56,6 +56,7 @@ const crowdedData = buildWidgetData([...crowded, futureEvent], [], now, 7);
 assert.equal(crowdedData.events.length, WIDGET_MAX_EVENTS);
 assert.equal(crowdedData.events.some(item => item.id === 999), true);
 assert.equal(crowdedData.events.some(item => item.id === 100), false);
+assert.equal(crowdedData.events[0].id, 999, '未开始的日程应排在今天已过去的日程之前');
 
 // 重复日程 + 跳过日期：未来 7 天内出现，但跳过的那天不出现。
 const recurring = event({

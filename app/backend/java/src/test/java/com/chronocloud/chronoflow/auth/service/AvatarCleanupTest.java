@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.storage.ObjectStore;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -17,7 +19,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 /** Item 71: storage calls happen outside the transaction and retries are persisted. */
 class AvatarCleanupTest {
     private final AvatarCleanupMapper mapper = mock(AvatarCleanupMapper.class);
-    private final ProfileDataService storage = mock(ProfileDataService.class);
+    private final ObjectStore storage = mock(ObjectStore.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final OSSClient client = mock(OSSClient.class);
     private AvatarCleanup cleanup;

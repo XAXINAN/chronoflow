@@ -1,5 +1,9 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.storage.ObjectStore;
+
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -19,12 +23,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.web.server.ResponseStatusException;
+
 
 /** Items 13/71: avatar completion state machine keeps storage I/O outside DB transactions. */
 class AvatarServiceStateMachineTest {
     private final AvatarMapper mapper = mock(AvatarMapper.class);
-    private final ProfileDataService storage = mock(ProfileDataService.class);
+    private final ObjectStore storage = mock(ObjectStore.class);
     private final AvatarProcessingBudget budget = mock(AvatarProcessingBudget.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
     private final OSSClient client = mock(OSSClient.class);
@@ -36,6 +40,8 @@ class AvatarServiceStateMachineTest {
         when(storage.storageConfigured()).thenReturn(true);
         when(storage.storageClient()).thenReturn(client);
         when(storage.bucket()).thenReturn("bucket");
+        when(storage.encryptObject(any(com.aliyun.sdk.service.oss2.models.PutObjectRequest.Builder.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         service = new AvatarService(mapper, storage, budget, manager);
         ReflectionTestUtils.setField(service, "ttl", 300);
         ReflectionTestUtils.setField(service, "maxBytes", 5_242_880);
@@ -48,7 +54,7 @@ class AvatarServiceStateMachineTest {
                 .thenReturn(List.of(new AvatarMapper.Intent("staging", 10, OffsetDateTime.now().plusMinutes(5), OffsetDateTime.now())));
         when(mapper.avatar(1)).thenReturn("avatars/users/1/current.jpg");
         var response = service.complete(1, new CompleteRequest("upload-1"));
-        assertEquals("https://cdn/avatar.jpg", response.get("avatar_url"));
+        assertEquals("https://cdn/avatar.jpg", response.avatar_url());
         verify(storage, never()).storageClient();
         verify(mapper, never()).setAvatar(anyLong(), any());
     }
@@ -56,9 +62,9 @@ class AvatarServiceStateMachineTest {
     @Test void expiredIntentIsRejectedBeforeStorageAccess() {
         when(mapper.findIntent("upload-1", 1)).thenReturn(List.of(new AvatarMapper.Intent(
                 "staging", 10, OffsetDateTime.now(ZoneOffset.UTC).minusSeconds(5), null)));
-        var exception = assertThrows(ResponseStatusException.class,
+        var exception = assertThrows(ApiException.class,
                 () -> service.complete(1, new CompleteRequest("upload-1")));
-        assertEquals(410, exception.getStatusCode().value());
+        assertEquals(ApiException.Kind.GONE, exception.kind());
         verify(storage, never()).storageClient();
     }
 
@@ -80,7 +86,7 @@ class AvatarServiceStateMachineTest {
 
         var response = service.complete(1, new CompleteRequest("upload-1"));
 
-        assertEquals("https://cdn/avatar.jpg", response.get("avatar_url"));
+        assertEquals("https://cdn/avatar.jpg", response.avatar_url());
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<OffsetDateTime> times = ArgumentCaptor.forClass(OffsetDateTime.class);
         verify(mapper, times(3)).queueCleanupAt(keys.capture(), times.capture());
@@ -127,7 +133,7 @@ class AvatarServiceStateMachineTest {
 
         var response = service.complete(1, new CompleteRequest("upload-1"));
 
-        assertEquals("https://cdn/avatar.jpg", response.get("avatar_url"));
+        assertEquals("https://cdn/avatar.jpg", response.avatar_url());
         verify(mapper, never()).setAvatar(anyLong(), any());
         verify(client).deleteObject(any());
         ArgumentCaptor<String> discarded = ArgumentCaptor.forClass(String.class);

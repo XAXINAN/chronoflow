@@ -1,6 +1,7 @@
 import { CircleUserRound, Eye, EyeOff, KeyRound, ShieldAlert } from 'lucide-react';
 import { PlatformWorkspace } from './PlatformWorkspace';
 import { useAdminSession } from './useAdminSession';
+import { canAccessPlatform } from '../shared/domain/permissions';
 
 export default function App() {
   const { token, me, username, setUsername, password, setPassword, showPassword, setShowPassword, loading, error, logout, login, retryProfile } = useAdminSession();
@@ -14,6 +15,6 @@ export default function App() {
         {error && <p className="error">{error}</p>}<button className="button primary wide" disabled={loading}>{loading ? '验证中…' : '进入工作台'}</button>
       </form>}
   </div></main>;
-  if (me.workspace === 'platform') return <PlatformWorkspace token={token} me={me} onLogout={() => void logout()} />;
+  if (me.workspace === 'platform' && canAccessPlatform(me.role)) return <PlatformWorkspace me={me} onLogout={() => void logout()} />;
   return <main className="login-page"><div className="login-card"><ShieldAlert size={34} /><h1>无权访问</h1><button type="button" className="button ghost wide" onClick={() => void logout()}>退出登录</button></div></main>;
 }

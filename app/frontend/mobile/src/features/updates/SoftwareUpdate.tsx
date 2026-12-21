@@ -1,3 +1,4 @@
+import * as themeTokens from '../../shared/styles/theme';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { styles } from '../../shared/styles/appStyles';
@@ -57,6 +58,6 @@ export function SoftwareUpdate({ visible, info, status, onClose, onStart, onPaus
 }
 
 const local = StyleSheet.create({
-  track: { height: 6, marginTop: 10, borderRadius: 4, overflow: 'hidden', backgroundColor: '#eff1ed' },
-  fill: { height: 6, borderRadius: 4, backgroundColor: '#222222' },
+  track: { height: 6, marginTop: 10, borderRadius: 4, overflow: 'hidden', backgroundColor: themeTokens.surfaceGreenTint2 },
+  fill: { height: 6, borderRadius: 4, backgroundColor: themeTokens.ink },
 });

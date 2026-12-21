@@ -1,12 +1,12 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Bounds avatar decoding work: at most {@code AVATAR_MAX_CONCURRENT_PROCESSING}
@@ -32,7 +32,7 @@ public class AvatarProcessingBudget {
             return permits.tryAcquire(Math.max(0, waitMillis), TimeUnit.MILLISECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "头像处理被中断，请重试");
+            throw ApiException.serviceUnavailable("头像处理被中断，请重试");
         }
     }
 
@@ -40,7 +40,7 @@ public class AvatarProcessingBudget {
 
     public byte[] normalize(byte[] data, int maxBytes) {
         if (!acquire()) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "头像处理繁忙，请稍后重试");
+            throw ApiException.tooManyRequests("头像处理繁忙，请稍后重试");
         }
         try {
             return AvatarImage.normalize(data, maxBytes, maxPixels);

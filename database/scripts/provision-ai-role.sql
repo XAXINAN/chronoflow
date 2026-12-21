@@ -33,6 +33,7 @@ GRANT USAGE ON SCHEMA public TO chronoflow_ai;
 -- validate a Java-issued token and the revocation list needed for logout.
 GRANT SELECT (id, disabled) ON TABLE users TO chronoflow_ai;
 GRANT SELECT (token_hash, expires_at) ON TABLE revoked_user_tokens TO chronoflow_ai;
+GRANT SELECT (user_id, version) ON TABLE user_token_versions TO chronoflow_ai;
 
 -- Grants are additive. Reject pre-existing direct or PUBLIC privileges that
 -- would let this role access business data or mutate other tables/sequences.
@@ -67,7 +68,8 @@ BEGIN
                 FOREACH privilege_name IN ARRAY ARRAY['SELECT','INSERT','UPDATE','REFERENCES'] LOOP
                     IF NOT (privilege_name = 'SELECT' AND
                         ((obj.relname = 'users' AND col.attname IN ('id','disabled')) OR
-                         (obj.relname = 'revoked_user_tokens' AND col.attname IN ('token_hash','expires_at'))))
+                         (obj.relname = 'revoked_user_tokens' AND col.attname IN ('token_hash','expires_at')) OR
+                         (obj.relname = 'user_token_versions' AND col.attname IN ('user_id','version'))))
                        AND has_column_privilege('chronoflow_ai', obj.oid, col.attnum, privilege_name) THEN
                         RAISE EXCEPTION 'chronoflow_ai has unexpected % privilege on %.%', privilege_name, obj.relname, col.attname;
                     END IF;

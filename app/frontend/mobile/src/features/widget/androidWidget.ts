@@ -1,14 +1,8 @@
-import { NativeModules } from 'react-native';
+import { getNativeModule, isAndroid } from '../../shared/native/reactNative';
+import { parseWidgetPendingActions } from '../../shared/native/contracts';
+import type { WidgetNativeModule } from '../../shared/native/contracts';
 
-type WidgetNativeModule = {
-  setSnapshot: (json: string) => Promise<boolean>;
-  clear: () => Promise<boolean>;
-  getPendingActions: () => Promise<string>;
-  clearPendingActions: (ids: number[]) => Promise<boolean>;
-  requestPin: () => Promise<boolean>;
-};
-
-const native = NativeModules.ChronoflowWidget as WidgetNativeModule | undefined;
+const native = isAndroid() ? getNativeModule('ChronoflowWidget') : null;
 
 export function androidWidgetAvailable(): boolean {
   return native != null;
@@ -24,13 +18,7 @@ export async function clearAndroidWidgetSnapshot(): Promise<void> {
 
 export async function getAndroidWidgetPendingActions(): Promise<number[]> {
   if (!native) return [];
-  try {
-    const parsed = JSON.parse(await native.getPendingActions()) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((value): value is number => Number.isSafeInteger(value));
-  } catch {
-    return [];
-  }
+  return parseWidgetPendingActions(await native.getPendingActions());
 }
 
 export async function clearAndroidWidgetPendingActions(ids: number[]): Promise<void> {

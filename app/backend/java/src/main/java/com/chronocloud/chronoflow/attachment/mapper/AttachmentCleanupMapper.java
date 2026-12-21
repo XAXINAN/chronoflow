@@ -30,10 +30,15 @@ public interface AttachmentCleanupMapper {
     /** Deletes unbound rows and returns their final object keys for cleanup. */
     @Select(value = """
         DELETE FROM attachments
-        WHERE event_id IS NULL AND todo_id IS NULL AND created_at < #{cutoff}
+        WHERE ctid IN (
+            SELECT ctid FROM attachments
+            WHERE event_id IS NULL AND todo_id IS NULL AND created_at < #{cutoff}
+            ORDER BY created_at, id
+            LIMIT #{batch}
+        )
         RETURNING object_key
         """, affectData = true)
-    List<String> deleteOrphans(@Param("cutoff") OffsetDateTime cutoff);
+    List<String> deleteOrphans(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 
     @Insert("INSERT INTO attachment_object_cleanups(object_key,attempts,next_attempt_at,created_at) "
             + "VALUES (#{key},0,#{when},now()) "
@@ -50,7 +55,7 @@ public interface AttachmentCleanupMapper {
         WITH due AS (
             SELECT id FROM attachment_object_cleanups
             WHERE next_attempt_at <= now()
-            ORDER BY id
+            ORDER BY next_attempt_at, id
             LIMIT #{batch}
             FOR UPDATE SKIP LOCKED
         )

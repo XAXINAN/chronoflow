@@ -1,11 +1,4 @@
-// 头像选择的大小判断（第 37 项）。
-//
-// 旧实现为了"看大小"先把整个文件读成 Blob，上传时又读一遍：
-// 大图会造成不必要的内存峰值。这里锁定新的判定顺序：
-//  1. 平台已给 fileSize → 直接判定，不读取文件；
-//  2. 大小未知 → 才读取一次（得到的 Blob 会复用给上传）；
-//  3. 0 / 负数 = 坏数据；超过上限提前拒绝；
-//  4. MIME 缺失时按扩展名推断常见格式；不支持的格式明确返回 null。
+// 头像处理后的大小与类型判定。
 import assert from 'node:assert/strict';
 import {
   AVATAR_MAX_BYTES,
@@ -15,7 +8,7 @@ import {
   normalizeAvatarMime,
 } from '../src/features/profile/avatarPolicy.ts';
 
-assert.equal(AVATAR_MAX_BYTES, 10 * 1024 * 1024);
+assert.equal(AVATAR_MAX_BYTES, 5 * 1024 * 1024);
 
 // 平台元信息已知：直接通过，不需要读取文件。
 assert.deepEqual(classifyAvatarSize(1024), { status: 'ok', bytes: 1024 });
@@ -42,11 +35,13 @@ assert.equal(normalizeAvatarMime('', 'photo.png'), 'image/png');
 assert.equal(normalizeAvatarMime(undefined, 'crop.webp'), 'image/webp');
 // 不支持的格式：明确拒绝（服务端只接受 JPEG/PNG/WebP）。
 assert.equal(normalizeAvatarMime('image/gif'), null);
+assert.equal(normalizeAvatarMime('image/gif', 'avatar.jpg'), null);
+assert.equal(normalizeAvatarMime('image/jpg'), 'image/jpeg');
 assert.equal(normalizeAvatarMime('image/heic', 'IMG_0001.HEIC'), null);
 assert.equal(normalizeAvatarMime('application/octet-stream', 'file.bin'), null);
 assert.equal(normalizeAvatarMime(null, null), null);
 
-assert.equal(formatMegabytes(AVATAR_MAX_BYTES), '10 MB');
+assert.equal(formatMegabytes(AVATAR_MAX_BYTES), '5 MB');
 assert.equal(formatMegabytes(500), '1 MB');
 
 console.log('avatar policy tests passed');

@@ -60,7 +60,7 @@ DECLARE
     tbl record;
     limited_table text;
     limited text[] := ARRAY[
-        'audit_logs', 'admin_audits'
+        'audit_logs', 'admin_audits', 'schema_migrations'
     ];
 BEGIN
     FOREACH limited_table IN ARRAY limited LOOP
@@ -78,6 +78,7 @@ END $$;
 
 -- Audit records must not be rewritten or erased by the runtime role.
 GRANT SELECT, INSERT ON TABLE public.audit_logs, public.admin_audits TO chronoflow_app;
+GRANT SELECT ON TABLE public.schema_migrations TO chronoflow_app;
 
 -- 到期清理通过 SECURITY DEFINER 函数执行：运行角色不能直接更新/删除审计表，
 -- 函数自身拒绝短于政策下限的 cutoff。
@@ -112,7 +113,7 @@ DECLARE
     col record;
     privilege_name text;
     limited text[] := ARRAY[
-        'audit_logs', 'admin_audits'
+        'audit_logs', 'admin_audits', 'schema_migrations'
     ];
 BEGIN
     IF has_schema_privilege('chronoflow_app', 'public', 'CREATE') THEN
@@ -144,6 +145,12 @@ BEGIN
             FOREACH privilege_name IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
                 IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
                     RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on append-only %', privilege_name, obj.relname;
+                END IF;
+            END LOOP;
+        ELSIF obj.relname = 'schema_migrations' THEN
+            FOREACH privilege_name IN ARRAY ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+                IF has_table_privilege('chronoflow_app', obj.oid, privilege_name) THEN
+                    RAISE EXCEPTION 'chronoflow_app has unexpected % privilege on schema_migrations', privilege_name;
                 END IF;
             END LOOP;
         ELSE

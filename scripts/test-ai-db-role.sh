@@ -25,6 +25,14 @@ fi
 if "${role[@]}" -c 'SELECT * FROM events LIMIT 1' >/dev/null 2>&1; then
   echo 'AI role unexpectedly reads events' >&2; exit 1
 fi
+for table in user_phone_fragments email_bindings sms_outbox event_batch_requests; do
+  if "${role[@]}" -c "SELECT * FROM $table LIMIT 1" >/dev/null 2>&1; then
+    echo "AI role unexpectedly reads $table" >&2; exit 1
+  fi
+done
+if "${role[@]}" -c 'SELECT phone_index FROM users LIMIT 1' >/dev/null 2>&1; then
+  echo 'AI role unexpectedly reads contact lookup indexes' >&2; exit 1
+fi
 "${owner[@]}" -c 'GRANT SELECT ON users TO chronoflow_ai'
 if "${owner[@]}" -v 'ai_password=isolated@role:#password' -f /review/scripts/provision-ai-role.sql >/dev/null 2>&1; then
   echo 'Provisioning unexpectedly accepted broad existing user access' >&2; exit 1

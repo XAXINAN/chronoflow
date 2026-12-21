@@ -29,8 +29,8 @@ function notifyUnauthorized(token: string) {
   unauthorizedHandler?.(token);
 }
 
-export function handleAuthenticationFailure(status: number, detail: unknown, token?: string) {
-  if (token && (status === 401 || (status === 403 && detail === 'Account disabled'))) notifyUnauthorized(token);
+export function handleAuthenticationFailure(status: number, detail: unknown, token?: string, code?: unknown) {
+  if (token && (status === 401 || (status === 403 && (code === 'account_disabled' || detail === 'Account disabled')))) notifyUnauthorized(token);
 }
 
 export type FieldError = { field: string; message: string };
@@ -38,16 +38,18 @@ export type FieldError = { field: string; message: string };
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: FieldError[];
-  constructor(status: number, message: string, fieldErrors: FieldError[] = []) {
+  readonly code?: string;
+  constructor(status: number, message: string, fieldErrors: FieldError[] = [], code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
   /** 网络不可达 / 超时 / 被取消 —— 与业务错误区分，便于 UI 提示"检查网络"。 */
   get isNetworkError() { return this.status === 0; }
   get isTimeout() { return this.status === 0 && this.message === TIMEOUT_MESSAGE; }
-  get isUnauthorized() { return this.status === 401 || (this.status === 403 && this.message === 'Account disabled'); }
+  get isUnauthorized() { return this.status === 401 || (this.status === 403 && (this.code === 'account_disabled' || this.message === 'Account disabled')); }
 }
 
 /** 把 FastAPI 的 422 结构（detail: [{loc, msg}]）转成字段级错误，不再丢弃。 */
@@ -122,10 +124,12 @@ async function send<T>(path: string, token: string | undefined, init: ApiOptions
   }
 
   if (!response.ok) {
-    const detail = (data as { detail?: unknown } | null)?.detail;
+    const body = data as { detail?: unknown; code?: unknown } | null;
+    const detail = body?.detail;
+    const code = typeof body?.code === 'string' ? body.code : undefined;
     const fieldErrors = parseFieldErrors(detail);
-    handleAuthenticationFailure(response.status, detail, token);
-    throw new ApiError(response.status, messageFor(response.status, detail, fieldErrors), fieldErrors);
+    handleAuthenticationFailure(response.status, detail, token, code);
+    throw new ApiError(response.status, messageFor(response.status, detail, fieldErrors), fieldErrors, code);
   }
   return { data: data as T, response };
 }
@@ -154,6 +158,29 @@ export async function apiPage<T>(
   const offset = fallback.offset ?? 0;
   const limit = fallback.limit ?? DEFAULT_PAGE_LIMIT;
   return { data, page: parsePageMeta(response.headers, { count, offset, limit }) };
+}
+
+/**
+ * 直传对象存储的预签名 PUT。仍由 shared/services 统一持有 fetch 边界，
+ * 调用方只处理业务结果。失败（含超时/中止）返回 false。
+ */
+export async function uploadToPresignedUrl(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: Blob,
+  timeoutMs = 120_000,
+): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** 地图搜索只发送用户输入到已配置的高德安全代理，不携带账户令牌。 */

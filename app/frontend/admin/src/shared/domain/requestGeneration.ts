@@ -26,14 +26,3 @@ export class RequestGate {
     this.generation += 1;
   }
 }
-
-/**
- * 按 id 追加分页结果并去重，避免重复点击「加载更多」或后端边界重叠时出现重复行。
- * `idOf` 让调用方决定用哪个字段作为稳定标识（审计 id、内容 id 等）。
- */
-export function appendUnique<T>(previous: T[], page: T[], idOf: (item: T) => number): T[] {
-  if (!page.length) return previous;
-  const seen = new Set(previous.map(idOf));
-  const extra = page.filter(item => !seen.has(idOf(item)));
-  return extra.length ? [...previous, ...extra] : previous;
-}

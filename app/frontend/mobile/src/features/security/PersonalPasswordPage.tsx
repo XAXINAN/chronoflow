@@ -1,39 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { useAppDialog } from '../../shared/components/AppDialog';
 import { styles } from '../../shared/styles/appStyles';
-import { api } from '../../shared/services/api';
+import { usePersonalPasswordController } from './usePersonalPasswordController';
 
 export function PersonalPasswordPage({ token, onChanged }: { token: string; onChanged: () => void }) {
-  const dialog = useAppDialog();
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [again, setAgain] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function request() {
-    setBusy(true);
-    try {
-      await api('/me/password/request-code', token, { method: 'POST' });
-      dialog.alert('验证码已发送', '请输入发送到个人账号手机号的验证码。');
-    } catch (error) {
-      dialog.alert('发送失败', error instanceof Error ? error.message : '请稍后重试');
-    } finally { setBusy(false); }
-  }
-
-  async function save() {
-    if (!code.trim() || password.length < 12 || password !== again) {
-      dialog.alert('请检查输入', '请输入验证码及至少 12 个字符的密码，并确保两次密码一致。');
-      return;
-    }
-    setBusy(true);
-    try {
-      await api('/me/password', token, { method: 'PUT', body: JSON.stringify({ code: code.trim(), password }) });
-      setCode(''); setPassword(''); setAgain(''); onChanged();
-    } catch (error) {
-      dialog.alert('设置失败', error instanceof Error ? error.message : '请稍后重试');
-    } finally { setBusy(false); }
-  }
+  const { code, setCode, password, setPassword, again, setAgain, busy, request, save } = usePersonalPasswordController(token, onChanged);
 
   return <View style={[styles.profileCard, { paddingBottom: 15 }]}>
     <View style={styles.emailBindRow}>

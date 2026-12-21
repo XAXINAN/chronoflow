@@ -19,15 +19,18 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface SmsOutboxMapper {
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-    @Select(value = "INSERT INTO sms_outbox(kind,subject_key,phone,payload,status,attempts,next_attempt_at,created_at,updated_at) "
-            + "VALUES (#{kind},#{subjectKey},#{phone},#{payload},'pending',0,now(),now(),now()) RETURNING id", affectData = true)
-    long insert(@Param("kind") String kind, @Param("subjectKey") String subjectKey,
+    @Select("SELECT nextval(pg_get_serial_sequence('sms_outbox', 'id'))")
+    long nextId();
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    @Select(value = "INSERT INTO sms_outbox(id,kind,subject_key,phone,phone_protected,payload,status,attempts,next_attempt_at,created_at,updated_at) "
+            + "VALUES (#{id},#{kind},#{subjectKey},#{phone},true,#{payload},'pending',0,now(),now(),now()) RETURNING id", affectData = true)
+    long insert(@Param("id") long id, @Param("kind") String kind, @Param("subjectKey") String subjectKey,
             @Param("phone") String phone, @Param("payload") String payload);
 
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     @Select(value = "UPDATE sms_outbox SET status='sending',attempts=attempts+1,updated_at=now() "
             + "WHERE id=#{id} AND status='pending' AND next_attempt_at<=now() "
-            + "RETURNING phone,payload,subject_key,attempts", affectData = true)
+            + "RETURNING phone,payload,subject_key,attempts,phone_protected", affectData = true)
     List<Claimed> claim(@Param("id") long id);
 
     @Update("UPDATE sms_outbox SET status='sent',payload=NULL,last_error=NULL,sent_at=now(),updated_at=now() WHERE id=#{id}")
@@ -52,5 +55,5 @@ public interface SmsOutboxMapper {
     @Select("SELECT id FROM sms_outbox WHERE status='pending' AND next_attempt_at<=now() ORDER BY id LIMIT #{limit}")
     List<Long> dueIds(@Param("limit") int limit);
 
-    record Claimed(String phone, String payload, String subjectKey, int attempts) {}
+    record Claimed(String phone, String payload, String subjectKey, int attempts, boolean phoneProtected) {}
 }

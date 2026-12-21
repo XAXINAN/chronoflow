@@ -8,16 +8,44 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface EventMapper extends BaseMapper<EventEntity> {
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    @Select("SELECT nextval(pg_get_serial_sequence('events', 'id'))")
+    long nextId();
+
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     @Select(value = """
-        INSERT INTO events(user_id,title,start_at,notes,place_name,address,latitude,longitude,recurrence,reminder_minutes,skipped_dates,created_at,updated_at)
-        VALUES (#{userId},#{title},#{startAt},#{notes,jdbcType=VARCHAR},#{placeName},#{address,jdbcType=VARCHAR},
-                #{latitude},#{longitude},#{recurrence,jdbcType=VARCHAR},#{reminderMinutes,jdbcType=INTEGER},'[]',now(),now()) RETURNING id
+        INSERT INTO events(id,user_id,title,start_at,recurrence,reminder_minutes,skipped_dates,protected_payload,created_at,updated_at)
+        VALUES (#{id},#{userId},'',#{startAt},CAST(#{recurrence,jdbcType=VARCHAR} AS jsonb),#{reminderMinutes,jdbcType=INTEGER},'[]'::jsonb,
+                #{protectedPayload},now(),now()) RETURNING id
         """, affectData = true)
     long create(EventEntity event);
+
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    @Update("""
+        UPDATE events SET protected_payload=#{protectedPayload}, start_at=#{startAt},
+            recurrence=CAST(#{recurrence,jdbcType=VARCHAR} AS jsonb),
+            skipped_dates=CAST(#{skippedDates,jdbcType=VARCHAR} AS jsonb),
+            reminder_minutes=#{reminderMinutes,jdbcType=INTEGER}, updated_at=now()
+        WHERE id=#{id} AND user_id=#{userId}
+        """)
+    int updateEvent(@Param("userId") long userId, @Param("id") long id,
+                    @Param("protectedPayload") String protectedPayload,
+                    @Param("startAt") OffsetDateTime startAt,
+                    @Param("recurrence") String recurrence,
+                    @Param("skippedDates") String skippedDates,
+                    @Param("reminderMinutes") Integer reminderMinutes);
+
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    @Update("""
+        UPDATE events SET skipped_dates=CAST(#{skippedDates,jdbcType=VARCHAR} AS jsonb), updated_at=now()
+        WHERE id=#{id} AND user_id=#{userId}
+        """)
+    int updateSkippedDates(@Param("userId") long userId, @Param("id") long id,
+                           @Param("skippedDates") String skippedDates);
 
     @Select("""
         <script>
@@ -31,6 +59,15 @@ public interface EventMapper extends BaseMapper<EventEntity> {
     List<EventEntity> page(@Param("userId") long userId, @Param("start") OffsetDateTime start,
                            @Param("end") OffsetDateTime end, @Param("limit") int limit,
                            @Param("offset") int offset);
+
+    @Select("""
+        <script>
+        SELECT * FROM events WHERE user_id=#{userId} AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id
+        </script>
+        """)
+    List<EventEntity> findByIds(@Param("userId") long userId, @Param("ids") List<Long> ids);
 
     @Select("""
         <script>

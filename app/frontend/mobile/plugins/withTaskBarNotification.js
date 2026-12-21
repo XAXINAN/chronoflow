@@ -44,11 +44,17 @@ function injectTaskBarPackage(contents) {
       );
     }
   }
+  if (!next.includes(`import ${PACKAGE_CLASS}`)) {
+    throw new Error('withTaskBarNotification: MainApplication 中找不到注册位置，无法导入 TaskBarPackage。');
+  }
   if (!next.includes('add(TaskBarPackage())')) {
     next = next.replace(
       /PackageList\(this\)\.packages\.apply\s*\{/,
       'PackageList(this).packages.apply {\n          add(TaskBarPackage()) // [withTaskBarNotification]',
     );
+  }
+  if (!next.includes('add(TaskBarPackage())')) {
+    throw new Error('withTaskBarNotification: MainApplication 中找不到 packages.apply 注册位置。');
   }
   return next;
 }

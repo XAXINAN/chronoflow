@@ -1,5 +1,7 @@
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import { addDays, dateKey, getOccurrences } from '../calendar/schedule';
+import { orderWidgetEvents } from '../../shared/domain/widgetDisplay';
+export { formatWidgetDay, formatWidgetDue, formatWidgetTime } from '../../shared/domain/widgetDisplay';
 
 /** 组件快照覆盖未来 7 天，跨午夜后仍能选出“今天”。 */
 export const WIDGET_DAYS = 7;
@@ -89,15 +91,9 @@ export function buildWidgetData(
       });
     }
   }
-  // Keep upcoming events in the limited snapshot even when today's past
-  // events alone would fill it. The widget may still display recent past ones.
-  const cutoff = now.toISOString();
-  widgetEvents.sort((left, right) => {
-    const leftPast = left.at < cutoff;
-    const rightPast = right.at < cutoff;
-    if (leftPast !== rightPast) return leftPast ? 1 : -1;
-    return leftPast ? right.at.localeCompare(left.at) : left.at.localeCompare(right.at);
-  });
+  // Ordering is shared with Android/iOS widget rendering: future ascending, then
+  // today's past events descending. Keep the snapshot itself in that order.
+  const orderedEvents = orderWidgetEvents(widgetEvents, now);
 
   const widgetTodos: WidgetTodoItem[] = todos
     .filter(todo => !todo.completed)
@@ -118,7 +114,7 @@ export function buildWidgetData(
     version: 1,
     generatedAt: now.toISOString(),
     accountId,
-    events: widgetEvents.slice(0, WIDGET_MAX_EVENTS).sort((left, right) => left.at.localeCompare(right.at)),
+    events: orderedEvents.slice(0, WIDGET_MAX_EVENTS),
     todos: widgetTodos,
     pendingSync,
     activeTab: 'events',
@@ -190,23 +186,3 @@ export function upcomingWidgetEvents(data: WidgetData, now: Date = new Date()): 
   return data.events.filter(event => dateKey(new Date(event.at)) > today);
 }
 
-export function formatWidgetTime(at: string): string {
-  const date = new Date(at);
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
-}
-
-export function formatWidgetDay(at: string, now: Date = new Date()): string {
-  const date = new Date(at);
-  if (dateKey(date) === dateKey(now)) return '今天';
-  if (dateKey(date) === dateKey(addDays(now, 1))) return '明天';
-  return `${date.getMonth() + 1}月${date.getDate()}日`;
-}
-
-export function formatWidgetDue(dueAt: string | null | undefined, now: Date = new Date()): string | null {
-  if (!dueAt) return null;
-  const date = new Date(dueAt);
-  if (!Number.isFinite(date.getTime())) return null;
-  return `${formatWidgetDay(dueAt, now)} ${formatWidgetTime(dueAt)}`;
-}

@@ -18,6 +18,13 @@ object TaskBarModel {
     const val PLANNED = "planned"
     const val LATER = "later"
     const val UNSCHEDULED = "unscheduled"
+    const val PAYLOAD_VERSION = 1
+
+    // 阈值必须与 shared/domain/urgency.ts 的 URGENCY_BANDS 保持一致。
+    private const val URGENT_MAX_HOURS = 24.0
+    private const val SOON_MAX_HOURS = 72.0
+    private const val UPCOMING_MAX_HOURS = 168.0
+    private const val PLANNED_MAX_HOURS = 720.0
 
     data class Item(
         val key: String,
@@ -55,10 +62,10 @@ object TaskBarModel {
     // 五色按色相顺序拉开（红 → 橙 → 黄 → 青绿 → 蓝），填充色用于分布条，文字色用于白底，
     // 避免旧版橙/黄直接当文字色时对比度不足。
     private val bands = listOf(
-        Band(URGENT, "紧急", 0xFFD94A3D.toInt(), 0xFFA72B20.toInt(), 24.0),
-        Band(SOON, "较急", 0xFFEF8A2B.toInt(), 0xFF9A5200.toInt(), 72.0),
-        Band(UPCOMING, "近期", 0xFFE3B62C.toInt(), 0xFF7A5A00.toInt(), 168.0),
-        Band(PLANNED, "计划中", 0xFF2E9B79.toInt(), 0xFF176A51.toInt(), 720.0),
+        Band(URGENT, "紧急", 0xFFD94A3D.toInt(), 0xFFA72B20.toInt(), URGENT_MAX_HOURS),
+        Band(SOON, "较急", 0xFFEF8A2B.toInt(), 0xFF9A5200.toInt(), SOON_MAX_HOURS),
+        Band(UPCOMING, "近期", 0xFFE3B62C.toInt(), 0xFF7A5A00.toInt(), UPCOMING_MAX_HOURS),
+        Band(PLANNED, "计划中", 0xFF2E9B79.toInt(), 0xFF176A51.toInt(), PLANNED_MAX_HOURS),
         Band(LATER, "远期", 0xFF4F73D9.toInt(), 0xFF3052AD.toInt(), Double.POSITIVE_INFINITY),
     )
 
@@ -66,6 +73,7 @@ object TaskBarModel {
         if (payloadJson.isNullOrBlank()) return emptyList()
         return try {
             val root = JSONObject(payloadJson)
+            if (root.optInt("version", 0) != PAYLOAD_VERSION) return emptyList()
             val array = root.optJSONArray("items") ?: return emptyList()
             buildList {
                 for (index in 0 until array.length()) {

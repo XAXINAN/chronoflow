@@ -24,6 +24,8 @@ export type TodoItem = {
 
 export type AccountProfile = {
   id: number;
+  chronoflow_number: string;
+  chronoflow_number_change_available_at: string | null;
   phone: string;
   nickname: string;
   nickname_change_available_at: string | null;

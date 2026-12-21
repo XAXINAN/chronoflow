@@ -1,0 +1,325 @@
+import { Platform, StatusBar as NativeStatusBar, StyleSheet } from 'react-native';
+import { accent, iconMuted, ink, line, muted, paper, success, surface } from './theme';
+import * as theme from './theme';
+
+// 顶栏统一规格
+const TOPBAR_HEIGHT = 46;
+const TOPBAR_PADDING_H = 18;
+
+export const formStyles = StyleSheet.create({
+  scrim: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: theme.overlaySoft,
+  },
+  sheet: {
+    backgroundColor: paper,
+    borderTopLeftRadius: 27,
+    borderTopRightRadius: 27,
+    padding: 23,
+    paddingBottom: 30,
+  },
+  sheetHandle: {
+    width: 35,
+    height: 4,
+    borderRadius: 3,
+    backgroundColor: theme.borderDisabledStrong,
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 18,
+  },
+  sheetTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: ink,
+    marginTop: 7,
+  },
+  closeText: {
+    color: accent,
+    fontWeight: '700',
+  },
+  detailInfo: {
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: line,
+  },
+  detailLabel: {
+    color: muted,
+    fontSize: 12,
+  },
+  detailValue: {
+    color: ink,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 5,
+  },
+  skipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: line,
+  },
+  switch: {
+    width: 44,
+    height: 26,
+    borderRadius: 15,
+    backgroundColor: theme.borderDisabledAlt,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  switchOn: {
+    backgroundColor: accent,
+  },
+  switchKnob: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'white',
+  },
+  switchKnobOn: {
+    alignSelf: 'flex-end',
+  },
+  noteText: {
+    color: theme.textSecondaryMid,
+    marginTop: 13,
+    lineHeight: 20,
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 22,
+  },
+  secondary: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: theme.borderMutedStrong,
+    borderRadius: 13,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  secondaryText: {
+    color: accent,
+    fontWeight: '700',
+  },
+  deleteButton: {
+    paddingHorizontal: 19,
+    justifyContent: 'center',
+  },
+  deleteText: {
+    color: theme.inkDeep,
+  },
+  modalSafe: {
+    flex: 1,
+    paddingTop: Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 0 : 0,
+    backgroundColor: paper,
+  },
+  formHeader: {
+    height: TOPBAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: TOPBAR_PADDING_H,
+    borderBottomWidth: 1,
+    borderColor: line,
+  },
+  formTitle: {
+    fontWeight: '700',
+    color: ink,
+    fontSize: 16,
+  },
+  formContent: {
+    padding: 20,
+    paddingBottom: 50,
+  },
+  formLabel: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 19,
+    marginBottom: 9,
+  },
+  formLabelNoMargin: {
+    color: ink,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  formInput: {
+    minHeight: 49,
+    borderRadius: 13,
+    paddingHorizontal: 14,
+    backgroundColor: 'white',
+    color: ink,
+    fontSize: 14,
+  },
+  dateTimeRow: { flexDirection: 'row', gap: 8 },
+  dateTimeButton: { flex: 1, minHeight: 49, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 13, backgroundColor: 'white' },
+  dateTimeCaption: { color: muted, fontSize: 10, marginBottom: 2 },
+  dateTimeValue: { color: ink, fontSize: 14, fontWeight: '600' },
+  pickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: theme.overlaySoft },
+  pickerSheet: { width: '100%', backgroundColor: 'white', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 12, overflow: 'hidden' },
+  pickerHeading: { color: theme.inkDeep, fontSize: 20, textAlign: 'center', paddingHorizontal: 10, paddingBottom: 4 },
+  pickerWheel: { width: '100%', height: 190, backgroundColor: 'white' },
+  pickerActions: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 38, marginTop: 2 },
+  pickerActionText: { color: theme.info, fontSize: 18 },
+  multiline: {
+    minHeight: 83,
+    paddingTop: 13,
+    textAlignVertical: 'top',
+  },
+  formHint: { color: muted, fontSize: 11, marginTop: 6, lineHeight: 16 },
+  mapButton: {
+    height: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 13,
+    borderRadius: 13,
+    backgroundColor: theme.surfaceAlt,
+    gap: 10,
+  },
+  mapPin: {
+    color: accent,
+    fontSize: 20,
+  },
+  mapButtonText: {
+    flex: 1,
+    color: accent,
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  chevron: {
+    color: accent,
+    fontSize: 22,
+  },
+  clearPlace: {
+    color: theme.inkDeep,
+    fontSize: 12,
+    textAlign: 'right',
+    marginTop: 8,
+  },
+  formToggleRow: {
+    marginTop: 25,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderColor: line,
+  },
+  helper: {
+    color: muted,
+    fontSize: 11,
+    marginTop: 4,
+  },
+  reminderInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  reminderInput: {
+    flex: 1,
+  },
+  reminderUnit: {
+    color: ink,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  settingsActionGroupSingle: {
+    marginTop: 28,
+    backgroundColor: 'white',
+    borderRadius: 15,
+    overflow: 'hidden',
+  },
+  settingsActionGroup: {
+    marginTop: 28,
+    backgroundColor: 'white',
+    borderRadius: 15,
+    overflow: 'hidden',
+  },
+  settingsAction: {
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingsActionText: {
+    color: ink,
+    fontSize: 15,
+  },
+  recurBox: {
+    backgroundColor: 'white',
+    padding: 14,
+    borderRadius: 15,
+    marginTop: 6,
+  },
+  recurRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginVertical: 10,
+  },
+  unitChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    backgroundColor: theme.surfaceAltSoft,
+    borderRadius: 10,
+  },
+  unitChipActive: {
+    backgroundColor: accent,
+  },
+  unitText: {
+    color: theme.textLabelMuted,
+    fontSize: 12,
+  },
+  unitTextActive: {
+    color: 'white',
+    fontWeight: '700',
+  },
+  attachmentSection: { marginTop: 25, borderTopWidth: 1, borderColor: line },
+  attachmentSectionHeader: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  attachmentSectionTitle: { color: ink, fontSize: 13, fontWeight: '700' },
+  attachmentAdd: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 10 },
+  attachmentAddText: { color: ink, fontSize: 13, fontWeight: '600' },
+  attachmentRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: line },
+  attachmentRowMain: { flex: 1, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  attachmentThumb: { width: 36, height: 36, borderRadius: 6, backgroundColor: theme.surfaceDisabled },
+  attachmentDocIcon: { width: 36, height: 36, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceDisabled },
+  attachmentName: { flex: 1, fontSize: 13, color: ink },
+  attachmentRemove: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  attachmentBusy: {
+    fontSize: 11,
+    color: muted,
+    marginTop: 6,
+  },
+  attachmentError: {
+    fontSize: 11,
+    color: theme.dangerDark,
+    marginTop: 6,
+  },
+  attachmentPreviewBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+  },
+  attachmentPreviewImage: {
+    width: '100%',
+    height: '80%',
+  },
+  attachmentPreviewClose: {
+    position: 'absolute',
+    top: 44,
+    right: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  }
+});

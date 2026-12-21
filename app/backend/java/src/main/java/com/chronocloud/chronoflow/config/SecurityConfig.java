@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import com.chronocloud.chronoflow.auth.security.RoutePolicy;
 import com.chronocloud.chronoflow.auth.security.UserAuthFilter;
 import com.chronocloud.chronoflow.auth.security.AdminAuthFilter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -65,8 +66,8 @@ public class SecurityConfig {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/health", "/ready", "/actuator/health/**", "/auth/request-code", "/auth/verify").permitAll()
-                        .anyRequest().permitAll())
+                        .requestMatchers(RoutePolicy.publicMatchers()).permitAll()
+                        .anyRequest().authenticated())
                 .addFilterBefore(adminAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(userAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .httpBasic(basic -> basic.disable())

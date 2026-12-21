@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from ..services.system import readiness
 
@@ -12,4 +12,7 @@ def health():
 
 @router.get("/ready")
 def ready():
-    return readiness()
+    result = readiness()
+    if not result.ok:
+        raise HTTPException(status_code=503, detail=result.payload)
+    return result.payload

@@ -35,6 +35,11 @@ const toPassword = navigate(toSettings, { tab: '我的', profileSubpage: '账号
 assert.equal(toPassword.current.profileSubpage, '账号密码');
 assert.equal(toPassword.direction, 'forward');
 
+const toProfile = navigate(toSettings, { tab: '我的', profileSubpage: '个人资料' });
+const toNumber = navigate(toProfile, { tab: '我的', profileSubpage: '时纪号修改' });
+assert.equal(toNumber.direction, 'forward');
+assert.equal(back(toNumber).direction, 'back');
+
 // 4) 逐级返回：账号密码 → 设置 → 主页。
 const step1 = back(toPassword);
 assert.equal(step1.current.profileSubpage, '设置');

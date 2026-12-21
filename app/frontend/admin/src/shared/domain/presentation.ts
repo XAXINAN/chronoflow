@@ -9,6 +9,32 @@ export const ACTOR_LABELS: Record<string, string> = {
   platform_admin: '平台管理员',
 };
 
+export const ROLE_LABELS: Record<string, string> = {
+  super_admin: '超级管理员',
+  platform_admin: '平台管理员',
+};
+
+const RESULT_LABELS: Record<string, string> = {
+  success: '成功',
+  ok: '成功',
+};
+
+export function actionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? action;
+}
+
+export function actorLabel(actorKind: string): string {
+  return ACTOR_LABELS[actorKind] ?? actorKind;
+}
+
+export function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
+}
+
+export function resultLabel(result: string): string {
+  return RESULT_LABELS[result] ?? result;
+}
+
 export function formatTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);

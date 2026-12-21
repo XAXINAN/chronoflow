@@ -1,49 +1,15 @@
-import { NativeModules, Platform } from 'react-native';
+import { getNativeModule, isAndroid } from '../../shared/native/reactNative';
+import { parsePendingTaskBarCompletions, parseTaskBarDisplayModes } from '../../shared/native/contracts';
+import type { PendingTaskBarCompletion, TaskBarDisplayModes, TaskBarNativeModule } from '../../shared/native/contracts';
 import type { TaskBarPayload } from './model';
 
-export type PendingTaskBarCompletion = {
-  key: string;
-  kind: 'event' | 'todo';
-  source: 'personal' | 'organization';
-  id: number;
-};
+export type { PendingTaskBarCompletion, TaskBarDisplayModes } from '../../shared/native/contracts';
 
-export type TaskBarDisplayModes = {
-  desktopEnabled: boolean;
-  statusEnabled: boolean;
-  configured: boolean;
-  userStopped: boolean;
-  running: boolean;
-  overlayPermission: boolean;
-};
-
-type NativeTaskBar = {
-  update(payloadJson: string): Promise<boolean>;
-  clear(): Promise<boolean>;
-  canDrawOverlays(): Promise<boolean>;
-  requestOverlayPermission(): Promise<boolean>;
-  hasUsageAccess(): Promise<boolean>;
-  requestUsageAccess(): Promise<boolean>;
-  getDisplayModes(): Promise<TaskBarDisplayModes>;
-  setDisplayModes(desktopEnabled: boolean, statusEnabled: boolean, userInitiated: boolean): Promise<boolean>;
-  startOverlay(userInitiated: boolean): Promise<boolean>;
-  stopOverlay(): Promise<boolean>;
-  isOverlayRunning(): Promise<boolean>;
-  isUserStopped(): Promise<boolean>;
-  getLockScreenPrivacy(): Promise<boolean>;
-  setLockScreenPrivacy(hideTitles: boolean): Promise<boolean>;
-  pendingCompletions(): Promise<string>;
-  ackCompletions(keysJson: string): Promise<boolean>;
-  diagnostics(): Promise<Record<string, unknown>>;
-};
-
-const native = Platform.OS === 'android'
-  ? (NativeModules.ChronoflowTaskBar as NativeTaskBar | undefined)
-  : undefined;
+const native = isAndroid() ? getNativeModule('ChronoflowTaskBar') : null;
 
 export const taskBarNativeAvailable = Boolean(native);
 
-function requireNative(): NativeTaskBar {
+function requireNative(): TaskBarNativeModule {
   if (!native) throw new Error('当前安装包还没有包含任务条原生模块，请安装最新 Android 开发包。');
   return native;
 }
@@ -74,17 +40,8 @@ export async function requestTaskBarUsageAccess() {
 }
 
 export async function getTaskBarDisplayModes(): Promise<TaskBarDisplayModes> {
-  if (!native) {
-    return {
-      desktopEnabled: false,
-      statusEnabled: false,
-      configured: false,
-      userStopped: false,
-      running: false,
-      overlayPermission: false,
-    };
-  }
-  return native.getDisplayModes();
+  if (!native) return parseTaskBarDisplayModes(null);
+  return parseTaskBarDisplayModes(await native.getDisplayModes());
 }
 
 export async function setTaskBarDisplayModes(desktopEnabled: boolean, statusEnabled: boolean, userInitiated = true) {
@@ -120,22 +77,7 @@ export async function setTaskBarLockScreenPrivacy(hideTitles: boolean) {
 
 export async function readPendingTaskBarCompletions(): Promise<PendingTaskBarCompletion[]> {
   if (!native) return [];
-  const raw = await native.pendingCompletions();
-  try {
-    const parsed: unknown = JSON.parse(raw || '[]');
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((value): value is PendingTaskBarCompletion => {
-      if (!value || typeof value !== 'object') return false;
-      const item = value as Record<string, unknown>;
-      return typeof item.key === 'string'
-        && (item.kind === 'event' || item.kind === 'todo')
-        && (item.source === 'personal' || item.source === 'organization')
-        && Number.isSafeInteger(item.id)
-        && Number(item.id) > 0;
-    });
-  } catch {
-    return [];
-  }
+  return parsePendingTaskBarCompletions(await native.pendingCompletions());
 }
 
 export async function ackTaskBarCompletions(keys: string[]) {

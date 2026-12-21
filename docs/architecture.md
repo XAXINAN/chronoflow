@@ -19,7 +19,7 @@ flowchart LR
 
 ## 服务职责
 
-Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台管理业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。`common`、`config`、`web` 保存共用基础设施。请求和响应类型分别使用 `Request`、`Response` 后缀。
+Java 拥有个人账号、JWT、日程、待办、头像、实名认证、平台管理业务。Java 根包为 `com.chronocloud.chronoflow`，按 `auth`、`event`、`todo`、`platform` 等领域划分，再按 `controller`、`service`、`repository`、`mapper` 和 `model` 分层。数据访问使用 MyBatis-Plus；常规查询使用 BaseMapper，复杂 PostgreSQL 查询和锁通过 Mapper SQL 执行；需要组合查询或整理结果时使用 Repository，简单访问由 Service 直接调用 Mapper。Controller/Service 使用 `Request`/`Response` record；持久化投影放在 `model`，Mapper 不依赖 Repository 内部类型。`common.error` 定义不依赖 Spring Web 的 `ApiException`，`web.ApiErrorHandler` 统一映射 HTTP 状态和稳定 `code`；Service/Repository 不再抛出 `ResponseStatusException`。`common.storage` 提供共享 `ObjectStore`/对象删除与退避；`common.maintenance.RetentionCleanup` 负责有明确生命周期的运维记录。`config`、`web` 保存框架配置和 HTTP 适配。
 
 Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/routers` 处理 HTTP 请求，`app/services` 提供模型调用。
 
@@ -36,7 +36,9 @@ Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/route
 | `src/shared/components` | 跨领域复用组件 | 不依赖 `features` |
 | `src/shared/domain` | 纯函数业务规则 | **必须可单测**，不依赖 React |
 | `src/shared/services` | 网络、存储 | 唯一 HTTP 出口 |
-| `src/shared/styles` | 设计 token 与样式 | 颜色必须走 token |
+| `src/shared/styles` | 设计 token 与样式 | 新颜色必须走 token |
+| `src/shared/hooks` | 跨 feature 的 UI 状态原语 | 只依赖 shared，不写业务 |
+| `src/shared/native` | 原生模块类型、版本解码器和唯一访问点 | 业务不直接 import `NativeModules` |
 
 ### 网络层
 
@@ -63,6 +65,10 @@ Python 验证 Java 用户令牌并提供日程和待办快捷识别。`app/route
 
 PostgreSQL 保存业务数据；`database/schema.sql` 定义首版结构，Java 启动不自动建表。新建空库由数据库所有者初始化，Python AI 运行时使用 `chronoflow_ai` 受限角色，由 `database/scripts/provision-ai-role.sql` 配置。授权脚本授予账户 ID/停用状态、令牌撤销记录的必要读取权限，并检查 public 对象是否已有多余授权；它不应读取用户日程、待办及资料。部署时仍需审计其他 schema、函数及后续权限变更。`/ready` 只检查数据库连接及部分必需表，不能证明整个数据库结构与首版完全一致。
 
+日程与待办的敏感内容、手机号、邮箱、短信出库手机号和批量日程内容摘要使用应用层认证加密；密文绑定用户及记录身份。联系方式按独立密钥生成精确索引，手机号另有支持后台片段检索的索引，泄露边界和轮换要求见 [敏感数据加密说明](data-encryption-plan.md)。数据库约束拒绝旧明文字段重新写入；存储迁移、两类密钥和应用必须一起部署。日程时间、重复规则和其他未列出的元数据仍在数据库可见。
+
+用户可见的时纪号与数据库内部主键分离：初始为随机 9 位大小写字母和数字（两者均至少包含一个），冲突较多时自动扩位，区分大小写并全局唯一；用户可改为 6 至 20 位字母、数字或下划线，每年最多更改一次。行锁负责串行化同一用户的更改，号码占用表和数据库唯一索引处理不同用户的并发抢占，修改或注销后的号码保留一年。内部主键仍用于 JWT、归属及客户端会话隔离，不在个人界面显示。
+
 
 Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤销；AI 验证账户状态和撤销记录。
 
@@ -75,6 +81,10 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 ### 验证码生成
 
 六位数字验证码由 `common/security/VerificationCodes.java` 统一生成：单一线程安全的 `SecureRandom`，固定补零为 6 位。认证和个人密码使用统一生成器；开发环境验证码由 `SmsDeliveryService` 或配置决定，该业务分支仍保留在原服务中。
+
+### 路由与错误契约
+
+`auth/security/RoutePolicy` 是公开端点、用户端点和管理员端点的单一判断来源，过滤器与 Spring Security 链共用它；新增公开或受保护路由只改这一处，并由测试覆盖。业务错误使用 `ApiException`（`common.error`），`ApiErrorHandler` 输出稳定的 HTTP 状态与 `code`，不依赖提示文案。
 
 ### 参数类型错误契约
 
@@ -90,7 +100,7 @@ Java 和 Python 必须使用同一 JWT 密钥。用户登出后该令牌被撤�
 
 ### 账号与令牌失效
 
-用户令牌签发时写入 `ver` 声明，缺失按 0 处理。`UserTokenVersions.invalidateAll(userId)` 在用户级咨询锁下把下一个版本写入 `revoked_user_tokens`（形如 `uv:<userId>:<version>`），`UserAuthFilter` 拒绝版本低于当前值的令牌。停用账号、更换手机号、设置或修改个人密码都在同一事务内提升版本，因此停用后重新启用、或凭证变更后，既有令牌不会复活。管理员令牌复用同一张表、前缀为 `av:<adminId>:<version>`，由 `AdminTokenVersions` 维护；停用管理员同样使既有令牌失效。两类版本行不会被过期清理删除。Python 只读取令牌哈希与 `uv:` 版本行，按同一规则校验 `ver`。
+用户令牌签发时写入 `ver` 声明，缺失按 0 处理。`UserTokenVersions.invalidateAll(userId)` 在用户级咨询锁下把下一个版本写入 `user_token_versions`，`UserAuthFilter` 拒绝版本低于当前值的令牌。停用账号、更换手机号、设置或修改个人密码都在同一事务内提升版本，因此停用后重新启用、或凭证变更后，既有令牌不会复活。管理员版本由 `admin_token_versions` 表维护，`AdminTokenVersions` 负责递增；停用管理员同样使既有令牌失效。`revoked_user_tokens` 只保存真实撤销令牌哈希并按到期时间清理。Python 只获得 `user_token_versions(user_id, version)` 的只读权限，按同一规则校验 `ver`。
 
 凭证变更会撤销全部会话（含当前设备），因此移动端在换手机号或改密成功后会主动清理本地会话并提示重新登录。
 
@@ -132,9 +142,11 @@ Android 使用原生 `RemoteViews` 组件（`native/widget` + `withChronoflowWid
 
 iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；组件为隔离运行时，不能联网。勾选时只把待办从 props 移除并写入 `pendingSync`，WidgetKit 会持久化该 props；App 启动或回到前台时用 `getTimeline()` 读取当前条目，串行补发 `PATCH`，成功后清空 `pendingSync` 并刷新数据。`pendingSync` 合并逻辑避免 App 刷新时覆盖组件里刚点的操作。
 
-两端的快照在 `useUserData.clear()`（退出、401、账号切换）时清空。Android 组件每 30 分钟由系统重绘一次，iOS 由系统时间线决定；App 未运行不会主动拉取新数据。
+两端的快照由 `useWidgetSync` 在账号清除时清空；提醒由 `useReminderSync` 在令牌清除时清空，系统日历条目由 `useSystemCalendar` 在账号切换/退出时清除。`useUserData` 只负责数据加载与分页状态。Android 组件每 30 分钟由系统重绘一次，iOS 由系统时间线决定；App 未运行不会主动拉取新数据。
 
 ### 数据库迁移
+
+数据库结构以 `database/schema.sql` 为新库基线，`database/migrations/` 为已有库的增量链；`schema_migrations` 记录已应用版本。`database/migrations/20261224_architecture_hardening.sql` 引入令牌版本表、JSONB 字段、热查询组合索引、附件 `(user_id, owner_id)` 复合外键和更严格的密文格式检查，并由隔离 PostgreSQL 验证升级后与基线结构一致。
 
 新库仍由 `database/schema.sql` 初始化，已有库按 `database/migrations/` 顺序升级：
 
@@ -143,7 +155,22 @@ iOS 使用 `expo-widgets`：App 通过 `updateSnapshot` 写入同一份数据；
 | `20261212_event_todo_attachments.sql` | 个人日程/待办附件、上传意图与对象清理队列 |
 | `20261218_remove_conversations.sql` | 删除已停用功能的历史数据 |
 | `20261218_event_batch_requests.sql` | 批量日程的幂等请求记录 |
+| `20261220_sensitive_record_payloads.sql` | 敏感日程载荷与批量请求摘要存储结构 |
+| `20261221_chronoflow_numbers.sql` | 为已有账户分配时纪号 |
+| `20261222_contact_encryption_storage.sql` | 联系方式密文和查询索引结构 |
+| `20261223_seal_sensitive_data.sql` | 两个离线数据迁移完成后启用防明文约束 |
+| `20261224_architecture_hardening.sql` | 迁移台账、令牌版本表、JSON 类型、热查询索引、附件复合外键与严格加密约束 |
 
-迁移与基线需保持同步；执行前备份，并在隔离副本验证。
+迁移与基线需保持同步；`20261223` 前必须执行两个 Java 离线数据迁移，不能直接按文件名连续运行全部 SQL。迁移版本记录在 `schema_migrations`；新空库只执行 `schema.sql`，已有库按部署顺序执行尚未记录的迁移。`20261209`–`20261219` 的组织/租户迁移是历史清理链，不能在新空库重放。执行前备份，并在隔离副本验证；顺序见 [部署文档](deployment.md)。
 
 已有数据库执行 `20261219_remove_organization.sql` 删除组织相关数据，并保留个人密码和平台审计；执行前先备份并在隔离副本验证。
+
+### 移动端装配与原生桥接
+
+`App.tsx` 负责 Provider 与根级 Consent 挂载，`app/AppContent.tsx` 只负责应用装配和布局，整屏弹层集中在 `app/AppModalHost.tsx`。会话/隐私同意/账号注销分别由 `app/useAppSession.ts`、`app/useAccountDeletion.ts` 和 `app/useTokenState.ts` 管理；`app/useUserData.ts` 只加载日程、待办和账号资料，提醒、桌面组件、系统日历由各自 feature 的 `useReminderSync`、`useWidgetSync`、`useSystemCalendar` 订阅数据后处理。日程编辑、待办编辑和个人页内容已拆到各自 feature。公共业务规则位于 `shared/domain`（含 `schedule`、`urgency`、`mapConsent`、`routes`、`widgetDisplay`），features 目录保留兼容 re-export；`shared/styles` 的颜色全部来自 `theme.ts`，样式按 base/calendar/todo/profile/form 拆成模块并由 `appStyles.ts` 统一出口。原生模块通过 `shared/native/reactNative.ts` 获取、由 `shared/native/contracts.ts` 做结构/版本校验；Android 任务条从 `TaskBarOverlayService` 拆出场景跟踪、绘制辅助和通知格式化，`tests/architecture-boundaries.test.mjs` 和 `tests/native-rule-parity.test.mjs` 锁定目录边界、桥接 fixture 与 TS/Kotlin/Java 规则一致性。
+
+管理端的列表控制器统一使用 `shared/hooks/usePagedQuery.ts`，请求地址集中在各 feature 的 `api.ts`，展示映射在 `shared/domain/presentation.ts`，Modal 原语与确认弹窗共用 `shared/components/modal.tsx`。角色能力判断集中在 `shared/domain/permissions.ts`。
+
+### 应用错误与审计写入
+
+服务层只抛出不依赖 Web 的 `ApiException`（`common.error`），`web.ApiErrorHandler` 将其余框架异常和业务异常统一映射为 HTTP 状态、`detail` 与稳定 `code`；认证过滤器使用 `web.ErrorResponseWriter` 输出相同信封。`auth.security.RoutePolicy` 同时驱动过滤器豁免和 Spring Security 的公开路由匹配。审计记录通过 `common.audit.AuditWriter` 唯一写入，`detail` 列使用 JSONB；管理端账户/管理员/审计接口和用户/管理员认证分别使用稳定的响应 record。

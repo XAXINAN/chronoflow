@@ -3,7 +3,7 @@ import type { AttachmentItem, Recurrence } from '../models/api';
 import type { DraftAttachment } from './attachments';
 import { ATTACHMENT_MAX_COUNT } from './attachments';
 import { quickEntryDate, recognizedAddress } from './quickEntry';
-import { toLocalOffsetString } from '../../features/calendar/schedule';
+import { toLocalOffsetString } from './schedule';
 
 export type BatchDraft = RecognizedEntry & {
   latitude?: number | null;

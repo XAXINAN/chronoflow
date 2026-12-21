@@ -1,5 +1,6 @@
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import { nextOccurrence } from '../calendar/schedule';
+import { urgencyGroupForHours } from '../../shared/domain/urgency';
 
 export const TASK_BAR_GROUP_KEYS = ['urgent', 'soon', 'upcoming', 'planned', 'later', 'unscheduled'] as const;
 export type TaskBarGroupKey = typeof TASK_BAR_GROUP_KEYS[number];
@@ -119,12 +120,7 @@ export function buildTaskBarPayload({
 export function taskBarGroupFor(at: string | null, now = Date.now()): TaskBarGroupKey {
   const time = validTime(at);
   if (time === null) return 'unscheduled';
-  const hours = (time - now) / 3_600_000;
-  if (hours <= 24) return 'urgent';
-  if (hours <= 72) return 'soon';
-  if (hours <= 168) return 'upcoming';
-  if (hours <= 720) return 'planned';
-  return 'later';
+  return urgencyGroupForHours((time - now) / 3_600_000);
 }
 
 /** 任务条设置页使用的状态摘要；待同步勾选不重复计入可显示事项。 */

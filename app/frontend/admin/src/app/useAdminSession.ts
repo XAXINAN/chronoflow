@@ -16,6 +16,8 @@ export function useAdminSession() {
   const [profileAttempt, setProfileAttempt] = useState(0);
   const [error, setError] = useState('');
 
+  // 会话令牌只有一个来源：API 层每次请求都从 sessionStorage 读取最新值；
+  // 各 feature 不再接收 token prop。
   useEffect(() => { setTokenProvider(() => sessionStorage.getItem(TOKEN_KEY) || ''); }, []);
   // 会话失效（401，或账号停用导致的 403）：统一清理会话并回到登录页。
   // 普通权限不足的 403 不清会话，由各页面展示错误，避免误退出。
@@ -69,7 +71,6 @@ export function useAdminSession() {
     try {
       const result = await api.post<LoginResult>('/admin/login', { username: username.trim(), password }, '');
       sessionStorage.setItem(TOKEN_KEY, result.access_token);
-      setTokenProvider(() => sessionStorage.getItem(TOKEN_KEY) || '');
       setPassword(''); setToken(result.access_token);
     } catch (err) { setError(err instanceof Error ? err.message : '登录失败'); }
     finally { loginPending.current = false; setLoading(false); }

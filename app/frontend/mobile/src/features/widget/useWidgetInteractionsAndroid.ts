@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { api } from '../../shared/services/api';
-import type { TodoItem } from '../../shared/models/api';
+import { completeTodo } from '../../shared/services/todos';
 import { syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import {
   clearAndroidWidgetPendingActions,
@@ -31,11 +30,7 @@ export function useAndroidWidgetInteractions(
         if (!ids.length) return;
         for (const id of ids) {
           try {
-            const updated = await api<TodoItem>(`/todos/${id}`, accessToken, {
-              method: 'PATCH',
-              body: JSON.stringify({ completed: true }),
-              timeoutMs: 8000,
-            });
+            const updated = await completeTodo(accessToken, id, 8000);
             await syncTaskToSystemCalendar(updated);
           } catch {
             // 失败也继续处理其他条目；刷新后的服务器数据决定是否重新显示。

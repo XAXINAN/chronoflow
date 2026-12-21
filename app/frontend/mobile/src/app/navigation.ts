@@ -11,18 +11,14 @@
  * 3. 返回顺序固定：流程 / 子页面逐级回退 → 标签主页 → 日历首页。
  * 4. 页面之间不重复堆叠；切到其他标签会进入该标签主页，返回时回到切换前的页面。
  */
-export type ProfileSubpage = '会员' | '账号密码' | '设置' | '帮助' | '系统日历' | '桌面组件' | '任务条' | '个人资料' | '昵称修改' | '手机号修改' | '邮箱绑定' | '实名认证' | '关于' | '个人信息清单' | '第三方共享清单';
-export type CalendarSubpage = '日程编辑';
-export type AppTab = '日历' | '待办' | '我的' | '统计';
-export type AppRoute = { tab: AppTab; profileSubpage: ProfileSubpage | null; calendarSubpage: CalendarSubpage | null };
-export type RouteInput = { tab: AppTab; profileSubpage?: ProfileSubpage | null; calendarSubpage?: CalendarSubpage | null };
-export type NavigationState = { current: AppRoute; history: AppRoute[]; direction: 'forward' | 'back' };
+import type { AppRoute, AppTab, CalendarSubpage, NavigationState, ProfileSubpage, RouteInput } from '../shared/domain/routes';
+export type { AppRoute, AppTab, CalendarSubpage, NavigationState, ProfileSubpage, RouteInput } from '../shared/domain/routes';
 
 export const DEFAULT_TAB: AppTab = '日历';
 export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 我的: '我的', 统计: '统计' };
 export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
   会员: '会员', 账号密码: '修改密码', 设置: '设置', 帮助: '帮助', 系统日历: '系统日历同步', 桌面组件: '桌面小组件', 任务条: '悬浮窗与通知', 个人资料: '个人资料',
-  昵称修改: '昵称修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
+  昵称修改: '昵称修改', 时纪号修改: '时纪号修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
 export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程编辑: '日程' };
@@ -31,7 +27,7 @@ export const CALENDAR_SUBPAGE_LABELS: Record<CalendarSubpage, string> = { 日程
 // 每个子页面只能从唯一的上级进入。
 const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> = {
   个人资料: ['设置'],
-  昵称修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
+  昵称修改: ['个人资料'], 时纪号修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
   个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 帮助: ['设置'], 系统日历: ['设置'], 桌面组件: ['设置'], 任务条: ['设置'],
 };
 const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员', '个人资料'];

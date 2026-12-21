@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -16,11 +18,9 @@ import java.util.TreeMap;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EmailDeliveryService {
@@ -45,7 +45,7 @@ public class EmailDeliveryService {
         try {
             if (isDirectMail()) sendDirectMail(email,code); else sendSmtp(email,code);
         } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"验证码邮件发送失败，请稍后重试");
+            throw ApiException.badGateway("验证码邮件发送失败，请稍后重试");
         }
     }
 

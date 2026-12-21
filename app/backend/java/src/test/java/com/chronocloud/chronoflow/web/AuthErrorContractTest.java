@@ -8,49 +8,47 @@ import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.web.server.ResponseStatusException;
 import com.chronocloud.chronoflow.auth.mapper.AuthenticationMapper;
 import com.chronocloud.chronoflow.auth.security.UserAuthFilter;
+import com.chronocloud.chronoflow.common.error.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-/** Item 67: authentication failures carry a machine-readable code without changing `detail`. */
+/** Authentication failures carry an explicit machine-readable code. */
 class AuthErrorContractTest {
     private final ObjectMapper json = new ObjectMapper();
 
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
     @Test void unauthorizedCarriesUnauthenticatedCode() throws Exception {
-        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().status(
-                new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing bearer token"));
+        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().api(
+                ApiException.unauthorized("Missing bearer token"));
         assertEquals(401, response.getStatusCode().value());
         assertEquals("Missing bearer token", response.getBody().get("detail"));
         assertEquals("unauthenticated", response.getBody().get("code"));
     }
 
     @Test void disabledAccountCarriesAccountDisabledCode() {
-        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().status(
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "Account disabled"));
+        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().api(
+                ApiException.accountDisabled("Account disabled"));
         assertEquals(403, response.getStatusCode().value());
         assertEquals("Account disabled", response.getBody().get("detail"));
         assertEquals("account_disabled", response.getBody().get("code"));
     }
 
     @Test void adminDisabledIsClassified() {
-        assertEquals("account_disabled", new ApiErrorHandler().status(
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "管理员账号已停用")).getBody().get("code"));
-
+        assertEquals("account_disabled", new ApiErrorHandler().api(
+                ApiException.accountDisabled("管理员账号已停用")).getBody().get("code"));
     }
 
     @Test void ordinaryForbiddenKeepsDetailAndIsNotClassifiedAsSessionInvalid() {
-        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().status(
-                new ResponseStatusException(HttpStatus.FORBIDDEN, "没有操作权限"));
+        ResponseEntity<Map<String, Object>> response = new ApiErrorHandler().api(
+                ApiException.forbidden("没有操作权限"));
         assertEquals(403, response.getStatusCode().value());
         assertEquals("没有操作权限", response.getBody().get("detail"));
         assertEquals("forbidden", response.getBody().get("code"));

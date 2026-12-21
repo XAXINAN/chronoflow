@@ -1,0 +1,168 @@
+import { Platform, StatusBar as NativeStatusBar, StyleSheet } from 'react-native';
+import { accent, iconMuted, ink, line, muted, paper, success, surface } from './theme';
+import * as theme from './theme';
+
+// 顶栏统一规格
+const TOPBAR_HEIGHT = 46;
+const TOPBAR_PADDING_H = 18;
+
+export const todoStyles = StyleSheet.create({
+  todoTopbar: { flex: 1, marginBottom: 0 },
+  todoHeader: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  todoHeaderTitle: { color: ink, fontSize: 18, fontWeight: '700' },
+  todoInputOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    backgroundColor: 'rgba(0,0,0,0.38)',
+  },
+  todoInputBar: {
+    backgroundColor: 'white',
+    borderRadius: 22,
+    paddingTop: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  todoInputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  todoExtrasRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  todoExtraChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '62%',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: theme.surfaceAlt2,
+  },
+  todoExtraText: { color: iconMuted, fontSize: 13 },
+  todoMeta: { color: theme.textSubtle, fontSize: 12, lineHeight: 17, marginTop: 1 },
+  todoExtraTextActive: { color: ink },
+  todoInputMultiline: { flex: 1, minHeight: 42, maxHeight: 132, paddingTop: 9, paddingBottom: 9, lineHeight: 20, textAlignVertical: 'top' },
+  todoFab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // 安卓需 elevation，移动端/模拟器靠 shadow*。
+    elevation: 6,
+    shadowColor: theme.shadowBlack,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  todoSaveButton: { height: 42, paddingHorizontal: 16, borderRadius: 12, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
+  todoSaveButtonDisabled: { backgroundColor: theme.borderDisabledSoft },
+  todoSaveText: { color: 'white', fontSize: 15, fontWeight: '700' },
+  todoContent: { flexGrow: 1, paddingBottom: 96 },
+  todoEmpty: { flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  todoEmptyTitle: { color: ink, fontSize: 22, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
+  todoEmptyHint: { color: muted, fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: 'center' },
+  todoIntro: {
+    color: muted,
+    fontSize: 13,
+    marginTop: 10,
+    marginBottom: 20,
+  },
+  todoAdd: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 24,
+  },
+  todoInput: {
+    backgroundColor: 'white',
+    borderWidth: 1,
+    borderColor: line,
+    // 固定 height 会压制多行自适应，改用 minHeight；实际高度由 todoInputMultiline 控制。
+    minHeight: 42,
+    borderRadius: 14,
+    paddingHorizontal: 15,
+    color: ink,
+  },
+  todoAddButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  todoAddText: {
+    color: 'white',
+    fontSize: 25,
+    marginTop: -3,
+  },
+  listLabel: {
+    fontSize: 12,
+    color: muted,
+    fontWeight: '700',
+    letterSpacing: .4,
+    marginBottom: 10,
+  },
+  todoRow: {
+    borderWidth: 1,
+    borderColor: line,
+    backgroundColor: 'white',
+    borderRadius: 16,
+    minHeight: 54,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    // 复选框与删除按钮均相对整个卡片垂直居中。
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 12,
+  },
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: theme.borderSubdue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  todoRowCheckbox: {},
+  todoRowAction: {},
+  todoRowBulk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderColor: line,
+    borderRadius: 10,
+    backgroundColor: 'white',
+    marginBottom: 8,
+  },
+  checked: {
+    backgroundColor: accent,
+    borderColor: accent,
+  },
+  checkMark: {
+    color: 'white',
+    fontSize: 13,
+  },
+  todoTitle: {
+    flex: 1,
+    color: ink,
+    fontSize: 14.5,
+    lineHeight: 21,
+  },
+  todoDone: {
+    textDecorationLine: 'line-through',
+    color: theme.textFaint,
+  },
+  trash: {
+    color: iconMuted,
+    fontSize: 22,
+    paddingHorizontal: 5,
+  }
+});

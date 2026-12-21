@@ -1,3 +1,4 @@
+import * as themeTokens from '../styles/theme';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -148,5 +149,5 @@ const styles = StyleSheet.create({
   /** 动画态：两层叠放。 */
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   top: { backgroundColor: 'transparent' },
-  dim: { backgroundColor: '#000000' },
+  dim: { backgroundColor: themeTokens.shadowBlack },
 });

@@ -2,52 +2,58 @@ package com.chronocloud.chronoflow.attachment.controller;
 
 import com.chronocloud.chronoflow.attachment.model.AttachmentRequests.CompleteRequest;
 import com.chronocloud.chronoflow.attachment.model.AttachmentRequests.UploadRequest;
+import com.chronocloud.chronoflow.attachment.model.AttachmentResponses.ReadUrlResponse;
 import com.chronocloud.chronoflow.attachment.model.AttachmentView;
 import com.chronocloud.chronoflow.attachment.service.AttachmentService;
+import com.chronocloud.chronoflow.attachment.service.AttachmentUploadService;
+import com.chronocloud.chronoflow.common.error.ApiException;
+import com.chronocloud.chronoflow.common.model.DeleteResponse;
+import com.chronocloud.chronoflow.common.model.UploadTicketResponse;
 import jakarta.validation.Valid;
-import java.util.Map;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 @RestController
 public class AttachmentController {
     private final AttachmentService service;
+    private final AttachmentUploadService uploads;
 
-    public AttachmentController(AttachmentService service) { this.service = service; }
+    public AttachmentController(AttachmentService service, AttachmentUploadService uploads) {
+        this.service = service;
+        this.uploads = uploads;
+    }
 
     @PostMapping("/attachments/upload-url")
-    public Map<String, Object> uploadUrl(@Valid @RequestBody UploadRequest body) {
-        return service.startUpload(userId(), body);
+    public UploadTicketResponse uploadUrl(@Valid @RequestBody UploadRequest body) {
+        return uploads.startUpload(userId(), body);
     }
 
     @PostMapping("/attachments/complete")
     public AttachmentView complete(@Valid @RequestBody CompleteRequest body) {
-        return service.completeUpload(userId(), body);
+        return uploads.completeUpload(userId(), body);
     }
 
     @DeleteMapping("/attachments/{attachmentId}")
-    public Map<String, Boolean> delete(@PathVariable long attachmentId) {
+    public DeleteResponse delete(@PathVariable long attachmentId) {
         return service.deleteUnbound(userId(), attachmentId);
     }
 
     @GetMapping("/attachments/{attachmentId}/url")
-    public Map<String, Object> readUrl(@PathVariable long attachmentId) {
+    public ReadUrlResponse readUrl(@PathVariable long attachmentId) {
         return service.readUrl(userId(), attachmentId);
     }
 
-    /**
-     * Token-authorized inline preview for PDF/text. This path is excluded from
-     * the bearer-token filter so a system browser can open it directly; the
-     * short-lived HMAC token is issued by {@code GET /attachments/{id}/url}.
-     */
     @GetMapping("/attachments/preview/{attachmentId}")
     public ResponseEntity<StreamingResponseBody> preview(@PathVariable long attachmentId,
             @RequestParam String token) {
@@ -63,9 +69,9 @@ public class AttachmentController {
     }
 
     private static long userId() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !(auth.getPrincipal() instanceof Long userId)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing bearer token");
+            throw ApiException.unauthorized("Missing bearer token");
         }
         return userId;
     }

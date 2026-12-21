@@ -5,31 +5,14 @@ import type { DialogApi } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { AttachmentItem, TodoItem } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
+import { setTodoCompleted } from '../../shared/services/todos';
 import { toLocalOffsetString } from '../calendar/schedule';
 import { removeSystemCalendarTask, syncTaskToSystemCalendar } from '../calendar/systemCalendar';
 import { mergeIfUnchanged, validRecognitionTime } from '../../shared/domain/recognitionDraft';
 import type { RecognitionPrefill } from '../../shared/domain/recognitionDraft';
 import { summarizeBulkComplete } from './bulkComplete';
-import {
-  ATTACHMENT_MAX_COUNT,
-  attachmentDraftKey,
-  attachmentIds,
-  attachmentLimitMessage,
-  createPendingAttachment,
-  isPendingAttachment,
-  remainingAttachmentSlots,
-} from '../../shared/domain/attachments';
-import type { DraftAttachment } from '../../shared/domain/attachments';
-import type { PickedAttachment } from '../../shared/services/attachments';
-import {
-  attachmentErrorMessage,
-  captureAttachmentPhoto,
-  deleteUnboundAttachment,
-  pickAttachmentDocuments,
-  pickAttachmentImages,
-  uploadPendingAttachments,
-  uploadPickedAttachments,
-} from '../../shared/services/attachments';
+import { attachmentIds } from '../../shared/domain/attachments';
+import { useAttachmentDraft } from '../attachments/useAttachmentDraft';
 
 export function useTodoController(token: string | null, todos: TodoItem[], load: (token: string) => Promise<void>) {
   const Alert = useAppDialog();
@@ -45,12 +28,6 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   const [todoDatePickerOpen, setTodoDatePickerOpen] = useState(false);
   const [todoDateDraft, setTodoDateDraft] = useState(new Date());
   const [todoMapOpen, setTodoMapOpen] = useState(false);
-  // 附件草稿：新建或编辑待办时上传，保存时提交 ID。
-  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
-  const [attachmentBusy, setAttachmentBusy] = useState(false);
-  const [attachmentProgress, setAttachmentProgress] = useState<string | null>(null);
-  const attachmentBusyRef = useRef(false);
-  const attachmentSession = useRef(0);
   // 正在编辑的待办；null 表示新建。
   const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null);
   const todoComposerOpenRef = useRef(todoComposerOpen);
@@ -59,6 +36,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   editingTodoRef.current = editingTodo;
   const draftSession = useRef(0);
   const draftBaseline = useRef<{ title: string; dueAt: Date | null } | null>(null);
+  const { attachments, attachmentBusy, attachmentProgress, addAttachments, addQuickAttachments, addSharedAttachment, removeAttachment, resolvePendingAttachments, resetAttachments } = useAttachmentDraft(token, editingTodo?.attachments);
   // 待办批量管理（长按进入）。
   const [todoBulkSelecting, setTodoBulkSelecting] = useState(false);
   const [selectedTodoIds, setSelectedTodoIds] = useState<Set<number>>(() => new Set());
@@ -77,90 +55,15 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     }
   }, [todoComposerOpen]);
 
-  type AttachmentSource = 'images' | 'camera' | 'documents';
-  async function addAttachments(source: AttachmentSource) {
-    if (!token || attachmentBusyRef.current) return;
-    const session = attachmentSession.current;
-    if (attachments.length >= ATTACHMENT_MAX_COUNT) {
-      Alert.alert('附件数量已达上限', attachmentLimitMessage());
-      return;
-    }
-    try {
-      const remaining = remainingAttachmentSlots(attachments.length);
-      let picked: Awaited<ReturnType<typeof pickAttachmentImages>>;
-      if (source === 'images') picked = await pickAttachmentImages(remaining);
-      else if (source === 'documents') picked = await pickAttachmentDocuments(remaining);
-      else {
-        const photo = await captureAttachmentPhoto();
-        picked = photo ? [photo] : [];
-      }
-      if (!picked.length) return;
-      attachmentBusyRef.current = true;
-      setAttachmentBusy(true);
-      setAttachmentProgress(`上传中 0/${picked.length}`);
-      const result = await uploadPickedAttachments(token, picked,
-        (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
-      if (session === attachmentSession.current) {
-        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
-      }
-      if (result.failures.length) {
-        Alert.alert('部分附件上传失败', result.failures
-          .map(item => `${item.name}：${item.message}`).join('\n'));
-      }
-    } catch (error) {
-      Alert.alert('添加附件失败', attachmentErrorMessage(error));
-    } finally {
-      attachmentBusyRef.current = false;
-      setAttachmentBusy(false);
-      setAttachmentProgress(null);
-    }
-  }
-
-  async function addQuickAttachments(picked: PickedAttachment[]): Promise<{ picked: PickedAttachment; id: number }[]> {
-    if (!token || attachmentBusyRef.current || !picked.length) return [];
-    const session = attachmentSession.current;
-    const selected = picked.slice(0, remainingAttachmentSlots(attachments.length));
-    if (!selected.length) { Alert.alert('附件数量已达上限', attachmentLimitMessage()); return []; }
-    attachmentBusyRef.current = true;
-    setAttachmentBusy(true);
-    try {
-      const accepted: { picked: PickedAttachment; id: number }[] = [];
-      for (let i = 0; i < selected.length; i += 1) {
-        setAttachmentProgress(`上传中 ${i + 1}/${selected.length}`);
-        const result = await uploadPickedAttachments(token, [selected[i]]);
-        if (session !== attachmentSession.current) {
-          for (const item of result.added) void deleteUnboundAttachment(token, item.id);
-          break;
-        }
-        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
-        if (result.added.length) accepted.push({ picked: selected[i], id: result.added[0].id });
-        if (result.failures.length) Alert.alert('附件上传失败', `${selected[i].name}：${result.failures[0].message}`);
-      }
-      return accepted;
-    } finally {
-      attachmentBusyRef.current = false;
-      setAttachmentBusy(false);
-      setAttachmentProgress(null);
-    }
-  }
-
-  function removeAttachment(item: DraftAttachment) {
-    setAttachments(current => current.filter(existing => attachmentDraftKey(existing) !== attachmentDraftKey(item)));
-    if (isPendingAttachment(item)) return;
-    const alreadySaved = (editingTodo?.attachments ?? []).some(existing => existing.id === item.id);
-    if (token && !alreadySaved) void deleteUnboundAttachment(token, item.id);
-  }
-
   async function addTodo() {
     if (!token || !newTodo.trim() || todoAdding) return;
-    if (attachmentBusyRef.current) {
+    if (attachmentBusy) {
       Alert.alert('附件仍在上传', '请等待附件上传完成后再保存。');
       return;
     }
-    const session = attachmentSession.current;
     setTodoAdding(true);
     try {
-      const readyAttachments = await resolvePendingAttachments(session);
+      const readyAttachments = await resolvePendingAttachments();
       if (!readyAttachments) return;
       const payload = {
         title: newTodo.trim(),
@@ -197,11 +100,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setNewTodo('');
     setTodoDueAt(null);
     setTodoPlace(null);
-    attachmentSession.current += 1;
-    setAttachments([]);
-    setAttachmentBusy(false);
-    setAttachmentProgress(null);
-    attachmentBusyRef.current = false;
+    resetAttachments();
     Keyboard.dismiss();
   }
 
@@ -215,11 +114,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setNewTodo('');
     setTodoDueAt(null);
     setTodoPlace(null);
-    attachmentSession.current += 1;
-    setAttachments([]);
-    setAttachmentBusy(false);
-    setAttachmentProgress(null);
-    attachmentBusyRef.current = false;
+    resetAttachments();
     setTodoComposerOpen(true);
     return draftSession.current;
   }
@@ -245,45 +140,6 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     return true;
   }
 
-  /** 系统分享的截图先留在本地草稿，保存时再上传；断网也不会丢原图。 */
-  function addSharedAttachment(picked: PickedAttachment) {
-    const session = attachmentSession.current;
-    const pending = createPendingAttachment(picked);
-    setAttachments(current => session === attachmentSession.current && current.length < ATTACHMENT_MAX_COUNT
-      ? [...current, pending].slice(0, ATTACHMENT_MAX_COUNT)
-      : current);
-  }
-
-  /** 保存前补传本地附件；失败会保留原图并阻止关闭编辑页。 */
-  async function resolvePendingAttachments(session: number): Promise<DraftAttachment[] | null> {
-    if (!token || !attachments.some(isPendingAttachment)) return attachments;
-    const pendingCount = attachments.filter(isPendingAttachment).length;
-    attachmentBusyRef.current = true;
-    setAttachmentBusy(true);
-    setAttachmentProgress(`上传附件 0/${pendingCount}`);
-    try {
-      const result = await uploadPendingAttachments(token, attachments,
-        (current, total) => setAttachmentProgress(`上传附件 ${current}/${total}`));
-      if (session !== attachmentSession.current) return null;
-      setAttachments(result.attachments);
-      if (!result.complete) {
-        Alert.alert('附件上传失败', `${result.failures
-          .map(item => `${item.name}：${item.message}`).join('\n')}\n\n原图已保留为本地附件，请联网后重试保存。`);
-        return null;
-      }
-      return result.attachments;
-    } catch (error) {
-      if (session === attachmentSession.current) Alert.alert('附件上传失败', `${attachmentErrorMessage(error)}\n\n原图已保留，请稍后重试保存。`);
-      return null;
-    } finally {
-      attachmentBusyRef.current = false;
-      if (session === attachmentSession.current) {
-        setAttachmentBusy(false);
-        setAttachmentProgress(null);
-      }
-    }
-  }
-
   // 打开编辑：把现有待办内容回填到底部输入栏。
   function openTodoEditor(todo: TodoItem) {
     draftSession.current += 1;
@@ -296,17 +152,13 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
     setTodoPlace(todo.place_name != null && todo.latitude != null && todo.longitude != null
       ? { name: todo.place_name, latitude: todo.latitude, longitude: todo.longitude }
       : null);
-    attachmentSession.current += 1;
-    setAttachments(todo.attachments ?? []);
-    setAttachmentBusy(false);
-    setAttachmentProgress(null);
-    attachmentBusyRef.current = false;
+    resetAttachments(todo.attachments ?? []);
     setTodoComposerOpen(true);
   }
   async function toggleTodo(todo: TodoItem) {
     if (!token) return;
     const nextCompleted = !todo.completed;
-    try { await api(`/todos/${todo.id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: nextCompleted }) }); }
+    try { await setTodoCompleted(token, todo.id, nextCompleted); }
     catch (e) { Alert.alert('更新失败', e instanceof Error ? e.message : '请稍后重试'); return; }
     await syncTaskToSystemCalendar({ ...todo, completed: nextCompleted });
     try { await load(token); } catch { Alert.alert('待办已更新', '列表暂未刷新，请稍后重新打开应用查看。'); }
@@ -384,7 +236,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
         const failed: number[] = [];
         for (let index = 0; index < ids.length; index += 4) {
           await Promise.all(ids.slice(index, index + 4).map(async id => {
-            try { const updated = await api<TodoItem>(`/todos/${id}`, token, { method: 'PATCH', body: JSON.stringify({ completed: true }) }); await syncTaskToSystemCalendar(updated); completed.push(id); }
+            try { const updated = await setTodoCompleted(token, id, true); await syncTaskToSystemCalendar(updated); completed.push(id); }
             catch (error) { if (error instanceof ApiError && error.status === 404) gone.push(id); else failed.push(id); }
           }));
         }

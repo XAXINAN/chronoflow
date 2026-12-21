@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
-from app.routers.quick_entry import InputFile, QuickEntryInput, document_text, pdf_text_and_needs_images, quick_entry
+from app.routers.quick_entry import quick_entry
+from app.schemas.quick_entry import InputFile, QuickEntryInput
+from app.services.document_extraction import document_text, pdf_text_and_needs_images
 
 
 def encoded(data):
@@ -22,7 +24,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
                 return SimpleNamespace(content='{"title":"开会","time":"2026-12-18T15:00","notes":"","place_name":"教室","address":""}')
         provider = SimpleNamespace(create_chat_model=lambda: Model())
         body = QuickEntryInput(kind='event', text='明天下午开会', files=[InputFile(name='通知.txt', mime_type='text/plain', data=encoded('地点：教室'.encode()))], local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
             result = await quick_entry(body, user=None)
         self.assertEqual(result.title, '开会')
         self.assertEqual(result.place_name, '教室')
@@ -33,7 +35,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
             async def ainvoke(self, messages):
                 return SimpleNamespace(content='{"items":[{"title":"会议","time":"2027-01-01T09:00"},{"title":"复盘","time":"2027-01-02"}]}')
         provider = SimpleNamespace(create_chat_model=lambda: Model())
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
             result = await quick_entry(QuickEntryInput(kind='event', text='两条日程', local_now='2026-12-31T17:56:00+08:00'), user=None)
         self.assertEqual(result.title, '会议')
         self.assertEqual([(item.title, item.time) for item in result.items], [('会议', '2027-01-01T09:00'), ('复盘', '2027-01-02')])
@@ -43,7 +45,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
             async def ainvoke(self, messages):
                 return SimpleNamespace(content='{"title":"帮学生看挑战杯PPT","time":""}')
         provider = SimpleNamespace(create_chat_model=lambda: Model())
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
             result = await quick_entry(QuickEntryInput(kind='event', text='明天帮学生看挑战杯PPT', local_now='2026-12-31T17:56:00+08:00'), user=None)
             ambiguous = await quick_entry(QuickEntryInput(kind='event', text='明天或者后天开会', local_now='2026-12-31T17:56:00+08:00'), user=None)
         self.assertEqual(result.time, '2027-01-01')
@@ -60,9 +62,9 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
             InputFile(name='通知.pdf', mime_type='application/pdf', data=encoded(b'%PDF-test')),
             InputFile(name='照片.png', mime_type='image/png', data=encoded(b'\x89PNG\r\n\x1a\nexample')),
         ], local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider), \
-             patch('app.routers.quick_entry.pdf_text_and_needs_images', return_value=('', True)), \
-             patch('app.routers.quick_entry.render_pdf_pages', return_value=[encoded(b'page')]):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider), \
+             patch('app.services.document_extraction.pdf_text_and_needs_images', return_value=('', True)), \
+             patch('app.services.document_extraction.render_pdf_pages', return_value=[encoded(b'page')]):
             result = await quick_entry(body, user=None)
         self.assertEqual(result.title, '会议')
         self.assertEqual(len(calls), 1)
@@ -81,9 +83,9 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
             InputFile(name='通知.doc', mime_type='application/msword', data=encoded(b'legacy')),
             InputFile(name='照片.png', mime_type='image/png', data=encoded(b'\x89PNG\r\n\x1a\nexample')),
         ], local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider), \
-             patch('app.routers.quick_entry.office_pdf', return_value=b'%PDF-converted') as convert, \
-             patch('app.routers.quick_entry.pdf_text_and_needs_images', return_value=('地点：教室', False)):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider), \
+             patch('app.services.document_extraction.office_pdf', return_value=b'%PDF-converted') as convert, \
+             patch('app.services.document_extraction.pdf_text_and_needs_images', return_value=('地点：教室', False)):
             result = await quick_entry(body, user=None)
         self.assertEqual(result.title, '开会')
         convert.assert_called_once_with('通知.doc', b'legacy')
@@ -93,7 +95,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_office_conversion_failure_rejects_request(self):
         body = QuickEntryInput(kind='todo', files=[InputFile(name='a.doc', mime_type='application/msword', data=encoded(b'bad'))], local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.office_pdf', side_effect=ValueError('文件转换失败')):
+        with patch('app.services.document_extraction.office_pdf', side_effect=ValueError('文件转换失败')):
             with self.assertRaises(HTTPException) as error:
                 await quick_entry(body, user=None)
         self.assertEqual(error.exception.status_code, 422)
@@ -109,7 +111,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
                 calls.append(messages)
                 return SimpleNamespace(content='{"title":"会议"}')
         body = QuickEntryInput(kind='event', text='补充', files=[InputFile(name='通知.docx', mime_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document', data=encoded(buffer.getvalue()))], local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.llm_provider', return_value=SimpleNamespace(create_vision_model=lambda: Model())):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=SimpleNamespace(create_vision_model=lambda: Model())):
             await quick_entry(body, user=None)
         self.assertEqual(len(calls), 1)
         content = calls[0][0].content
@@ -124,10 +126,10 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
                 return SimpleNamespace(content='{"title":"项目会议"}')
         body = QuickEntryInput(kind='event', text='周四', files=[InputFile(name='议程.pptx', mime_type='application/vnd.openxmlformats-officedocument.presentationml.presentation', data=encoded(b'pptx'))], local_now='2026-12-17T12:00:00+08:00')
         provider = SimpleNamespace(create_vision_model=lambda: Model())
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider), \
-             patch('app.routers.quick_entry.office_pdf', return_value=b'%PDF'), \
-             patch('app.routers.quick_entry.pdf_text_and_needs_images', return_value=('项目会议', False)), \
-             patch('app.routers.quick_entry.render_pdf_pages', return_value=[encoded(b'slide')]):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider), \
+             patch('app.services.document_extraction.office_pdf', return_value=b'%PDF'), \
+             patch('app.services.document_extraction.pdf_text_and_needs_images', return_value=('项目会议', False)), \
+             patch('app.services.document_extraction.render_pdf_pages', return_value=[encoded(b'slide')]):
             await quick_entry(body, user=None)
         content = calls[0][0].content
         self.assertEqual([part['type'] for part in content], ['text', 'image_url', 'text'])
@@ -136,7 +138,7 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_model_configuration_returns_clear_error(self):
         provider = SimpleNamespace(create_chat_model=lambda: (_ for _ in ()).throw(RuntimeError('missing credentials')))
         body = QuickEntryInput(kind='event', text='明天开会', local_now='2026-12-17T12:00:00+08:00')
-        with patch('app.routers.quick_entry.llm_provider', return_value=provider):
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
             with self.assertRaises(HTTPException) as error:
                 await quick_entry(body, user=None)
         self.assertEqual(error.exception.status_code, 503)

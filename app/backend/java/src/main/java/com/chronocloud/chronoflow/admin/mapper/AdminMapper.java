@@ -1,30 +1,16 @@
 package com.chronocloud.chronoflow.admin.mapper;
 
-import com.chronocloud.chronoflow.admin.repository.AdminRepository.LoginRow;
-import java.time.OffsetDateTime;
+import com.chronocloud.chronoflow.admin.model.AdminLoginRow;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface AdminMapper {
     @Select("SELECT id,username,password_hash,role,disabled FROM admin_accounts WHERE username=#{username}")
-    List<LoginRow> loginRows(@Param("username") String username);
-    @Select("SELECT id,username,role,disabled FROM admin_accounts ORDER BY id LIMIT #{limit} OFFSET #{offset}")
-    List<AdminRow> admins(@Param("limit") int limit, @Param("offset") long offset);
-    @Select("SELECT COUNT(*) FROM admin_accounts")
-    int adminCount();
-    @Select("SELECT id,phone,disabled,created_at FROM users ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}")
-    List<UserRow> users(@Param("limit") int limit, @Param("offset") long offset);
-    @Select("SELECT COUNT(*) FROM users")
-    int userCount();
-    @Select("SELECT disabled FROM users WHERE id=#{id} FOR UPDATE")
-    List<Boolean> lockUserStatus(@Param("id") long id);
-    @Update("UPDATE users SET disabled=#{disabled} WHERE id=#{id}")
-    void changeUserStatus(@Param("id") long id, @Param("disabled") boolean disabled);
+    List<AdminLoginRow> loginRows(@Param("username") String username);
     @Select("SELECT COUNT(*) FROM verification_sends WHERE subject_key=#{subject} AND sent_at>=now()-interval '15 minutes'")
     int subjectAttempts(@Param("subject") String subject);
     @Select("SELECT COUNT(*) FROM verification_sends WHERE ip_key=#{ip} AND sent_at>=now()-interval '15 minutes'")
@@ -33,12 +19,4 @@ public interface AdminMapper {
     void recordAttempt(@Param("subject") String subject, @Param("ip") String ip);
     @Select("SELECT pg_advisory_xact_lock(#{key})")
     String advisoryLock(@Param("key") long key);
-    @Insert("INSERT INTO audit_logs(actor_admin_id,actor_kind,action,target_type,target_id,result,reason,created_at) VALUES (#{id},#{kind},'admin.login','admin',#{targetId},'failure','login failed',now())")
-    void auditFailure(@Param("id") long id, @Param("kind") String kind, @Param("targetId") String targetId);
-    @Insert("INSERT INTO audit_logs(actor_admin_id,actor_kind,action,target_type,target_id,result,reason,detail,created_at) VALUES (#{actorId},#{actorKind},#{action},#{targetType},#{targetId},'success',#{reason,jdbcType=VARCHAR},CAST(#{detail,jdbcType=VARCHAR} AS json),now())")
-    void audit(@Param("actorId") long actorId, @Param("actorKind") String actorKind,
-               @Param("action") String action, @Param("targetType") String targetType, @Param("targetId") String targetId,
-               @Param("reason") String reason, @Param("detail") String detail);
-    record AdminRow(long id, String username, String role, boolean disabled) {}
-    record UserRow(long id, String phone, boolean disabled, OffsetDateTime createdAt) {}
 }

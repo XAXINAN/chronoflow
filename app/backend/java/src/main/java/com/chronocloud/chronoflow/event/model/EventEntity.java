@@ -10,16 +10,11 @@ public class EventEntity {
     @TableId(type = IdType.AUTO)
     public Long id;
     public Long userId;
-    public String title;
     public OffsetDateTime startAt;
-    public String notes;
-    public String placeName;
-    public String address;
-    public Double latitude;
-    public Double longitude;
     public String recurrence;
     public Integer reminderMinutes;
     public String skippedDates;
+    public String protectedPayload;
     public OffsetDateTime createdAt;
     public OffsetDateTime updatedAt;
 }

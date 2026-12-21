@@ -5,9 +5,9 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import type { AccountProfile } from '../../shared/models/api';
 import { api } from '../../shared/services/api';
 import { secureRealNameUrl } from './realNameUrl';
-import { uploadAvatar, removeAvatar, pickAvatarImage, captureAvatarImage } from './avatar';
+import { uploadAvatar, pickAvatarImage, captureAvatarImage } from './avatar';
 import { mergeAvatarUrl } from './avatarPolicy';
-import type { ProfileSubpage } from '../../app/useAppNavigation';
+import type { ProfileSubpage } from '../../shared/domain/routes';
 import type { CredentialChangeEvent } from '../../shared/domain/credentials';
 
 export function useProfileController(
@@ -25,6 +25,7 @@ export function useProfileController(
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [nicknameDraft, setNicknameDraft] = useState(''); const [nicknameHint, setNicknameHint] = useState(''); const [nicknameBusy, setNicknameBusy] = useState(false);
+  const [numberDraft, setNumberDraft] = useState(''); const [numberHint, setNumberHint] = useState(''); const [numberBusy, setNumberBusy] = useState(false);
   const [phoneStep, setPhoneStep] = useState<1 | 2>(1);
   const [phoneDraft, setPhoneDraft] = useState(''); const [currentPhoneCode, setCurrentPhoneCode] = useState(''); const [newPhoneCode, setNewPhoneCode] = useState(''); const [phoneHint, setPhoneHint] = useState(''); const [phoneBusy, setPhoneBusy] = useState(false); const [currentPhoneCooldown, setCurrentPhoneCooldown] = useState(0); const [newPhoneCooldown, setNewPhoneCooldown] = useState(0);
   const [realNameModal, setRealNameModal] = useState(false); const [realName, setRealName] = useState(''); const [idNumber, setIdNumber] = useState(''); const [metaInfo, setMetaInfo] = useState<Record<string, unknown> | null>(null); const [realNameBusy, setRealNameBusy] = useState(false);
@@ -75,10 +76,10 @@ export function useProfileController(
     if (!token || !account || avatarBusy) return;
     // 只合并 avatar_url：期间资料可能因实名认证 / 其他设备刷新而变化，不能用旧快照整体覆盖。
     const accountId = account.id;
+    setAvatarBusy(true);
     try {
       const picked = source === 'camera' ? await captureAvatarImage() : await pickAvatarImage();
       if (!picked) return;
-      setAvatarBusy(true);
       const uploaded = await uploadAvatar(token, picked);
       setAccount(current => mergeAvatarUrl(current, accountId, uploaded));
     } catch (error) {
@@ -86,17 +87,6 @@ export function useProfileController(
     } finally {
       setAvatarBusy(false);
     }
-  }
-  function requestRemoveAvatar() {
-    if (!token || !account?.avatar_url) return;
-    const accountId = account.id;
-    Alert.alert('移除头像', '确定要移除当前头像吗？', [
-      { text: '取消', style: 'cancel' },
-      { text: '移除', style: 'destructive', onPress: () => { void (async () => {
-        try { await removeAvatar(token); setAccount(current => mergeAvatarUrl(current, accountId, null)); }
-        catch (error) { Alert.alert('移除失败', error instanceof Error ? error.message : '请稍后重试'); }
-      })(); } },
-    ]);
   }
   async function updateNickname() {
     if (!token || nicknameBusy) return;
@@ -107,6 +97,18 @@ export function useProfileController(
       setNicknameHint('昵称已更新');
     } catch (err) { setNicknameHint(err instanceof Error ? err.message : '昵称更新失败'); }
     finally { setNicknameBusy(false); }
+  }
+
+  async function updateNumber() {
+    if (!token || !account || numberBusy) return;
+    const accountId = account.id;
+    setNumberBusy(true); setNumberHint('');
+    try {
+      const result = await api<{ chronoflow_number: string; chronoflow_number_change_available_at: string }>('/auth/profile/chronoflow-number', token, { method: 'PATCH', body: JSON.stringify({ number: numberDraft.trim() }) });
+      setAccount(current => current?.id === accountId ? { ...current, ...result } : current);
+      setNumberHint('时纪号已更新');
+    } catch (err) { setNumberHint(err instanceof Error ? err.message : '时纪号更新失败'); }
+    finally { setNumberBusy(false); }
   }
 
   async function requestPhoneChangeCode(target: 'current' | 'new') {
@@ -189,5 +191,5 @@ export function useProfileController(
     finally { setRealNameBusy(false); }
   }
 
-  return { emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, setEmailBusy, emailCodeCooldown, setEmailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, emailCodeSent, setEmailCodeSent, avatarBusy, setAvatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, setNicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, setPhoneBusy, currentPhoneCooldown, setCurrentPhoneCooldown, newPhoneCooldown, setNewPhoneCooldown, realNameModal, setRealNameModal, cancelRealName, closeRealNameWeb, realName, setRealName, idNumber, setIdNumber, metaInfo, setMetaInfo, realNameBusy, setRealNameBusy, realNameWebVisible, setRealNameWebVisible, certifyUrl, setCertifyUrl, realNameReturnUrl, setRealNameReturnUrl, certifyHint, setCertifyHint, requestEmailBindingCode, bindEmail, changeAvatar, requestRemoveAvatar, updateNickname, requestPhoneChangeCode, changePhone, startRealNameVerification, refreshRealNameStatus };
+  return { numberDraft, setNumberDraft, numberHint, setNumberHint, numberBusy, updateNumber, emailDraft, setEmailDraft, emailCode, setEmailCode, emailHint, setEmailHint, emailBusy, setEmailBusy, emailCodeCooldown, setEmailCodeCooldown, emailEditing, setEmailEditing, emailStep, setEmailStep, emailCodeSent, setEmailCodeSent, avatarBusy, setAvatarBusy, nicknameDraft, setNicknameDraft, nicknameHint, setNicknameHint, nicknameBusy, setNicknameBusy, phoneStep, setPhoneStep, phoneDraft, setPhoneDraft, currentPhoneCode, setCurrentPhoneCode, newPhoneCode, setNewPhoneCode, phoneHint, setPhoneHint, phoneBusy, setPhoneBusy, currentPhoneCooldown, setCurrentPhoneCooldown, newPhoneCooldown, setNewPhoneCooldown, realNameModal, setRealNameModal, cancelRealName, closeRealNameWeb, realName, setRealName, idNumber, setIdNumber, metaInfo, setMetaInfo, realNameBusy, setRealNameBusy, realNameWebVisible, setRealNameWebVisible, certifyUrl, setCertifyUrl, realNameReturnUrl, setRealNameReturnUrl, certifyHint, setCertifyHint, requestEmailBindingCode, bindEmail, changeAvatar, updateNickname, requestPhoneChangeCode, changePhone, startRealNameVerification, refreshRealNameStatus };
 }

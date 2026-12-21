@@ -1,12 +1,11 @@
 /**
  * 头像选择的大小 / 类型判定（纯函数，可单元测试）。
  *
- * 目的：能在不把整个文件读进内存的前提下判断大小。
- * 平台（ImagePicker）通常已经给出 `fileSize`，只有缺失时才需要读取一次真实字节数。
+ * 处理后的图片大小和类型检查；上传授权使用实际 Blob 的字节数。
  */
 
-/** 与服务端头像限制保持一致的客户端预检查上限（10 MB）。 */
-export const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+/** 处理后的上传文件目标上限，与服务端默认值一致（5 MiB）。 */
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type AvatarMime = (typeof AVATAR_MIME_TYPES)[number];
@@ -26,7 +25,10 @@ const EXTENSION_MIME: Record<string, AvatarMime> = {
  */
 export function normalizeAvatarMime(declared: string | null | undefined, fileName?: string | null): AvatarMime | null {
   const clean = typeof declared === 'string' ? declared.split(';')[0].trim().toLowerCase() : '';
+  if (clean === 'image/jpg') return 'image/jpeg';
   if ((AVATAR_MIME_TYPES as readonly string[]).includes(clean)) return clean as AvatarMime;
+  // A concrete unsupported image type must not be disguised by a misleading file extension.
+  if (clean.startsWith('image/')) return null;
   const name = typeof fileName === 'string' ? fileName.trim().toLowerCase() : '';
   const match = /\.([a-z0-9]+)$/.exec(name);
   if (!match) return null;

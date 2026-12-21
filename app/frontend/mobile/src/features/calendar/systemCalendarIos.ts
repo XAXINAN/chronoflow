@@ -12,7 +12,8 @@ import type { SystemCalendarEvent } from './systemCalendarPlan';
 type CalendarModule = typeof import('expo-calendar');
 type CreateEventDetails = Parameters<CalendarModule['ExpoCalendar']['prototype']['createEvent']>[0];
 
-const MAPPING_KEY = 'chronoflow-system-calendar-ios-mapping-v1';
+import { SYSTEM_CALENDAR_IOS_MAPPING_KEY } from '../../shared/services/storageKeys';
+const MAPPING_KEY = SYSTEM_CALENDAR_IOS_MAPPING_KEY;
 const SOURCE_NOTE = '来自时纪流';
 
 type Mapping = Record<string, string>;

@@ -38,12 +38,21 @@ export function useSystemCalendar(
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const lastAutoAccount = useRef<string | null>(null);
+  const previousAccount = useRef<number | null>(null);
   const adding = useRef(false);
   const available = systemCalendarAvailable();
 
   useEffect(() => {
     setSystemCalendarAccount(accountId);
     return () => setSystemCalendarAccount(null);
+  }, [accountId]);
+
+  // 退出或切换账号时移除上一个账号写入系统日历的条目。
+  useEffect(() => {
+    if (previousAccount.current != null && previousAccount.current !== accountId) {
+      void clearSystemCalendarEvents().catch(() => {});
+    }
+    previousAccount.current = accountId;
   }, [accountId]);
 
   useEffect(() => {

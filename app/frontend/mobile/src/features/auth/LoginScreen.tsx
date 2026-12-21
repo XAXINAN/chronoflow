@@ -1,18 +1,20 @@
+import { surface } from '../../shared/styles/theme';
 import React from 'react';
-import { Modal, Platform, Pressable, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, SafeAreaView, ScrollView, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
-import { LegalWebView } from '../../shared/components/LegalWebView';
+import { LegalPageModal } from './LegalPageModal';
 import { KeyboardAwareScrollView } from '../../shared/components/KeyboardAwareScrollView';
 import { styles } from '../../shared/styles/appStyles';
 
-export type LegalPage = 'privacy' | 'terms' | 'childPrivacy' | 'filing';
+export type { LegalPage } from './legalPages';
+import type { LegalPage } from './legalPages';
 type Props = {
   policyAccepted: boolean; consentDeclined: boolean; phone: string; code: string; password: string; loginMode: 'code' | 'password';
   setPassword: (value: string) => void; setLoginMode: (value: 'code' | 'password') => void;
   codeSending: boolean; codeCooldown: number; codeMessage: string; error: string;
   ageConfirmed: boolean; busy: boolean; permissionsBusy: boolean;
-  legalPage: LegalPage | null; legalPageTitles: Record<LegalPage,string>; legalPageUrls: Record<LegalPage,string>;
+  legalPage: LegalPage | null;
   setPhone: (value: string) => void; setCode: (value: string) => void;
   setError: (value: string) => void; setCodeMessage: (value: string) => void;
   setLegalPage: (value: LegalPage) => void;
@@ -21,7 +23,7 @@ type Props = {
 };
 
 export function LoginScreen({ policyAccepted, consentDeclined, phone, code, password, loginMode, setPassword, setLoginMode, codeSending, codeCooldown,
-  codeMessage, error, ageConfirmed, busy, permissionsBusy, legalPage, legalPageTitles, legalPageUrls,
+  codeMessage, error, ageConfirmed, busy, permissionsBusy, legalPage,
   setPhone, setCode, setError, setCodeMessage, setLegalPage, requestCode, signIn, toggleAgeConfirmation,
   declinePrivacyConsent, acceptPrivacyConsent, closeLegalPage }: Props) {
   return (<SafeAreaView style={styles.login}><StatusBar style="dark" />
@@ -34,7 +36,7 @@ export function LoginScreen({ policyAccepted, consentDeclined, phone, code, pass
       {!!error && <Text style={styles.error}>{error}</Text>}
       <View style={styles.ageConsentRow}>
         <Pressable onPress={() => void toggleAgeConfirmation()} accessibilityRole="checkbox" accessibilityState={{ checked: ageConfirmed }} hitSlop={6} style={styles.legalCheckboxTouch}>
-          <View style={[styles.legalCheckbox, ageConfirmed && styles.legalCheckboxChecked]}>{ageConfirmed && <MaterialDesignIcons name="check" size={15} color="#ffffff" />}</View>
+          <View style={[styles.legalCheckbox, ageConfirmed && styles.legalCheckboxChecked]}>{ageConfirmed && <MaterialDesignIcons name="check" size={15} color={surface} />}</View>
         </Pressable>
         <View style={styles.legalConsentBody}>
         <Text style={styles.legalConsentText}>我已阅读并同意<Text accessibilityRole="link" onPress={() => setLegalPage('terms')} style={styles.legalConsentLink}>《用户协议》</Text><Text accessibilityRole="link" onPress={() => setLegalPage('privacy')} style={styles.legalConsentLink}>《隐私政策》</Text>和<Text accessibilityRole="link" onPress={() => setLegalPage('childPrivacy')} style={styles.legalConsentLink}>《儿童隐私保护规则》</Text></Text>
@@ -60,11 +62,6 @@ export function LoginScreen({ policyAccepted, consentDeclined, phone, code, pass
           </View>
         </View>
       </Modal>
-      <Modal visible={legalPage !== null} transparent animationType="fade" statusBarTranslucent={Platform.OS === 'android'} onRequestClose={closeLegalPage}>
-        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 20, backgroundColor: 'rgba(0,0,0,0.38)' }}><SafeAreaView style={[styles.legalWebSafe, { flex: 0, height: '85%', borderRadius: 22, overflow: 'hidden' }]}>
-          <View style={styles.legalWebHeader}><Pressable onPress={closeLegalPage} hitSlop={10} style={styles.legalWebBack}><MaterialDesignIcons name="chevron-left" size={27} color="#242424" /></Pressable><Text style={styles.legalWebTitle}>{legalPage ? legalPageTitles[legalPage] : ''}</Text><View style={styles.legalWebBack} /></View>
-          {legalPage && <LegalWebView key={legalPage} url={legalPageUrls[legalPage]} />}
-        </SafeAreaView></View>
-      </Modal>
+      <LegalPageModal page={legalPage} onClose={closeLegalPage} variant="card" />
     </SafeAreaView>);
 }

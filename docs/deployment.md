@@ -43,7 +43,63 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 - `AVATAR_CLEANUP_ENABLED`、`ATTACHMENT_CLEANUP_ENABLED` 必须保持开启，否则删除账号或删除日程/待办后，对象存储中的头像和附件不会真正清除。
 - Nginx 网络访问日志和错误日志至少保留六个月，模板见 `infra/hangzhou/nginx-logrotate.conf`（日轮转、保留 190 份）；Compose 为容器日志配置了 json-file 的 `max-size`/`max-file` 上限。需要更长的安全事件留存时，应投递到受控的集中日志系统，不能依赖无限增长的容器日志文件。
-- 数据库备份必须存放在受限位置、按明确的保留周期清理，并限制读取和下载权限；从备份恢复后，应重新处理恢复数据中已经请求删除且不应重新启用的个人信息。备份保留期和恢复演练纳入发布与运维记录。
+- 数据库持久卷、快照和备份应启用经核实的静态加密，备份必须存放在受限位置、按明确的保留周期清理，并限制读取和下载权限；从备份恢复后，应重新处理恢复数据中已经请求删除且不应重新启用的个人信息。将数据库备份和所有历史版本的加密、索引密钥分开保管，并定期在隔离环境演练恢复。仓库内的 Docker 卷配置本身不证明宿主磁盘或备份已经加密。
+- 仓库中的 PostgreSQL Compose 连接未配置 TLS；`database/scripts/audit-sensitive-storage.sql` 中的 `pg_stat_ssl` 只检查运行该脚本的连接。若数据库跨主机或跨不可信网络，先部署 PostgreSQL TLS 证书和客户端信任链，再让 Java 与 Python 使用验证主机名的连接配置并分别验证；仅把连接参数改为要求 TLS 而不配置服务端证书会造成服务不可用。
+
+### 加密备份和恢复演练
+
+`scripts/backup-postgres-encrypted.sh` 将 `pg_dump` 的 custom 格式直接通过 GnuPG 加密后写入目标文件，不落地未加密的数据库转储。它要求预先在可信渠道核验并导入收件人的完整主密钥指纹；使用单一指定收件人，忽略 GnuPG 配置文件中额外的默认收件人。备份私钥和应用数据密钥必须与备份分开保管，丢失任一必需密钥都可能使恢复失败。
+
+在已确认目标的主机上，由受限运维环境提供 `PGHOST`、`PGPORT`、`PGUSER`、`PGDATABASE` 和权限受限的 `PGPASSFILE`，以及备份路径和已核验的完整主密钥指纹，然后执行：
+
+```bash
+./scripts/backup-postgres-encrypted.sh "$BACKUP_RECIPIENT_FINGERPRINT" "$BACKUP_OUTPUT_FILE"
+```
+
+数据库运行在本机 Docker 容器中时，也可使用 `./scripts/backup-container-postgres-encrypted.sh <容器名> "$BACKUP_RECIPIENT_FINGERPRINT" "$BACKUP_OUTPUT_FILE"`。该命令使用本机 Docker socket，在指定容器内通过本地 Unix socket 备份其 `POSTGRES_DB`；执行前必须核对容器及数据库身份，运行账号需要 Docker 访问权限。它忽略 Docker 远程上下文，不会自动安排备份、清理或异地复制。
+
+远程 PostgreSQL 连接必须提供 `PGSSLMODE=verify-full` 和可验证服务器主机名的证书信任链；本机回环或本地 Unix socket 由操作员核实信任边界。脚本拒绝覆盖已有文件、未经核验的指纹和部分转储，备份文件默认仅当前用户可读。密钥指纹不是私钥；不要在命令行、日志或聊天中放入数据库密码、私钥或应用密钥。备份可能含其他明文元数据，必须一直按敏感数据处理。
+
+恢复前准备**独立空测试数据库**和受保护的临时目录，先完整解密并核验退出状态，再对明文转储执行 `pg_restore --single-transaction`；不能把解密失败的流直接当作已验证备份。临时目录必须位于经批准的加密存储，权限仅恢复操作员可读，演练后按当地策略清理；保留与备份对应的数据加密、联系人索引、实名认证及 JWT 密钥版本。验证账户登录、日程和待办读取、`database/scripts/audit-sensitive-storage.sql` 的计数及相应对象存储恢复；生产恢复前另行核对目标和删除请求。脚本的故障路径可用 `./scripts/test-encrypted-backup.sh` 检查，它不连接真实数据库。
+
+隔离演练示例：操作员先设置 `BACKUP_INPUT_FILE`、位于已核实加密存储上的 `RESTORE_TEMP_DIR`、独立空库名 `RESTORE_DATABASE`，以及指向隔离数据库实例的 libpq 连接配置。使用受控渠道解锁 GnuPG 私钥；执行前再次核对目标实例和库名。以下命令由具备建表权限的演练账号执行，任何一步失败都要停止，不能继续使用残缺文件：
+
+```bash
+set -e
+umask 077
+RESTORE_DUMP=$(mktemp "$RESTORE_TEMP_DIR/chronoflow-restore.XXXXXXXX")
+gpg --batch --decrypt "$BACKUP_INPUT_FILE" > "$RESTORE_DUMP"
+pg_restore --list "$RESTORE_DUMP" > /dev/null
+pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+  --dbname="$RESTORE_DATABASE" "$RESTORE_DUMP"
+psql -X -v ON_ERROR_STOP=1 --dbname="$RESTORE_DATABASE" \
+  -f database/scripts/audit-sensitive-storage.sql
+```
+
+逐条检查审计的违规计数及约束定义；该脚本即使发现非零计数也不会自动让 `psql` 失败。演练结束后按加密存储的清理策略处理 `RESTORE_DUMP` 和测试数据库。这里的 `--no-owner --no-privileges` 是为避免把生产权限带入隔离环境，不能证明生产角色和授权已恢复；正式恢复必须另行重建并核验角色、权限及密钥。`pg_dump` 单库备份也不包含 PostgreSQL 集群级角色、表空间和配置，需按环境独立备份或重建；对象存储内容同样需要单独的备份与恢复方案。
+
+## 敏感数据与时纪号升级
+
+这组升级需要维护窗口，不能按文件名将所有 SQL 一次性连续执行：`20261223_seal_sensitive_data.sql` 只有在两个 Java 数据迁移都成功后才能执行。旧版服务无法读写加密后的数据，不能与新版并行写入。
+
+1. 核对目标数据库与版本；停止所有 Java 旧版实例及其写入入口，停止相关后台任务，必要时暂停 AI 服务以避免维护期间阻塞。确认无旧版写入者，准备一致性备份，在隔离副本验证恢复。安全备份原配置、旧镜像及现有密钥，并准备独立的 `SENSITIVE_DATA_ACTIVE_KEY`、`SENSITIVE_DATA_KEYS` 和 `SENSITIVE_CONTACT_INDEX_KEY`；数据库与密钥应分开保管。
+2. 以数据库所有者依次执行 `20261220_sensitive_record_payloads.sql`、`20261221_chronoflow_numbers.sql`、`20261222_contact_encryption_storage.sql`。时纪号脚本为已有账号分配唯一的 8 位数字；设置唯一索引并启用一年修改规则。重跑 `database/scripts/provision-app-role.sql`，让受限业务角色获得新增表的 DML 权限。
+3. 以新版 Java 镜像、与应用相同的加密及索引密钥和可访问目标数据库的业务角色执行 `SensitiveRecordMigration`，成功后执行 `SensitiveContactMigration`。容器示例：
+
+   ```bash
+   docker compose -f infra/hangzhou/compose.yaml run --rm --no-deps --entrypoint java java-api \
+     -Dloader.main=com.chronocloud.chronoflow.common.security.SensitiveRecordMigration \
+     -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher
+   docker compose -f infra/hangzhou/compose.yaml run --rm --no-deps --entrypoint java java-api \
+     -Dloader.main=com.chronocloud.chronoflow.common.security.SensitiveContactMigration \
+     -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher
+   ```
+
+   根据实际部署目录传入原有 Compose `--env-file` 参数，并确保所选镜像是新版本。密钥通过受保护的环境注入，不要写在命令行。两个迁移各在单个事务中持有表锁；第二个失败时第一个可能已经提交，应保持停机、修复原因后重跑，而不是启动旧服务。迁移会清除历史短信出库 `last_error` 内容。
+4. 两个迁移均成功后，数据库所有者执行 `20261223_seal_sensitive_data.sql`，阻止新明文写入；再执行 `database/scripts/audit-sensitive-storage.sql`，检查所有违规计数为零。随后执行 `20261224_architecture_hardening.sql`（迁移台账、令牌版本表、JSONB、索引、附件复合外键和严格密文约束），再核对 `schema_migrations` 与结构；重新运行两个 Java 迁移还会验证现有密文及联系人索引；这些操作不能代替对备份、密钥、磁盘和旧快照的核查。
+5. 启动新版服务，使用授权的测试账号验证登录、资料和时纪号、邮箱与手机号绑定、日程和待办读写、后台号码搜索以及附件上传。确认服务和权限正常后恢复入口。新客户端和新服务端应一起发布；旧客户端仍可使用旧接口，但看不到时纪号界面。
+
+回滚前必须停止写入并保存当前加密数据库快照及所有密钥。旧版应用不能读取已加密字段；回退到旧版需要恢复迁移前备份，**会丢失备份后产生的更改**，应先评估和处理这些更改。不要直接启动旧镜像对已迁移数据库写入。数据密钥和联系人索引密钥的轮换、备份恢复要求见 [敏感数据加密说明](data-encryption-plan.md)。
 
 ## 首个管理员
 
@@ -53,7 +109,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 1. 明确目标版本和回滚版本，确认工作区、服务器配置及接口兼容；执行 [开发与测试](development.md) 中适用检查（前端可直接 `npm run verify`）。
 2. 对当前数据库执行一致性备份，保存现有 Compose、Nginx 配置、环境文件的受保护副本和旧镜像；在隔离环境验证备份可读和恢复方案。记录备份位置与保留期限。
-3. 更新服务代码和镜像。新建空数据库时，使用 `db-init` 执行首版结构初始化，再运行 `app-db-setup` 和 `ai-db-setup` 创建两个受限运行角色。已有数据库不要执行初始化，而是先按 `database/migrations/` 的增量脚本升级结构，再运行 `app-db-setup`；该脚本可重复执行并会拒绝已被放宽的授权。
+3. 更新服务代码和镜像。新建空数据库时，使用 `db-init` 执行首版结构初始化（只执行一次，不要随后重放迁移文件），再运行 `app-db-setup` 和 `ai-db-setup` 创建两个受限运行角色。已有数据库不要执行初始化，而是先按 `database/migrations/` 中尚未记录在 `schema_migrations` 的版本升级结构，再运行 `app-db-setup` 和 `ai-db-setup`；脚本可重复执行并会拒绝已被放宽的授权。`ai-db-setup` 现在会授予 `user_token_versions(user_id, version)` 的只读权限。
 4. 镜像必须来自已提交版本：执行 `scripts/build-release-images.sh`，用 git SHA 打标签并生成 `dist/release/images-*.txt` 发布清单（含镜像摘要）。部署时通过 `AI_IMAGE`、`BUSINESS_IMAGE` 引用清单中的标签或摘要，不要依赖可变的固定标签。
 5. 准备 Python 容器使用的证书副本：`/opt/chronoflow/certs/chronocloud.top/` 下的 `fullchain.pem` 与 `privkey.pem` 由 certbot 续期 deploy hook 从 `/etc/letsencrypt/live/chronocloud.top/` 复制，并设置为 `root:10001`、`0640`。首次部署、续期和重新部署后都要确认容器内 `10001` 用户可读，否则 Python 服务会因无法读取私钥而启动失败。Nginx 继续直接使用 `/etc/letsencrypt`。示例 hook（路径与域名按实际部署核对）：
 
@@ -72,6 +128,8 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 7. 检查容器状态、服务日志和公开 `/api/health`、`/api/ready`、`/api/app/version`；确认 Java 连接用户为 `chronoflow_app`，并抽查未认证接口、受限接口和权限拒绝行为。只有经授权且测试数据明确时才进行短信、邮箱、OSS、认证或模型服务端端到端操作。
 
 例如，从服务器的部署目录执行以下检查（文件名和目录需先与服务器实际情况核对）：
+
+运维记录清理默认在杭州 Compose 中显式开启（`RETENTION_CLEANUP_ENABLED=true`），只清理过期事件幂等记录、已发送/失败的短信出库、过期验证码/尝试记录和过期撤销令牌，不触碰审计、用户内容或备份；保留期由 `EVENT_BATCH_RETENTION_HOURS`、`SMS_OUTBOX_RETENTION_DAYS`、`VERIFICATION_RETENTION_DAYS` 控制，按 `RETENTION_BATCH_SIZE` 分批执行。
 
 ```bash
 cd /opt/chronoflow/infra
@@ -98,6 +156,8 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 ## 附件存储与清理
 
 个人日程/待办附件与头像共用私有 OSS 桶，对象前缀为 `attachments/staging/`（预签名上传）和 `attachments/users/`（最终对象）。客户端直传不走 Java multipart，也不经过 Nginx 请求体限制；桶必须保持私有，读取一律使用短期签名地址。部署顺序为：数据库迁移 → 后端 → 移动端；新移动端使用旧后端时附件接口返回 404。
+
+新头像和附件的 staging 上传及最终对象显式请求 OSS 服务端加密；默认 `OSS_SERVER_SIDE_ENCRYPTION=AES256` 使用 OSS 管理的密钥。若桶要求 KMS，应将其配置为 `KMS` 并按实际需要配置 `OSS_SERVER_SIDE_ENCRYPTION_KEY_ID`；对象级设置可能覆盖桶默认设置，部署前必须核对。OSS CORS 必须允许签名返回的 `x-oss-server-side-encryption` 和可选的 `x-oss-server-side-encryption-key-id` 请求头。OSS 默认加密设置不会追溯加密已存在的对象，历史对象需先盘点并按供应商流程单独处理；复制覆盖可能影响版本、元数据和并发上传，应在隔离桶演练。参见 [阿里云 OSS 服务端加密](https://www.alibabacloud.com/help/en/oss/user-guide/server-side-encryption-8)及 [CopyObject](https://www.alibabacloud.com/help/en/oss/developer-reference/copyobject)。
 
 `infra/hangzhou/.env.hangzhou-mobile-api`（参考 `java.env.example`）需配置：
 - `ATTACHMENT_UPLOAD_URL_TTL_SECONDS=300`、`ATTACHMENT_READ_URL_TTL_SECONDS=900`
@@ -146,3 +206,11 @@ curl -fsSI https://chronocloud.top/console/ | grep -i -E 'content-security|x-fra
 ### 移除组织功能的数据库升级
 
 先备份并在隔离副本验证 `database/migrations/20261219_remove_organization.sql`。脚本删除组织、租户、部门及其历史数据，须与新版应用一起部署。
+
+### 2026-12-20 架构修复的数据库变更
+
+新增迁移 `database/migrations/20261224_architecture_hardening.sql`，在 `20261223_seal_sensitive_data.sql` 之后、启动新版 Java/Python 之前执行。它建立 `schema_migrations`、`user_token_versions`、`admin_token_versions`，把 `event_batch_requests.event_ids`、`events.recurrence`/`skipped_dates`、`audit_logs.detail` 转为 JSONB，增加热查询组合索引、清理队列索引，建立附件 `(user_id, event_id/todo_id)` 复合外键和用户归属级联，并把加密 CHECK 收紧为完整 `cf1.<key>.<data>` 格式。`app-db-setup` 现在会给 `chronoflow_app` 读取 `schema_migrations`、禁止写入；`ai-db-setup` 会授予 `user_token_versions(user_id, version)` 的只读权限。迁移台账、备份、隔离副本验证和 `audit-sensitive-storage.sql` 检查仍按本文既有流程执行；未在真实服务器执行前不要声称已完成升级。
+
+### 时纪号大小写与保留期迁移
+
+应用 `20261225_number_claims.sql` 前停用应用写入，并备份数据库。该迁移保留现有时纪号，建立号码占用表，将号码唯一性改为区分大小写。迁移后重新执行 `app-db-setup` 授予业务角色权限，再启动对应版本的服务。已修改或注销的号码从操作时起保留一年；此迁移无法补录上线前没有记录的历史号码。

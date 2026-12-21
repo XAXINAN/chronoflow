@@ -1,5 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
+import com.chronocloud.chronoflow.common.error.ApiException;
+
 import com.aliyun.dysmsapi20170525.Client;
 import com.aliyun.dysmsapi20170525.models.SendSmsRequest;
 import com.aliyun.dysmsapi20170525.models.SendSmsResponseBody;
@@ -9,9 +11,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class SmsDeliveryService {
@@ -26,24 +26,24 @@ public class SmsDeliveryService {
 
     public String developmentCode() {
         if ("aliyun".equalsIgnoreCase(provider)) {
-            if (!aliyunConfigured()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "短信服务配置不完整");
+            if (!aliyunConfigured()) throw ApiException.serviceUnavailable("短信服务配置不完整");
             return null;
         }
         if (!"development".equalsIgnoreCase(appEnv))
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "SMS provider is not configured");
+            throw ApiException.serviceUnavailable("SMS provider is not configured");
         if (devOtp == null || devOtp.isBlank())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "DEV_OTP is not configured");
+            throw ApiException.serviceUnavailable("DEV_OTP is not configured");
         return devOtp;
     }
 
     public void send(String phone, String code) {
         if ("aliyun".equalsIgnoreCase(provider)) {
             if (accessKeyId.isBlank() || accessKeySecret.isBlank() || signName.isBlank() || templateCode.isBlank())
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "短信服务配置不完整");
+                throw ApiException.serviceUnavailable("短信服务配置不完整");
             SendSmsResponseBody body = deliver(phone, code);
             if (body == null) {
                 log.warn("Aliyun SMS returned no response body for {}", maskPhone(phone));
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "短信发送失败，请稍后重试");
+                throw ApiException.badGateway("短信发送失败，请稍后重试");
             }
             if (!"OK".equals(body.getCode())) {
                 // 记录服务商返回的 code/message（不含验证码与密钥），否则统一的 502 无法定位原因。
@@ -69,18 +69,18 @@ public class SmsDeliveryService {
             return response == null ? null : response.getBody();
         } catch (Exception exception) {
             log.warn("Aliyun SMS delivery failed for {}: {}", maskPhone(phone), exception.toString());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "短信发送失败，请稍后重试");
+            throw ApiException.badGateway("短信发送失败，请稍后重试");
         }
     }
 
-    private static ResponseStatusException providerFailure(String providerCode) {
+    private static ApiException providerFailure(String providerCode) {
         if ("isv.BUSINESS_LIMIT_CONTROL".equals(providerCode))
-            return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "该手机号今日获取验证码次数已达上限，请明日再试或更换手机号");
+            return ApiException.tooManyRequests("该手机号今日获取验证码次数已达上限，请明日再试或更换手机号");
         if ("isv.MOBILE_NUMBER_ILLEGAL".equals(providerCode))
-            return new ResponseStatusException(HttpStatus.BAD_REQUEST, "手机号码格式不正确，请检查后重试");
+            return ApiException.badRequest("手机号码格式不正确，请检查后重试");
         if ("isv.AMOUNT_NOT_ENOUGH".equals(providerCode))
-            return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "短信服务余额不足，请联系管理员");
-        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "短信发送失败，请稍后重试");
+            return ApiException.serviceUnavailable("短信服务余额不足，请联系管理员");
+        return ApiException.badGateway("短信发送失败，请稍后重试");
     }
 
     /** 日志只保留末四位，避免完整手机号进入日志。 */

@@ -1,9 +1,9 @@
 {
   "platform": "android",
-  "version": "0.0.0",
-  "version_code": 1,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.0.apk",
-  "sha256": "f9fb3fdf8bfa57e36abde5684adbb65fe947568f73dda2a048baa5a191e2d2d6",
-  "size_bytes": 103968254,
-  "notes": "优化日程与待办使用体验。"
+  "version": "0.0.2",
+  "version_code": 3,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.2.apk",
+  "sha256": "f71c8ef6ddb878fbf85d13a326ef804dda1199ccc0645c0c0d305f8667fa0063",
+  "size_bytes": 103970094,
+  "notes": "修复头像裁剪与实名认证，恢复检查更新入口。"
 }

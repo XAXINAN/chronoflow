@@ -97,6 +97,22 @@ class PersonalPasswordServiceTest {
     }
 
     @Test
+    void newPasswordRequiresEightCharacters() {
+        when(mapper.passwordHash(USER)).thenReturn(null);
+        var verification = service.verifyCode(USER, "123456");
+
+        var tooShort = assertThrows(ApiException.class,
+                () -> service.setPassword(USER, verification.ticket(), "1234567", null));
+        assertEquals("密码长度须至少 8 字符，且不超过 72 字节", tooShort.detail());
+        verify(mapper, never()).save(anyLong(), anyString());
+
+        service.setPassword(USER, verification.ticket(), "12345678", null);
+        var savedHash = ArgumentCaptor.forClass(String.class);
+        verify(mapper).save(eq(USER), savedHash.capture());
+        assertTrue(encoder.matches("12345678", savedHash.getValue()));
+    }
+
+    @Test
     void ticketIsBoundToTheUserVersionAndCannotBeTamperedWith() {
         when(mapper.passwordHash(USER)).thenReturn(null);
         var verification = service.verifyCode(USER, "123456");

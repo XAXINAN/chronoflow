@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { styles } from '../../shared/styles/appStyles';
+import { PASSWORD_MIN_LENGTH } from './passwordService';
 import { usePersonalPasswordController } from './usePersonalPasswordController';
 
 export function PersonalPasswordPage({ token, onChanged }: { token: string; onChanged: () => void }) {
@@ -33,7 +34,7 @@ export function PersonalPasswordPage({ token, onChanged }: { token: string; onCh
     <View style={[styles.profileCard, { paddingBottom: 15 }]}>
       <Text style={styles.profileHint}>{hasPassword ? '请输入当前密码，再设置新的登录密码。' : '请设置新的登录密码。'}</Text>
       {hasPassword && <TextInput accessibilityLabel="当前密码" value={oldPassword} onChangeText={setOldPassword} placeholder="请输入当前密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" editable={!busy} style={styles.profileInput} />}
-      <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder="请输入新密码（至少 12 个字符）" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
+      <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder={`请输入新密码（至少 ${PASSWORD_MIN_LENGTH} 个字符）`} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
       <TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="请再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
       <Pressable disabled={busy} onPress={() => void save()} style={[styles.profileAction, busy && styles.profileActionDisabled]}>
         <Text style={styles.profileActionText}>{busy ? '保存中…' : '保存新密码'}</Text>

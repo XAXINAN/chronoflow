@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import {
-  changePassword, PASSWORD_CODE_COOLDOWN_SECONDS, requestPasswordCode,
+  changePassword, PASSWORD_CODE_COOLDOWN_SECONDS, PASSWORD_MIN_LENGTH, requestPasswordCode,
   validateCurrentPassword, validatePassword, validateVerificationCode, verifyPasswordCode,
 } from './passwordService';
 
@@ -66,7 +66,7 @@ export function usePersonalPasswordController(token: string, onChanged: () => vo
     }
     const passwordProblem = validatePassword(password, again);
     if (passwordProblem) {
-      dialog.alert('请检查输入', `${passwordProblem}。请输入至少 12 个字符的密码，并确保两次密码一致。`);
+      dialog.alert('请检查输入', `${passwordProblem}。请输入至少 ${PASSWORD_MIN_LENGTH} 个字符的密码，并确保两次密码一致。`);
       return;
     }
     if (hasPassword) {

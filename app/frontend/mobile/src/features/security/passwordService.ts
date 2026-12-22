@@ -1,6 +1,6 @@
 import { api } from '../../shared/services/api';
 
-export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_CODE_COOLDOWN_SECONDS = 60;
 
 export type PasswordVerification = {

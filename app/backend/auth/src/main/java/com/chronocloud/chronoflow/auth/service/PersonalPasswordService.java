@@ -75,9 +75,9 @@ public class PersonalPasswordService {
 
     @Transactional(noRollbackFor = ApiException.class)
     public void setPassword(long user, String ticket, String password, String oldPassword) {
-        if (password == null || password.length() < 12
+        if (password == null || password.length() < 8
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw ApiException.badRequest("密码长度须至少 12 字符，且不超过 72 字节");
+            throw ApiException.badRequest("密码长度须至少 8 字符，且不超过 72 字节");
         }
         String encryptedPhone = mapper.lockPhone(user);
         if (encryptedPhone == null) throw unavailable();

@@ -66,7 +66,7 @@ export function usePersonalPasswordController(token: string, onChanged: () => vo
     }
     const passwordProblem = validatePassword(password, again);
     if (passwordProblem) {
-      dialog.alert('请检查输入', `${passwordProblem}。请输入至少 ${PASSWORD_MIN_LENGTH} 个字符的密码，并确保两次密码一致。`);
+      dialog.alert('请检查输入', `${passwordProblem}。密码需至少 ${PASSWORD_MIN_LENGTH} 个字符，并同时包含大写字母、小写字母、数字和符号，且两次输入一致。`);
       return;
     }
     if (hasPassword) {

@@ -79,6 +79,9 @@ public class PersonalPasswordService {
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw ApiException.badRequest("密码长度须至少 8 字符，且不超过 72 字节");
         }
+        if (!hasRequiredCharacterClasses(password)) {
+            throw ApiException.badRequest("密码须同时包含大写字母、小写字母、数字和符号");
+        }
         String encryptedPhone = mapper.lockPhone(user);
         if (encryptedPhone == null) throw unavailable();
         verifyTicket(user, ticket);
@@ -92,6 +95,19 @@ public class PersonalPasswordService {
         }
         mapper.save(user, passwords.encode(password));
         tokenVersions.invalidateAll(user);
+    }
+
+    /** ASCII 可见标点视为符号；要求与客户端的密码校验保持一致。 */
+    private static boolean hasRequiredCharacterClasses(String password) {
+        boolean upper = false, lower = false, digit = false, symbol = false;
+        for (int i = 0; i < password.length(); i++) {
+            char c = password.charAt(i);
+            if (c >= 'A' && c <= 'Z') upper = true;
+            else if (c >= 'a' && c <= 'z') lower = true;
+            else if (c >= '0' && c <= '9') digit = true;
+            else if ((c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126)) symbol = true;
+        }
+        return upper && lower && digit && symbol;
     }
 
     private String ticketProof(long user, long version, long expires) {

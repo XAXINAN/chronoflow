@@ -32,9 +32,9 @@ export function PersonalPasswordPage({ token, onChanged }: { token: string; onCh
   return <>
     <Text style={styles.profileSectionTitle}>第二步 · 设置新密码</Text>
     <View style={[styles.profileCard, { paddingBottom: 15 }]}>
-      <Text style={styles.profileHint}>{hasPassword ? '请输入当前密码，再设置新的登录密码。' : '请设置新的登录密码。'}</Text>
+      <Text style={styles.profileHint}>{hasPassword ? '请输入当前密码，再设置新的登录密码。' : '请设置新的登录密码。'}密码至少 {PASSWORD_MIN_LENGTH} 位，需包含大写字母、小写字母、数字和符号。</Text>
       {hasPassword && <TextInput accessibilityLabel="当前密码" value={oldPassword} onChangeText={setOldPassword} placeholder="请输入当前密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" editable={!busy} style={styles.profileInput} />}
-      <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder={`请输入新密码（至少 ${PASSWORD_MIN_LENGTH} 个字符）`} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
+      <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder={`请输入新密码（至少 ${PASSWORD_MIN_LENGTH} 位，含大小写字母、数字和符号）`} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
       <TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="请再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
       <Pressable disabled={busy} onPress={() => void save()} style={[styles.profileAction, busy && styles.profileActionDisabled]}>
         <Text style={styles.profileActionText}>{busy ? '保存中…' : '保存新密码'}</Text>

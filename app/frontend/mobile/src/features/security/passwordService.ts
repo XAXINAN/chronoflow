@@ -14,8 +14,22 @@ export function validateVerificationCode(code: string): string | null {
   return null;
 }
 
+function hasAsciiSymbol(password: string): boolean {
+  for (let i = 0; i < password.length; i++) {
+    const code = password.charCodeAt(i);
+    if ((code >= 33 && code <= 47) || (code >= 58 && code <= 64) || (code >= 91 && code <= 96) || (code >= 123 && code <= 126)) return true;
+  }
+  return false;
+}
+
 export function validatePassword(password: string, again: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) return `密码至少需要 ${PASSWORD_MIN_LENGTH} 个字符`;
+  const missing: string[] = [];
+  if (!/[A-Z]/.test(password)) missing.push('大写字母');
+  if (!/[a-z]/.test(password)) missing.push('小写字母');
+  if (!/[0-9]/.test(password)) missing.push('数字');
+  if (!hasAsciiSymbol(password)) missing.push('符号（如 !@#$%）');
+  if (missing.length) return `密码还需包含${missing.join('、')}`;
   if (password !== again) return '两次输入的密码不一致';
   return null;
 }

@@ -26,7 +26,7 @@ class PersonalPasswordServiceTest {
     private static final String PHONE = "13800138000";
     private static final String ENCRYPTED_PHONE = "encrypted-phone";
     private static final String OLD_PASSWORD = "old-password-123";
-    private static final String NEW_PASSWORD = "new-password-123";
+    private static final String NEW_PASSWORD = "New-password-123!";
 
     private final PersonalPasswordMapper mapper = mock(PersonalPasswordMapper.class);
     private final VerificationChallengeService challenges = mock(VerificationChallengeService.class);
@@ -97,19 +97,24 @@ class PersonalPasswordServiceTest {
     }
 
     @Test
-    void newPasswordRequiresEightCharacters() {
+    void newPasswordRequiresEightCharactersAndAllCharacterClasses() {
         when(mapper.passwordHash(USER)).thenReturn(null);
         var verification = service.verifyCode(USER, "123456");
 
         var tooShort = assertThrows(ApiException.class,
-                () -> service.setPassword(USER, verification.ticket(), "1234567", null));
+                () -> service.setPassword(USER, verification.ticket(), "Aa1!aaa", null));
         assertEquals("密码长度须至少 8 字符，且不超过 72 字节", tooShort.detail());
+        for (String weak : new String[]{"abcdef1!", "ABCDEF1!", "Abcdefg!", "Abcdef12"}) {
+            var missingClass = assertThrows(ApiException.class,
+                    () -> service.setPassword(USER, verification.ticket(), weak, null));
+            assertEquals("密码须同时包含大写字母、小写字母、数字和符号", missingClass.detail());
+        }
         verify(mapper, never()).save(anyLong(), anyString());
 
-        service.setPassword(USER, verification.ticket(), "12345678", null);
+        service.setPassword(USER, verification.ticket(), "Abcdef1!", null);
         var savedHash = ArgumentCaptor.forClass(String.class);
         verify(mapper).save(eq(USER), savedHash.capture());
-        assertTrue(encoder.matches("12345678", savedHash.getValue()));
+        assertTrue(encoder.matches("Abcdef1!", savedHash.getValue()));
     }
 
     @Test

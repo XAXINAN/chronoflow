@@ -12,7 +12,7 @@ export const TIMEOUT_MESSAGE = '网络超时，请检查网络后重试';
  * 会话失效的统一出口。AppContent 在挂载时注册回调，收到 401 或账号停用响应时清理本地会话并回到登录页。
  * 这里不直接依赖 React，避免服务层与 UI 层循环引用。
  */
-type UnauthorizedHandler = (token: string) => void;
+type UnauthorizedHandler = (token: string, code?: string) => void;
 let unauthorizedHandler: UnauthorizedHandler | null = null;
 let unauthorizedHandledFor: string | null = null;
 
@@ -22,15 +22,15 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
 }
 
 /** 只对同一凭证触发一次，避免并发请求同时 401 时反复清会话。 */
-function notifyUnauthorized(token: string) {
+function notifyUnauthorized(token: string, code?: string) {
   const key = token;
   if (unauthorizedHandledFor === key) return;
   unauthorizedHandledFor = key;
-  unauthorizedHandler?.(token);
+  unauthorizedHandler?.(token, code);
 }
 
 export function handleAuthenticationFailure(status: number, detail: unknown, token?: string, code?: unknown) {
-  if (token && (status === 401 || (status === 403 && (code === 'account_disabled' || detail === 'Account disabled')))) notifyUnauthorized(token);
+  if (token && (status === 401 || (status === 403 && (code === 'account_disabled' || detail === 'Account disabled')))) notifyUnauthorized(token, typeof code === 'string' ? code : undefined);
 }
 
 export type FieldError = { field: string; message: string };

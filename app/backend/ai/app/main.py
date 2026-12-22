@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
 
 from .config import settings
+from .dependencies import SessionInvalidError, session_invalid_handler
 from .routers import quick_entry, system
 
 
@@ -31,6 +32,8 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+    app.add_exception_handler(SessionInvalidError, session_invalid_handler)
+
     app.include_router(system.router)
     app.include_router(quick_entry.router)
     app.add_middleware(

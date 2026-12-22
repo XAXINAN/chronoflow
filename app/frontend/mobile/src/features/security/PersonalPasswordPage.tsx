@@ -4,15 +4,43 @@ import { styles } from '../../shared/styles/appStyles';
 import { usePersonalPasswordController } from './usePersonalPasswordController';
 
 export function PersonalPasswordPage({ token, onChanged }: { token: string; onChanged: () => void }) {
-  const { code, setCode, password, setPassword, again, setAgain, busy, request, save } = usePersonalPasswordController(token, onChanged);
+  const {
+    step, code, setCode, password, setPassword, again, setAgain, oldPassword, setOldPassword,
+    hasPassword, busy, codeSending, codeCooldown, codeMessage, request, verify, save, backToVerification,
+  } = usePersonalPasswordController(token, onChanged);
 
-  return <View style={[styles.profileCard, { paddingBottom: 15 }]}>
-    <View style={styles.emailBindRow}>
-      <TextInput accessibilityLabel="短信验证码" value={code} onChangeText={setCode} placeholder="请输入验证码" keyboardType="number-pad" editable={!busy} style={[styles.profileInput, styles.emailCodeInput]} />
-      <Pressable disabled={busy} onPress={() => void request()} style={[styles.profileAction, busy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>获取验证码</Text></Pressable>
+  if (step === 'verify') {
+    const codeDisabled = busy || codeSending || codeCooldown > 0;
+    return <>
+      <Text style={styles.profileSectionTitle}>第一步 · 验证手机号</Text>
+      <View style={[styles.profileCard, { paddingBottom: 15 }]}>
+        <View style={styles.emailBindRow}>
+          <TextInput accessibilityLabel="短信验证码" value={code} onChangeText={setCode} placeholder="请输入验证码" keyboardType="number-pad" editable={!busy} style={[styles.profileInput, styles.emailCodeInput]} />
+          <Pressable disabled={codeDisabled} onPress={() => void request()} style={[styles.profileAction, codeDisabled && styles.profileActionDisabled]}>
+            <Text style={styles.profileActionText}>{codeSending ? '发送中…' : codeCooldown > 0 ? `${codeCooldown} 秒后重试` : '获取验证码'}</Text>
+          </Pressable>
+        </View>
+        {!!codeMessage && <Text style={styles.successHint}>{codeMessage}</Text>}
+        <Pressable disabled={busy} onPress={() => void verify()} style={[styles.profileAction, busy && styles.profileActionDisabled]}>
+          <Text style={styles.profileActionText}>{busy ? '验证中…' : '下一步'}</Text>
+        </Pressable>
+      </View>
+    </>;
+  }
+
+  return <>
+    <Text style={styles.profileSectionTitle}>第二步 · 设置新密码</Text>
+    <View style={[styles.profileCard, { paddingBottom: 15 }]}>
+      <Text style={styles.profileHint}>{hasPassword ? '请输入当前密码，再设置新的登录密码。' : '请设置新的登录密码。'}</Text>
+      {hasPassword && <TextInput accessibilityLabel="当前密码" value={oldPassword} onChangeText={setOldPassword} placeholder="请输入当前密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" editable={!busy} style={styles.profileInput} />}
+      <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder="请输入新密码（至少 12 个字符）" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
+      <TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="请再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" editable={!busy} style={styles.profileInput} />
+      <Pressable disabled={busy} onPress={() => void save()} style={[styles.profileAction, busy && styles.profileActionDisabled]}>
+        <Text style={styles.profileActionText}>{busy ? '保存中…' : '保存新密码'}</Text>
+      </Pressable>
+      <Pressable disabled={busy} onPress={backToVerification} style={[styles.profileAction, busy && styles.profileActionDisabled]}>
+        <Text style={styles.profileActionText}>返回上一步</Text>
+      </Pressable>
     </View>
-    <TextInput accessibilityLabel="新密码" value={password} onChangeText={setPassword} placeholder="请输入新密码（至少 12 个字符）" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.profileInput} />
-    <TextInput accessibilityLabel="再次输入密码" value={again} onChangeText={setAgain} placeholder="请再次输入密码" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} style={styles.profileInput} />
-    <Pressable disabled={busy} onPress={() => void save()} style={[styles.profileAction, busy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>保存密码</Text></Pressable>
-  </View>;
+  </>;
 }

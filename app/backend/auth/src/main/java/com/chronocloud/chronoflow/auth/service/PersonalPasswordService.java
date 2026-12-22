@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -21,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class PersonalPasswordService {
     private static final String DUMMY_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    private static final long PASSWORD_TICKET_TTL_SECONDS = 10 * 60;
     private final PersonalPasswordMapper mapper;
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
@@ -58,18 +60,66 @@ public class PersonalPasswordService {
         return Map.of("message", "开发验证码已生成", "development_code", code);
     }
 
+    /** 校验短信验证码并换取短时修改凭证，第二步只需提交凭证和新密码。 */
     @Transactional(noRollbackFor = ApiException.class)
-    public void setPassword(long user, String code, String password) {
+    public PasswordVerification verifyCode(long user, String code) {
+        String encryptedPhone = mapper.lockPhone(user);
+        if (encryptedPhone == null) throw unavailable();
+        String phone = contacts.decryptPhone(user, encryptedPhone);
+        challenges.verify("personal-password", user + ":" + phone, code);
+        long expires = Instant.now().plusSeconds(PASSWORD_TICKET_TTL_SECONDS).getEpochSecond();
+        String ticket = expires + "." + ticketProof(user, tokenVersions.currentVersion(user), expires);
+        return new PasswordVerification(ticket, Instant.ofEpochSecond(expires).toString(),
+                mapper.passwordHash(user) != null);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public void setPassword(long user, String ticket, String password, String oldPassword) {
         if (password == null || password.length() < 12
                 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw ApiException.badRequest("密码长度须至少 12 字符，且不超过 72 字节");
         }
         String encryptedPhone = mapper.lockPhone(user);
         if (encryptedPhone == null) throw unavailable();
-        String phone = contacts.decryptPhone(user, encryptedPhone);
-        challenges.verify("personal-password", user + ":" + phone, code);
+        verifyTicket(user, ticket);
+        String existingHash = mapper.passwordHash(user);
+        if (existingHash != null) {
+            if (oldPassword == null || oldPassword.isEmpty()) throw ApiException.badRequest("请输入当前密码");
+            if (oldPassword.getBytes(StandardCharsets.UTF_8).length > 72
+                    || !passwords.matches(oldPassword, existingHash)) {
+                throw ApiException.badRequest("当前密码不正确");
+            }
+        }
         mapper.save(user, passwords.encode(password));
         tokenVersions.invalidateAll(user);
+    }
+
+    private String ticketProof(long user, long version, long expires) {
+        return challenges.digest("personal-password-change:" + user + ":" + version + ":" + expires);
+    }
+
+    private void verifyTicket(long user, String ticket) {
+        if (ticket == null) throw invalidTicket();
+        int separator = ticket.indexOf('.');
+        if (separator <= 0 || separator == ticket.length() - 1 || ticket.indexOf('.', separator + 1) >= 0) {
+            throw invalidTicket();
+        }
+        long expires;
+        try {
+            expires = Long.parseLong(ticket.substring(0, separator));
+        } catch (NumberFormatException exception) {
+            throw invalidTicket();
+        }
+        if (!Instant.ofEpochSecond(expires).isAfter(Instant.now())) throw invalidTicket();
+        String expected = ticketProof(user, tokenVersions.currentVersion(user), expires);
+        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),
+                ticket.substring(separator + 1).getBytes(StandardCharsets.US_ASCII))) {
+            throw invalidTicket();
+        }
+    }
+
+    private ApiException invalidTicket() {
+        return ApiException.badRequest("验证已失效，请重新验证手机验证码");
     }
 
     public AuthenticatedUser authenticateUser(String phone, String password, String ip) {
@@ -129,6 +179,7 @@ public class PersonalPasswordService {
     }
 
     public record AuthenticatedUser(long userId, long version) {}
+    public record PasswordVerification(String ticket, String expiresAt, boolean hasPassword) {}
 
     private enum LoginFailure { NONE, INVALID, THROTTLED }
     private record LoginResult(Long user, long version, LoginFailure failure) {}

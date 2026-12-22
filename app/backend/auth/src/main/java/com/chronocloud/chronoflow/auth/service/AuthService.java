@@ -196,7 +196,7 @@ public class AuthService {
         if (user == null) throw new IllegalStateException("Unable to allocate a unique account number");
         if (user.disabled()) throw ApiException.accountDisabled("Account disabled");
         mapper.updateConsent(user.id(), body.legal_policy_version(), sqlTime(now));
-        return token(user.id(), tokenVersions.currentVersion(user.id()), now);
+        return token(user.id(), tokenVersions.invalidateAll(user.id()), now);
     }
 
     @Transactional
@@ -209,7 +209,7 @@ public class AuthService {
         }
         Instant now = Instant.now();
         mapper.updateConsent(authenticated.userId(), body.legal_policy_version(), sqlTime(now));
-        return token(authenticated.userId(), authenticated.version(), now);
+        return token(authenticated.userId(), tokenVersions.invalidateAll(authenticated.userId()), now);
     }
 
     private TokenResponse token(long userId, long version, Instant now) {

@@ -5,12 +5,22 @@ from dataclasses import dataclass
 
 import jwt
 from fastapi import Depends, Header, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import db_session
 from .repositories.identity import IdentityRepository
+
+
+class SessionInvalidError(HTTPException):
+    def __init__(self):
+        super().__init__(status_code=401, detail="Invalid token")
+
+
+async def session_invalid_handler(_request, _exception):
+    return JSONResponse(status_code=401, content={"detail": "Invalid token", "code": "session_invalid"})
 
 
 @dataclass(frozen=True)
@@ -64,5 +74,5 @@ def user_from_token(
     except SQLAlchemyError:
         raise HTTPException(503, "Authentication temporarily unavailable") from None
     if token_version < current_version:
-        raise HTTPException(401, "Invalid token")
+        raise SessionInvalidError()
     return AuthenticatedUser(id=user_id)

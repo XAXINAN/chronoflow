@@ -34,6 +34,8 @@ class TokenVersionFilterTest {
         var response = new MockHttpServletResponse();
         filter.doFilter(request(), response, mock(FilterChain.class));
         assertEquals(401, response.getStatus());
+        assertEquals("session_invalid", com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
+                .readTree(response.getContentAsString()).path("code").asText());
     }
 
     @Test void currentVersionIsAccepted() throws Exception {

@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 class PasswordLoginTest {
     @Test
-    void issuesUserTokenWithVersionCapturedDuringCredentialCheck() {
+    void successfulPasswordLoginInvalidatesEarlierSessions() {
         var mapper = mock(AuthMapper.class);
         var encoder = mock(JwtEncoder.class);
         var versions = mock(UserTokenVersions.class);
@@ -26,6 +26,7 @@ class PasswordLoginTest {
         when(passwords.authenticateUser(anyString(), anyString(), anyString()))
                 .thenReturn(new PersonalPasswordService.AuthenticatedUser(42, 7));
         when(mapper.phone(42)).thenReturn("13800138000");
+        when(versions.invalidateAll(42)).thenReturn(8L);
         var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
                 mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), versions, contacts, passwords);
         var body = new PasswordLoginRequest("13800138000", "long-password", true, "2026-01");
@@ -36,8 +37,9 @@ class PasswordLoginTest {
         assertEquals("signed-token", service.passwordLogin(body, "127.0.0.1").access_token());
         var captor = ArgumentCaptor.forClass(JwtEncoderParameters.class);
         verify(encoder).encode(captor.capture());
-        assertEquals(7L, ((Number) captor.getValue().getClaims().getClaim("ver")).longValue());
+        assertEquals(8L, ((Number) captor.getValue().getClaims().getClaim("ver")).longValue());
         assertEquals("user", captor.getValue().getClaims().getClaim("type"));
+        verify(versions).invalidateAll(42);
         verify(versions, never()).currentVersion(anyLong());
         verify(mapper).updateConsent(eq(42L), eq("2026-01"), any());
     }

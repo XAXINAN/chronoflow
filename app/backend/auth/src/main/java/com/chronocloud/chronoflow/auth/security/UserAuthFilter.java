@@ -71,7 +71,8 @@ public class UserAuthFilter extends OncePerRequestFilter {
             // Account-level invalidation: tokens older than the current account
             // version are rejected even after an account is re-enabled.
             if (tokenVersion < mapper.userTokenVersion(userId)) {
-                invalidToken(response);
+                SecurityContextHolder.clearContext();
+                writeError(response, 401, "Session invalid", "session_invalid");
                 return;
             }
         } catch (DataAccessException exception) {

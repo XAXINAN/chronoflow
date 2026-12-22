@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { AppState } from 'react-native';
 import { useAppDialog } from '../shared/components/AppDialog';
-import { ApiError, setUnauthorizedHandler } from '../shared/services/api';
+import { api, ApiError, setUnauthorizedHandler } from '../shared/services/api';
 import { getSessionToken, removeSessionToken } from '../shared/services/sessionStorage';
 import { clearPersistedSession } from '../shared/services/sessionCleanup';
 import { acceptPrivacyConsentOnServer, flushPendingConsent } from '../features/auth/consent';
@@ -231,14 +231,28 @@ export function useAppSession({
     return () => subscription.remove();
   }, [token]);
 
+  // 前台空闲时也定期验证会话；后台不轮询，重新进入前台立即检查。
+  useEffect(() => {
+    if (!token) return;
+    let inFlight = false;
+    const check = () => {
+      if (inFlight || AppState.currentState !== 'active') return;
+      inFlight = true;
+      void api('/auth/me', token).catch(() => {}).finally(() => { inFlight = false; });
+    };
+    const timer = setInterval(check, 60_000);
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [token]);
+
   // 会话中途失效或账号停用时统一回到登录页，避免每屏各自报“请求失败”而无法恢复。
   useEffect(() => {
-    setUnauthorizedHandler(rejectedToken => {
+    setUnauthorizedHandler((rejectedToken, code) => {
       if (currentToken.current !== rejectedToken) return;
       currentToken.current = null;
       void clearLocalSession().then(result => {
         Alert.alert('登录已失效', result.tokenCleared && result.preferencesCleared
-          ? '为保护账号安全，请重新登录。'
+          ? (code === 'session_invalid' ? '账号已在其他设备登录，或账号安全信息已变更，请重新登录。' : '为保护账号安全，请重新登录。')
           : '当前界面已退出，但本地存储清理未完成；请检查设备存储。');
       });
     });

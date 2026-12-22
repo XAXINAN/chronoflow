@@ -231,6 +231,63 @@ class BusinessApiIntegrationTest {
     }
 
     @Test
+    void newSmsOrPasswordLoginInvalidatesEarlierSessions() throws Exception {
+        String phone = "13800139888";
+        long user = createUser(phone);
+        String password = "correct-password-123";
+        jdbc.update("INSERT INTO user_login_passwords(user_id,password_hash) VALUES (?,?)", user,
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password));
+        issueCode(phone, "123456", Instant.now().plusSeconds(300));
+        var firstLogin = post("/auth/verify", verifyBody(phone, "123456"));
+        assertEquals(200, firstLogin.getStatusCode().value(), firstLogin.getBody());
+        String first = json(firstLogin).path("access_token").asText();
+        assertEquals(200, get("/auth/me", first).getStatusCode().value());
+
+        var passwordLogin = post("/auth/password", Map.of("phone", phone, "password", password,
+                "age_confirmed", true, "legal_policy_version", "1.0"));
+        assertEquals(200, passwordLogin.getStatusCode().value(), passwordLogin.getBody());
+        String second = json(passwordLogin).path("access_token").asText();
+        var replaced = get("/auth/me", first);
+        assertEquals(401, replaced.getStatusCode().value());
+        assertEquals("session_invalid", json(replaced).path("code").asText());
+        assertEquals(200, get("/auth/me", second).getStatusCode().value());
+
+        assertEquals(401, post("/auth/password", Map.of("phone", phone, "password", "wrong-password",
+                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
+        assertEquals(200, get("/auth/me", second).getStatusCode().value());
+        issueCode(phone, "654321", Instant.now().plusSeconds(300));
+        var thirdLogin = post("/auth/verify", verifyBody(phone, "654321"));
+        assertEquals(200, thirdLogin.getStatusCode().value(), thirdLogin.getBody());
+        assertEquals(401, get("/auth/me", second).getStatusCode().value());
+        assertEquals(200, get("/auth/me", json(thirdLogin).path("access_token").asText()).getStatusCode().value());
+    }
+
+    @Test
+    void concurrentSmsAndPasswordLoginsLeaveOnlyOneSessionValid() throws Exception {
+        String phone = "13800139889", password = "correct-password-123";
+        long user = createUser(phone);
+        jdbc.update("INSERT INTO user_login_passwords(user_id,password_hash) VALUES (?,?)", user,
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password));
+        issueCode(phone, "123456", Instant.now().plusSeconds(300));
+        CountDownLatch ready = new CountDownLatch(2), start = new CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var sms = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/verify", verifyBody(phone, "123456")); });
+            var passwordAttempt = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/password", Map.of(
+                    "phone", phone, "password", password, "age_confirmed", true, "legal_policy_version", "1.0")); });
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            var first = sms.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            var second = passwordAttempt.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(200, first.getStatusCode().value(), first.getBody());
+            assertEquals(200, second.getStatusCode().value(), second.getBody());
+            int firstStatus = get("/auth/me", json(first).path("access_token").asText()).getStatusCode().value();
+            int secondStatus = get("/auth/me", json(second).path("access_token").asText()).getStatusCode().value();
+            assertTrue(firstStatus == 200 && secondStatus == 401 || firstStatus == 401 && secondStatus == 200,
+                    firstStatus + ", " + secondStatus);
+        }
+    }
+
+    @Test
     void requestedOtpIsStoredWithPythonCompatibleDigestAndRateLimited() throws Exception {
         ResponseEntity<String> issued = post("/auth/request-code", Map.of("phone", "13800139010"));
         assertEquals(200, issued.getStatusCode().value(), issued.getBody());

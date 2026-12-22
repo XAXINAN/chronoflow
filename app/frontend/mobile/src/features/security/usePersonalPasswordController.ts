@@ -1,40 +1,101 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppDialog } from '../../shared/components/AppDialog';
-import { changePassword, requestPasswordCode, validateNewPassword } from './passwordService';
+import {
+  changePassword, PASSWORD_CODE_COOLDOWN_SECONDS, requestPasswordCode,
+  validateCurrentPassword, validatePassword, validateVerificationCode, verifyPasswordCode,
+} from './passwordService';
+
+export type PasswordStep = 'verify' | 'password';
 
 /** 个人密码表单的全部状态与请求，组件只负责渲染。 */
 export function usePersonalPasswordController(token: string, onChanged: () => void) {
   const dialog = useAppDialog();
+  const [step, setStep] = useState<PasswordStep>('verify');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
+  const [oldPassword, setOldPassword] = useState('');
+  const [hasPassword, setHasPassword] = useState(false);
+  const [ticket, setTicket] = useState('');
   const [busy, setBusy] = useState(false);
+  const [codeSending, setCodeSending] = useState(false);
+  const [codeCooldown, setCodeCooldown] = useState(0);
+  const [codeMessage, setCodeMessage] = useState('');
+
+  useEffect(() => {
+    if (codeCooldown <= 0) return;
+    const timer = setTimeout(() => setCodeCooldown(value => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [codeCooldown]);
 
   async function request() {
-    setBusy(true);
+    if (codeSending || codeCooldown > 0) return;
+    setCodeSending(true);
     try {
-      await requestPasswordCode(token);
-      dialog.alert('验证码已发送', '请输入发送到个人账号手机号的验证码。');
+      const result = await requestPasswordCode(token);
+      setCodeMessage(result.development_code ? '验证码已准备好' : '验证码已发送，请查收短信');
+      setCodeCooldown(PASSWORD_CODE_COOLDOWN_SECONDS);
     } catch (error) {
       dialog.alert('发送失败', error instanceof Error ? error.message : '请稍后重试');
-    } finally { setBusy(false); }
+    } finally { setCodeSending(false); }
   }
 
-  async function save() {
-    const problem = validateNewPassword(code, password, again);
+  async function verify() {
+    const problem = validateVerificationCode(code);
     if (problem) {
-      dialog.alert('请检查输入', `${problem}。请输入验证码及至少 12 个字符的密码，并确保两次密码一致。`);
+      dialog.alert('请检查输入', problem);
       return;
     }
     setBusy(true);
     try {
-      await changePassword(token, code.trim(), password);
-      setCode(''); setPassword(''); setAgain('');
-      onChanged();
+      const result = await verifyPasswordCode(token, code);
+      setTicket(result.ticket);
+      setHasPassword(result.has_password);
+      setStep('password');
+      setCode(''); setPassword(''); setAgain(''); setOldPassword('');
     } catch (error) {
-      dialog.alert('设置失败', error instanceof Error ? error.message : '请稍后重试');
+      dialog.alert('验证失败', error instanceof Error ? error.message : '请稍后重试');
     } finally { setBusy(false); }
   }
 
-  return { code, setCode, password, setPassword, again, setAgain, busy, request, save };
+  async function save() {
+    if (!ticket) {
+      setStep('verify');
+      dialog.alert('请重新验证', '请先完成手机验证码验证。');
+      return;
+    }
+    const passwordProblem = validatePassword(password, again);
+    if (passwordProblem) {
+      dialog.alert('请检查输入', `${passwordProblem}。请输入至少 12 个字符的密码，并确保两次密码一致。`);
+      return;
+    }
+    if (hasPassword) {
+      const oldPasswordProblem = validateCurrentPassword(oldPassword);
+      if (oldPasswordProblem) {
+        dialog.alert('请检查输入', oldPasswordProblem);
+        return;
+      }
+    }
+    setBusy(true);
+    try {
+      await changePassword(token, ticket, password, hasPassword ? oldPassword : undefined);
+      setCode(''); setPassword(''); setAgain(''); setOldPassword(''); setTicket('');
+      onChanged();
+    } catch (error) {
+      dialog.alert(hasPassword ? '修改失败' : '设置失败', error instanceof Error ? error.message : '请稍后重试');
+    } finally { setBusy(false); }
+  }
+
+  function backToVerification() {
+    if (busy) return;
+    setStep('verify');
+    setTicket('');
+    setHasPassword(false);
+    setPassword(''); setAgain(''); setOldPassword('');
+  }
+
+  return {
+    step, code, setCode, password, setPassword, again, setAgain, oldPassword, setOldPassword,
+    hasPassword, busy, codeSending, codeCooldown, codeMessage, request, verify, save, backToVerification,
+  };
 }

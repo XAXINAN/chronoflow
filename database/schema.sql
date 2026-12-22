@@ -1102,7 +1102,7 @@ ALTER TABLE public.event_batch_requests DROP CONSTRAINT IF EXISTS event_batch_ha
 ALTER TABLE public.event_batch_requests ADD CONSTRAINT event_batch_hash_encrypted_check
     CHECK (payload_hash ~ '^cf1\.[A-Za-z0-9_-]{1,32}\.[A-Za-z0-9_-]+$');
 
-COMMENT ON TABLE public.user_token_versions IS '用户令牌版本计数器；每次停用、换绑手机号或改密后递增，旧令牌据此失效。';
+COMMENT ON TABLE public.user_token_versions IS '用户令牌版本计数器；每次登录成功、停用、换绑手机号或改密后递增，旧令牌据此失效。';
 COMMENT ON TABLE public.admin_token_versions IS '管理员令牌版本计数器；停用管理员后递增。';
 COMMENT ON TABLE public.revoked_user_tokens IS '已撤销的 JWT 哈希及到期时间；不保存账户版本计数器。';
 

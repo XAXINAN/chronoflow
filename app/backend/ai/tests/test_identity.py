@@ -1,14 +1,17 @@
+import asyncio
 import hashlib
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.config import settings
-from app.dependencies import user_from_token
+from app.dependencies import SessionInvalidError, session_invalid_handler, user_from_token
 
 
 class IdentityTokenTests(unittest.TestCase):
@@ -51,13 +54,31 @@ class IdentityTokenTests(unittest.TestCase):
 
     def test_token_version_is_read_from_user_token_versions(self):
         self.assertEqual(self.authenticate(self.token(version=2)).id, 7)
-        self.reject(self.token(version=1), 401, 'Invalid token')
+        with self.assertRaises(SessionInvalidError):
+            self.authenticate(self.token(version=1))
         self.reject(self.token(version=None), 401, 'Invalid token')
         # Legacy uv: markers in the revocation ledger are no longer token versions.
         self.execute(
             "INSERT INTO revoked_user_tokens (token_hash, expires_at) VALUES ('uv:7:99', datetime('now', '+5 minutes'))"
         )
         self.assertEqual(self.authenticate(self.token(version=2)).id, 7)
+
+    def test_stale_session_http_response_has_stable_code(self):
+        response = asyncio.run(session_invalid_handler(None, SessionInvalidError()))
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(json.loads(response.body), {'detail': 'Invalid token', 'code': 'session_invalid'})
+
+    def test_stale_session_handler_returns_code_to_http_client(self):
+        app = FastAPI()
+        app.add_exception_handler(SessionInvalidError, session_invalid_handler)
+
+        @app.get('/session')
+        def session():
+            raise SessionInvalidError()
+
+        response = TestClient(app).get('/session')
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()['code'], 'session_invalid')
 
     def test_legacy_tokens_are_version_zero(self):
         self.execute('UPDATE user_token_versions SET version = 0 WHERE user_id = 7')

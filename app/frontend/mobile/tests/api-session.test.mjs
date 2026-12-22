@@ -35,6 +35,11 @@ try {
   globalThis.fetch = async () => new Response('null', { status: 401 });
   await assert.rejects(api('/profile', 'null-body-token'));
   assert.deepEqual(notifications, ['first-token', 'second-token', 'stream-token', 'null-body-token']);
+  const reasons = [];
+  setUnauthorizedHandler((token, code) => reasons.push({ token, code }));
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Session invalid', code: 'session_invalid' }), { status: 401 });
+  await assert.rejects(api('/profile', 'replaced-token'));
+  assert.deepEqual(reasons, [{ token: 'replaced-token', code: 'session_invalid' }]);
   globalThis.fetch = async (_url, init) => {
     assert.equal(init.headers.get('X-Trace'), 'trace-id');
     assert.equal(init.headers.get('Authorization'), 'Bearer current');

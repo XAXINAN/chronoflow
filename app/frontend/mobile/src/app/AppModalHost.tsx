@@ -51,7 +51,7 @@ export function AppModalHost({
   screenWidth,
   statusBarOffset,
 }: Props) {
-  const { updateInfo, downloadStatus, updateVisible, setUpdateVisible, downloadAppUpdate, installAppUpdate } = update;
+  const { updateInfo, downloadStatus, updateVisible, setUpdateVisible, plannedDownloadBytes, downloadAppUpdate, installAppUpdate } = update;
   return <>
     <Modal visible={avatarChoiceOpen} transparent animationType="fade" onRequestClose={() => onCloseAvatarChoice()}>
       <View style={styles.promptBackdrop}>
@@ -82,7 +82,7 @@ export function AppModalHost({
       </View></View>
     </Modal>
     <LegalPageModal page={legalPage} onClose={onCloseLegal} />
-    <SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
+    <SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} plannedBytes={plannedDownloadBytes} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
     <RealNameDialogs state={profileController} screenWidth={screenWidth} statusBarOffset={statusBarOffset} />
   </>;
 }

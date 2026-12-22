@@ -7,6 +7,10 @@ export type DeltaInfo = {
 };
 
 /** Ignore unsupported or invalid patches, retaining the full APK as a fallback. */
+export function plannedTransferBytes(value: unknown, currentVersion: number, fullSize: number): number {
+  return selectDelta(value, currentVersion, fullSize)?.size_bytes ?? fullSize;
+}
+
 export function selectDelta(value: unknown, currentVersion: number, fullSize: number): DeltaInfo | null {
   if (!Array.isArray(value)) return null;
   for (const item of value) {

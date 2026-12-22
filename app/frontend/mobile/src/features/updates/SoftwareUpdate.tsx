@@ -10,6 +10,7 @@ type Props = {
   visible: boolean;
   info: UpdateInfo | null;
   status: UpdateStatus;
+  plannedBytes: number;
   onClose: () => void;
   onStart: () => void;
   onPause: () => void;
@@ -22,17 +23,25 @@ function formatBytes(value: number) {
   return `${megabytes >= 100 ? Math.round(megabytes) : megabytes.toFixed(1)} MB`;
 }
 
-export function SoftwareUpdate({ visible, info, status, onClose, onStart, onPause, onInstall }: Props) {
+export function SoftwareUpdate({ visible, info, status, plannedBytes, onClose, onStart, onPause, onInstall }: Props) {
   if (!info) return null;
+  const isIdle = status.state === 'idle';
   const isDownloading = status.state === 'downloading';
   const isPaused = status.state === 'paused';
   const isFailed = status.state === 'failed';
   const isComplete = status.state === 'complete';
-  const transferTotal = status.transferTotal || status.total || info.size_bytes;
+  // The selected delta determines the expected download size before the native
+  // downloader has reported its first status update. During transfer the native
+  // transferTotal is authoritative because a failed delta falls back to full.
+  const startingTotal = plannedBytes > 0 ? plannedBytes : info.size_bytes;
+  const transferTotal = isIdle ? startingTotal : (status.transferTotal || status.total || startingTotal);
+  const usingDelta = transferTotal < info.size_bytes;
   const percent = transferTotal > 0 ? Math.min(100, Math.round((status.downloaded / transferTotal) * 100)) : 0;
   const progressText = isComplete
-    ? `已下载 ${formatBytes(info.size_bytes)}`
-    : `${formatBytes(status.downloaded)} / ${formatBytes(transferTotal)}`;
+    ? '更新已准备好'
+    : isIdle
+      ? `预计下载 ${formatBytes(transferTotal)}${usingDelta ? '（差量更新）' : ''}`
+      : `${formatBytes(status.downloaded)} / ${formatBytes(transferTotal)}`;
 
   const primaryAction = isComplete ? onInstall : isDownloading ? onPause : onStart;
   const primaryLabel = isComplete ? '立即安装' : isDownloading ? '暂停下载' : isPaused ? '继续下载' : isFailed ? '重新下载' : '下载更新';
@@ -42,7 +51,7 @@ export function SoftwareUpdate({ visible, info, status, onClose, onStart, onPaus
       <View style={styles.promptEyebrow}><Text style={styles.promptEyebrowText}>软件更新</Text></View>
       <Text style={styles.promptTitle}>发现新版本 {info.version}</Text>
       {!!info.notes?.trim() && <Text style={styles.promptBody}>{info.notes.trim()}</Text>}
-      <Text style={styles.promptBody}>{progressText}{isComplete ? '' : `（${percent}%）`}</Text>
+      <Text style={styles.promptBody}>{progressText}{isComplete || isIdle ? '' : `（${percent}%）`}</Text>
       {(isDownloading || isPaused || isComplete) && <View
         style={local.track}
         accessibilityRole="progressbar"

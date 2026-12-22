@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import { plannedTransferBytes } from './deltaPolicy';
 import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdateModule';
 import { boundDownloadStatus, canInstall } from './updateBinding';
 import type { UpdateInfo, UpdateStatus } from './softwareUpdateModule';
@@ -19,6 +20,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const startupUpdateChecked = useRef(false);
   const downloadStartedHere = useRef(false);
   const autoInstallWhenReady = useRef(false);
+  const installPermissionRetryUsed = useRef(false);
 
   useEffect(() => {
     if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || appUpdateBusy || startupUpdateChecked.current || !updateSupported) return;
@@ -27,6 +29,8 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
 
   const isDownloading = downloadStatus.state === 'downloading';
+  // Before the first native status poll, show the transfer size that will actually be used.
+  const plannedDownloadBytes = updateInfo ? plannedTransferBytes(updateInfo.deltas, versionCode, updateInfo.size_bytes) : 0;
 
   // 只在下载中轮询原生下载状态；其余状态由 AppState 回到前台时刷新一次即可。
   useEffect(() => {
@@ -37,7 +41,10 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
         if (!active) return;
         const bound = boundDownloadStatus(status, updateInfo);
         setDownloadStatus(bound);
-        if (downloadStartedHere.current && canInstall(bound, updateInfo)) setUpdateVisible(true);
+        if (downloadStartedHere.current && canInstall(bound, updateInfo)) {
+          // An auto-install will open the system installer right away; don't flash a completion screen.
+          setUpdateVisible(!(autoInstallWhenReady.current && AppState.currentState === 'active'));
+        }
       }).catch(() => { /* 轮询失败不打断下载，下一次继续 */ });
     };
     const timer = setInterval(refresh, POLLING_INTERVAL_MS);
@@ -48,11 +55,13 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   useEffect(() => {
     if (!updateSupported || !policyAccepted) return;
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') { autoInstallWhenReady.current = false; return; }
+      if (state !== 'active') return;
       void updateStatus().then(status => {
         const bound = boundDownloadStatus(status, updateInfo);
         setDownloadStatus(bound);
-        if (downloadStartedHere.current && canInstall(bound, updateInfo)) setUpdateVisible(true);
+        if (downloadStartedHere.current && canInstall(bound, updateInfo)) {
+          setUpdateVisible(!(autoInstallWhenReady.current && AppState.currentState === 'active'));
+        }
       }).catch(() => {});
     });
     return () => subscription.remove();
@@ -88,26 +97,49 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   async function downloadAppUpdate() {
     if (!updateInfo) return;
     try {
+      installPermissionRetryUsed.current = false;
       downloadStartedHere.current = true; autoInstallWhenReady.current = true;
       await startUpdate(updateInfo, versionCode);
-      setDownloadStatus({ ...emptyUpdateStatus, state: 'downloading', total: updateInfo.size_bytes, url: updateInfo.download_url, hash: updateInfo.sha256 });
+      setDownloadStatus({
+        ...emptyUpdateStatus,
+        state: 'downloading',
+        total: updateInfo.size_bytes,
+        transferTotal: plannedDownloadBytes,
+        url: updateInfo.download_url,
+        hash: updateInfo.sha256,
+      });
     } catch (error) {
-      autoInstallWhenReady.current = false; downloadStartedHere.current = false; setUpdateVisible(false);
+      autoInstallWhenReady.current = false; downloadStartedHere.current = false; installPermissionRetryUsed.current = false; setUpdateVisible(false);
       Alert.alert('无法开始下载', error instanceof Error ? error.message : '请稍后重试。');
     }
   }
   async function installAppUpdate() {
     // 安装边界再校验一次：下载状态必须与当前版本元数据完全一致。
     if (!updateInfo || !canInstall(downloadStatus, updateInfo)) {
+      autoInstallWhenReady.current = false;
       setUpdateVisible(false);
       Alert.alert('需要重新下载', '已下载的安装包与当前版本不一致，请重新检查更新并下载。');
       return;
     }
     try {
+      setUpdateVisible(false);
       const result = await installUpdate(updateInfo);
-      if (result === 'permission') { setUpdateVisible(false); Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再点击“立即安装”。'); }
-    } catch (error) { setUpdateVisible(false); Alert.alert('无法安装', error instanceof Error ? error.message : '请重新下载更新。'); }
+      if (result === 'permission') {
+        if (!installPermissionRetryUsed.current) {
+          // The first denial has already opened the system settings page. Retry once after returning.
+          installPermissionRetryUsed.current = true;
+          autoInstallWhenReady.current = true;
+        } else {
+          autoInstallWhenReady.current = false;
+          Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再点击“立即安装”。');
+        }
+      }
+    } catch (error) {
+      autoInstallWhenReady.current = false;
+      setUpdateVisible(false);
+      Alert.alert('无法安装', error instanceof Error ? error.message : '请重新下载更新。');
+    }
   }
 
-  return { updateInfo, downloadStatus, updateVisible, setUpdateVisible, appUpdateBusy, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+  return { updateInfo, downloadStatus, updateVisible, setUpdateVisible, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
 }

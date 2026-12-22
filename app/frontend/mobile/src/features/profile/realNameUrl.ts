@@ -39,6 +39,7 @@ function parseQuery(search: string): [string, string][] | null {
 
 /**
  * 阿里云实人认证（CloudAuth / 金融级实人认证）认证页面及静态资源域名。
+ * 认证短链还可能跳转至蚂蚁集团的 render.antgroup.com，按完整主机名放行。
  *
  * 依据：仓库内 `RealNameDialogs.tsx` 加载的官方 SDK `o.alicdn.com/yd-cloudauth/...`，
  * 以及阿里云文档中实人认证 H5 页面使用的 aliyun 域名族。认证页可能在这些域名之间跳转，
@@ -51,6 +52,8 @@ export const REAL_NAME_PROVIDER_HOSTS = ['aliyun.com', 'alicdn.com', 'aliyuncs.c
 export function isRealNameProviderHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.$/, '');
   if (!host) return false;
+  // The provider redirects the Aliyun short link to Ant Group's identity page.
+  if (host === 'render.antgroup.com') return true;
   return REAL_NAME_PROVIDER_HOSTS.some(suffix => host === suffix || host.endsWith(`.${suffix}`));
 }
 
@@ -73,7 +76,7 @@ export type RealNameNavigationPolicy = {
 /**
  * 认证 WebView 允许的跳转：
  *  - about:blank（WebView 初始空页）；
- *  - 认证服务商域名（阿里云）；
+ *  - 认证服务商域名（阿里云及 render.antgroup.com）；
  *  - 认证起始地址的完全同源页面（兼容服务端返回的其他域名）；
  *  - 配置的回跳地址（含其查询参数前缀，由 isRealNameReturnUrl 校验）。
  * 其余一律阻止，避免在认证界面打开任意 HTTPS 站点。

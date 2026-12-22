@@ -28,10 +28,11 @@ export function SoftwareUpdate({ visible, info, status, onClose, onStart, onPaus
   const isPaused = status.state === 'paused';
   const isFailed = status.state === 'failed';
   const isComplete = status.state === 'complete';
-  const percent = status.total > 0 ? Math.min(100, Math.round((status.downloaded / status.total) * 100)) : 0;
+  const transferTotal = status.transferTotal || status.total || info.size_bytes;
+  const percent = transferTotal > 0 ? Math.min(100, Math.round((status.downloaded / transferTotal) * 100)) : 0;
   const progressText = isComplete
     ? `已下载 ${formatBytes(info.size_bytes)}`
-    : `${formatBytes(status.downloaded)} / ${formatBytes(status.total || info.size_bytes)}`;
+    : `${formatBytes(status.downloaded)} / ${formatBytes(transferTotal)}`;
 
   const primaryAction = isComplete ? onInstall : isDownloading ? onPause : onStart;
   const primaryLabel = isComplete ? '立即安装' : isDownloading ? '暂停下载' : isPaused ? '继续下载' : isFailed ? '重新下载' : '下载更新';

@@ -75,4 +75,10 @@ class RealNameStateMachineTest {
         assertEquals(ApiException.Kind.CONFLICT, exception.kind());
         verify(mapper, never()).beginPending(anyLong());
     }
+    @Test void aNewStartReplacesAnUnfinishedAttempt() {
+        when(mapper.verification(7)).thenReturn(new RealNameMapper.Verification("old", false, OffsetDateTime.now()));
+        assertThrows(ApiException.class, () -> service.start(7,
+                new RealNameRequest("张三", "11010519491231002X", Map.of("device", "test"))));
+        verify(mapper).beginPending(7);
+    }
 }

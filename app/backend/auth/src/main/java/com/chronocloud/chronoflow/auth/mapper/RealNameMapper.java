@@ -34,8 +34,7 @@ public interface RealNameMapper {
                      @Param("encryptedId") String encryptedId, @Param("fingerprint") String fingerprint);
     @Update("UPDATE real_name_verifications SET verified=true,updated_at=now() WHERE user_id=#{user} AND certify_id=#{certifyId} AND verified=false")
     void markVerifiedIfPending(@Param("user") long user, @Param("certifyId") String certifyId);
-    @Update("UPDATE real_name_verifications SET certify_id=NULL,encrypted_name=NULL,encrypted_id_number=NULL,id_fingerprint=NULL,updated_at=now() "
-            + "WHERE user_id=#{user} AND certify_id=#{certifyId} AND verified=false")
+    @Delete("DELETE FROM real_name_verifications WHERE user_id=#{user} AND certify_id=#{certifyId} AND verified=false")
     void clearFailedIfPending(@Param("user") long user, @Param("certifyId") String certifyId);
     /** Unconditional transition kept for direct mapper clients and tests. */
     @Update("UPDATE real_name_verifications SET verified=true,updated_at=now() WHERE user_id=#{user}")

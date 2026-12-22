@@ -30,7 +30,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @org.springframework.stereotype.Service
 public class RealNameService {
     private static final Duration RESERVATION_LEASE = Duration.ofMinutes(2);
-    private static final Duration PENDING_LEASE = Duration.ofMinutes(30);
 
     private final RealNameMapper mapper;
     private final RealNameSupport support;
@@ -147,10 +146,8 @@ public class RealNameService {
         if (existing != null && existing.verified()) throw ApiException.conflict("当前账号已完成实名认证");
         if (existing != null) {
             OffsetDateTime updated = existing.updatedAt();
-            if (existing.certifyId() != null && updated != null
-                    && updated.isAfter(OffsetDateTime.now().minus(PENDING_LEASE))) {
-                throw ApiException.conflict("已有实名认证正在处理中，请先查询结果");
-            }
+            // Starting again explicitly abandons the previous unfinished attempt.
+            // A concurrent provider result is guarded by its certify ID.
             if (existing.certifyId() == null && updated != null
                     && updated.isAfter(OffsetDateTime.now().minus(RESERVATION_LEASE))) {
                 throw ApiException.conflict("实名认证正在发起中，请稍后重试");

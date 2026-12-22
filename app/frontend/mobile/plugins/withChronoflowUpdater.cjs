@@ -39,7 +39,7 @@ module.exports = function withChronoflowUpdater(config) {
   return withDangerousMod(config, ['android', async mod => {
     const target = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/java/com/chronocloud/chronoflow/update');
     fs.mkdirSync(target, { recursive: true });
-    for (const name of ['UpdatePackage.java', 'UpdateModule.java', 'UpdateService.java']) fs.copyFileSync(path.join(mod.modRequest.projectRoot, 'native/update', name), path.join(target, name));
+    for (const name of ['UpdatePackage.java', 'UpdateModule.java', 'UpdateService.java', 'DeltaPatch.java']) fs.copyFileSync(path.join(mod.modRequest.projectRoot, 'native/update', name), path.join(target, name));
     const xml = path.join(mod.modRequest.platformProjectRoot, 'app/src/main/res/xml');
     fs.mkdirSync(xml, { recursive: true });
     fs.writeFileSync(path.join(xml, 'chronoflow_update_paths.xml'), '<?xml version="1.0" encoding="utf-8"?><paths xmlns:android="http://schemas.android.com/apk/res/android"><files-path name="updates" path="updates/" /></paths>');

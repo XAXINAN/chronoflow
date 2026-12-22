@@ -89,7 +89,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     if (!updateInfo) return;
     try {
       downloadStartedHere.current = true; autoInstallWhenReady.current = true;
-      await startUpdate(updateInfo);
+      await startUpdate(updateInfo, versionCode);
       setDownloadStatus({ ...emptyUpdateStatus, state: 'downloading', total: updateInfo.size_bytes, url: updateInfo.download_url, hash: updateInfo.sha256 });
     } catch (error) {
       autoInstallWhenReady.current = false; downloadStartedHere.current = false; setUpdateVisible(false);

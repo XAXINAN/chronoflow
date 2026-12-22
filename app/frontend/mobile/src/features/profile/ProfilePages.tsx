@@ -46,9 +46,7 @@ export function PersonalProfilePage(props: {
 }) {
   const { account, onEditAvatar, onEditNickname, onEditNumber, onEditPhone, onEditEmail, onRealName } = props;
   const verified = Boolean(account?.real_name_verified);
-  const realNameValue = verified
-    ? account?.real_name || '已认证'
-    : account?.real_name_status === 'pending' ? '认证处理中' : '未认证';
+  const realNameValue = verified ? account?.real_name || '已认证' : '未认证';
   const displayName = account?.nickname || (account?.phone ? `${account.phone.slice(-4)}用户` : '时纪流用户');
   return (
     <>
@@ -136,12 +134,11 @@ export function RealNamePage(props: {
   busy: boolean;
   onStart: () => void;
   onRefresh: () => void;
+
 }) {
   const { account, busy, onStart, onRefresh } = props;
   const verified = Boolean(account?.real_name_verified);
-  const status = verified ? '已认证'
-    : account?.real_name_status === 'pending' ? '认证处理中'
-    : account?.real_name_configured ? '未认证' : '暂不可用';
+  const status = verified ? '已认证' : account?.real_name_configured ? '未认证' : '暂不可用';
   return (
     <>
       <View style={styles.profileCard}>
@@ -154,9 +151,8 @@ export function RealNamePage(props: {
         <InfoRow label="认证状态" value={status} last valueColor={verified ? success : undefined} />
         {!verified && account?.real_name_configured && (
           <View style={styles.realNameActions}>
-            {account?.real_name_status !== 'pending'
-              ? <Pressable onPress={onStart} style={[styles.profileAction, { flex: 1 }]}><Text style={styles.profileActionText}>开始认证</Text></Pressable>
-              : <Pressable disabled={busy} onPress={onRefresh} style={[styles.profileAction, styles.realNameRefresh, { flex: 1 }]}><Text style={styles.profileActionText}>{busy ? '查询中…' : '查询认证结果'}</Text></Pressable>}
+            <Pressable disabled={busy} onPress={onStart} style={[styles.profileAction, { flex: 1 }]}><Text style={styles.profileActionText}>开始认证</Text></Pressable>
+            {account?.real_name_status === 'pending' && <Pressable disabled={busy} onPress={onRefresh} style={[styles.profileAction, styles.realNameRefresh, { flex: 1 }]}><Text style={styles.profileActionText}>{busy ? '查询中…' : '查询结果'}</Text></Pressable>}
           </View>
         )}
       </View>

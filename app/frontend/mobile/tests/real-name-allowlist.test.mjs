@@ -23,6 +23,11 @@ for (const host of ['aliyun.com', 'saf.aliyun.com', 'cloudauth.aliyun.com', 'o.a
   assert.equal(isRealNameProviderHost(host.toUpperCase()), true, '域名大小写不敏感');
 }
 
+// 阿里云认证短链实际跳转到蚂蚁集团的指定认证页面。
+assert.equal(allowedRealNameNavigation('https://render.antgroup.com/p/verify', policy), true);
+assert.equal(allowedRealNameNavigation('https://evil.render.antgroup.com/p/verify', policy), false);
+assert.equal(allowedRealNameNavigation('https://render.antgroup.com.evil.test/p/verify', policy), false);
+
 // 形似域名不算：必须按完整标签匹配。
 for (const host of ['aliyun.com.evil.test', 'notaliyun.com', 'aliyuncs.com.cn', 'evil-alicdn.com', '']) {
   assert.equal(isRealNameProviderHost(host), false, `${host} 不应被当作服务商域名`);

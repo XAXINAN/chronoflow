@@ -47,9 +47,13 @@ public class UpdateService extends Service {
     final String url;
     final String hash;
     final long size;
-    DownloadRequest(String url, String hash, long size) { this.url = url; this.hash = hash; this.size = size; }
+    final String deltaUrl, deltaHash, baseHash;
+    final long deltaSize;
+    DownloadRequest(String url, String hash, long size, String deltaUrl, String deltaHash, long deltaSize, String baseHash) {
+      this.url = url; this.hash = hash; this.size = size; this.deltaUrl = deltaUrl; this.deltaHash = deltaHash; this.deltaSize = deltaSize; this.baseHash = baseHash;
+    }
     boolean sameAs(DownloadRequest other) {
-      return other != null && url.equals(other.url) && hash.equals(other.hash) && size == other.size;
+      return other != null && url.equals(other.url) && hash.equals(other.hash) && size == other.size && java.util.Objects.equals(deltaHash, other.deltaHash) && java.util.Objects.equals(baseHash, other.baseHash) && java.util.Objects.equals(deltaUrl, other.deltaUrl) && deltaSize == other.deltaSize;
     }
   }
 
@@ -120,7 +124,7 @@ public class UpdateService extends Service {
       return START_NOT_STICKY;
     }
 
-    final DownloadRequest request = new DownloadRequest(url, hash, size);
+    final DownloadRequest request = new DownloadRequest(url, hash, size, intent.getStringExtra("deltaUrl"), intent.getStringExtra("deltaHash"), intent.getLongExtra("deltaSize", 0), intent.getStringExtra("baseHash"));
     synchronized (LOCK) {
       if (running) {
         // 已有下载线程：
@@ -154,9 +158,12 @@ public class UpdateService extends Service {
     HttpURLConnection connection = null;
     try {
       if (!hash.equals(prefs.getString("hash", "")) || !url.equals(prefs.getString("url", "")) || size != prefs.getLong("size", 0)) {
-        part.delete(); apk.delete();
+        part.delete(); apk.delete(); new File(dir, "update.delta").delete(); new File(dir, "update.rebuilt").delete();
       }
       prefs.edit().putString("url", url).putString("hash", hash).putLong("size", size).putString("state", "downloading").putString("error", "").commit();
+      if (request.deltaUrl != null && tryDelta(request, dir, apk, mine)) return;
+      if (paused) { prefs.edit().putString("state", "paused").apply(); return; }
+      prefs.edit().putBoolean("delta", false).putLong("transfer_size", size).apply();
       long offset = part.length();
       if (offset > size) { part.delete(); offset = 0; }
       connection = (HttpURLConnection) new URL(url).openConnection();
@@ -224,6 +231,57 @@ public class UpdateService extends Service {
         }
       }
     }
+  }
+
+  /** Try the delta against the installed base APK. Any failure falls back to the full APK. */
+  private boolean tryDelta(DownloadRequest r, File dir, File apk, int mine) {
+    File patch = new File(dir, "update.delta"), output = new File(dir, "update.rebuilt");
+    HttpURLConnection conn = null;
+    try {
+      if (r.deltaHash == null || r.baseHash == null || !r.deltaHash.matches("[0-9a-f]{64}") ||
+          !r.baseHash.matches("[0-9a-f]{64}") || r.deltaSize <= 0 || r.deltaSize >= r.size) return false;
+      File base = new File(getApplicationInfo().sourceDir);
+      if (!r.baseHash.equals(DeltaPatch.digest(base))) { patch.delete(); output.delete(); return false; }
+      if (!r.deltaHash.equals(prefs.getString("delta_hash", ""))) patch.delete();
+      prefs.edit().putBoolean("delta", true).putString("delta_hash", r.deltaHash).putLong("transfer_size", r.deltaSize).commit();
+      long offset = patch.length();
+      if (offset > r.deltaSize) { patch.delete(); offset = 0; }
+      if (offset < r.deltaSize) {
+        conn = (HttpURLConnection) new URL(r.deltaUrl).openConnection();
+        conn.setConnectTimeout(15000); conn.setReadTimeout(30000); conn.setInstanceFollowRedirects(false);
+        conn.setRequestProperty("Accept-Encoding", "identity");
+        if (offset > 0) conn.setRequestProperty("Range", "bytes=" + offset + "-");
+        int code = conn.getResponseCode();
+        if (offset > 0 && code == 200) { offset = 0; patch.delete(); }
+        else if (offset > 0 && (code != 206 || !String.valueOf(conn.getHeaderField("Content-Range")).startsWith("bytes " + offset + "-"))) throw new IOException("差量包续传失败");
+        else if (offset == 0 && code != 200) throw new IOException("差量包下载失败");
+        try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(patch, offset > 0)) {
+          byte[] buf = new byte[65536]; int n; long done = offset, last = 0;
+          while (!paused && (n = in.read(buf)) != -1) {
+            done += n; if (done > r.deltaSize) throw new IOException("差量包大小异常");
+            out.write(buf, 0, n);
+            if (System.currentTimeMillis() - last > 1000 && mine == generation) {
+              int percent = (int)(done * 100 / r.deltaSize);
+              notifications.notify(NOTIFICATION, notification("正在下载 " + percent + "%", percent, false, true)); last = System.currentTimeMillis();
+            }
+          }
+        }
+      }
+      if (paused) { prefs.edit().putString("state", "paused").apply(); return true; }
+      if (patch.length() != r.deltaSize || !r.deltaHash.equals(DeltaPatch.digest(patch))) throw new IOException("差量包校验失败");
+      notifications.notify(NOTIFICATION, notification("正在准备安装包", -1, false, true));
+      DeltaPatch.apply(base, patch, output, r.size);
+      if (paused) { output.delete(); prefs.edit().putString("state", "paused").apply(); return true; }
+      if (output.length() != r.size || !r.hash.equals(DeltaPatch.digest(output))) throw new IOException("安装包校验失败");
+      if (apk.exists() && !apk.delete()) throw new IOException("无法替换安装包");
+      if (!output.renameTo(apk)) throw new IOException("无法保存安装包");
+      patch.delete(); new File(dir, "update.part").delete();
+      prefs.edit().putBoolean("delta", false).putLong("transfer_size", r.size).putString("state", "complete").apply();
+      return true;
+    } catch (Exception ignored) {
+      patch.delete(); output.delete();
+      return false;
+    } finally { if (conn != null) conn.disconnect(); }
   }
 
   /**

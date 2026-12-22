@@ -26,6 +26,27 @@ public class UpdateModule extends ReactContextBaseJavaModule {
     } catch (Exception e) { promise.reject("START_FAILED", e.getMessage(), e); }
   }
 
+  @ReactMethod public void startDelta(String url, String hash, double size, String deltaUrl, String deltaHash,
+                                      double deltaSize, String baseHash, Promise promise) {
+    try {
+      Uri uri = Uri.parse(url), delta = Uri.parse(deltaUrl);
+      if (!validDownload(uri, ".apk") || !validDownload(delta, ".cfdelta") ||
+          !hash.matches("[0-9a-f]{64}") || !deltaHash.matches("[0-9a-f]{64}") ||
+          !baseHash.matches("[0-9a-f]{64}") || size <= 0 || size > 500_000_000 ||
+          deltaSize <= 0 || deltaSize >= size) throw new IllegalArgumentException("无效的更新信息");
+      Intent intent = new Intent(context, UpdateService.class).setAction(UpdateService.START)
+          .putExtra("url", url).putExtra("hash", hash).putExtra("size", (long)size)
+          .putExtra("deltaUrl", deltaUrl).putExtra("deltaHash", deltaHash)
+          .putExtra("deltaSize", (long)deltaSize).putExtra("baseHash", baseHash);
+      ContextCompat.startForegroundService(context, intent); promise.resolve(null);
+    } catch (Exception e) { promise.reject("START_FAILED", e.getMessage(), e); }
+  }
+  private static boolean validDownload(Uri uri, String suffix) {
+    return "https".equals(uri.getScheme()) && "chronocloud.top".equals(uri.getHost()) &&
+        uri.getPort() == -1 && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null &&
+        uri.getPath() != null && uri.getPath().startsWith("/downloads/") && uri.getPath().endsWith(suffix);
+  }
+
   @ReactMethod public void pause(Promise promise) { UpdateService.requestPause(context); promise.resolve(null); }
 
   @ReactMethod public void status(Promise promise) {
@@ -34,7 +55,9 @@ public class UpdateModule extends ReactContextBaseJavaModule {
     String state = p.getString("state", "idle");
     if ("downloading".equals(state) && !UpdateService.running) state = "paused";
     result.putString("state", state);
-    result.putDouble("downloaded", new File(context.getFilesDir(), "updates/update.part").length());
+    boolean delta = p.getBoolean("delta", false);
+    result.putDouble("downloaded", new File(context.getFilesDir(), delta ? "updates/update.delta" : "updates/update.part").length());
+    result.putDouble("transferTotal", p.getLong("transfer_size", p.getLong("size", 0)));
     result.putDouble("total", p.getLong("size", 0));
     result.putString("url", p.getString("url", ""));
     result.putString("hash", p.getString("hash", ""));

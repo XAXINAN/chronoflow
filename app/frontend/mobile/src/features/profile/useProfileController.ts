@@ -152,11 +152,9 @@ export function useProfileController(
     setRealNameModal(false);
   }
 
-  /** 关闭人脸认证页：清除一次性认证地址，并刷新认证结果。 */
+  /** 关闭人脸认证页：保留当前会话中的认证地址以便继续，并刷新认证结果。 */
   function closeRealNameWeb() {
     setRealNameWebVisible(false);
-    setCertifyUrl('');
-    setRealNameReturnUrl('');
     clearRealNameSensitive();
     void refreshRealNameStatus(false);
   }
@@ -185,7 +183,7 @@ export function useProfileController(
       const result = await api<{ status: AccountProfile['real_name_status']; verified: boolean; message: string }>('/auth/realname/result', token);
       setAccount(await api<AccountProfile>('/auth/me', token));
       setCertifyHint(result.message);
-      if (result.verified) { setRealNameWebVisible(false); setCertifyUrl(''); }
+      if (result.status !== 'pending') { setRealNameWebVisible(false); setCertifyUrl(''); setRealNameReturnUrl(''); }
       if (showMessage) Alert.alert('实名认证', result.message);
     } catch (err) { if (showMessage) Alert.alert('查询失败', err instanceof Error ? err.message : '请稍后重试'); }
     finally { setRealNameBusy(false); }

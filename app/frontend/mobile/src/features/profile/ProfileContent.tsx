@@ -17,7 +17,6 @@ import { PersonalPasswordPage } from '../security/PersonalPasswordPage';
 import { TaskBarHelpScreen } from '../taskbar/TaskBarHelpScreen';
 import { TaskBarSettingsScreen } from '../taskbar/TaskBarSettingsScreen';
 import type { useTaskBar } from '../taskbar/useTaskBar';
-import { updateSupported } from '../updates/softwareUpdateModule';
 import { pinWidget } from '../widget/pinWidget';
 import { WidgetSettingsScreen } from '../widget/WidgetSettingsScreen';
 import { ChronoflowNumberPage, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from './ProfilePages';
@@ -315,7 +314,7 @@ export function ProfileContent({
         <Text style={styles.profileSectionTitle}>时纪流</Text>
         <View style={styles.profileCard}>
           <View style={[styles.profileRow, styles.profileRowLast]}><Text style={styles.profileLabel}>当前版本</Text><Text style={styles.profileValue}>{APP_VERSION}</Text></View>
-          {updateSupported && <Pressable disabled={appUpdateBusy} onPress={() => void checkAppUpdate()} accessibilityRole="button" accessibilityLabel="检查更新" style={[styles.profileAction, appUpdateBusy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>{appUpdateBusy ? '正在检查…' : '检查更新'}</Text></Pressable>}
+          <Pressable disabled={appUpdateBusy} onPress={() => void checkAppUpdate()} accessibilityRole="button" accessibilityLabel="检查更新" style={[styles.profileAction, appUpdateBusy && styles.profileActionDisabled]}><Text style={styles.profileActionText}>{appUpdateBusy ? '正在检查…' : '检查更新'}</Text></Pressable>
         </View>
       </>}
       {profileSubpage === '个人信息清单' && <PrivacyDisclosureScreen kind="collected" />}

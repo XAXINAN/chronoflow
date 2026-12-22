@@ -40,14 +40,15 @@ async function toPickedAvatar(asset: ImagePicker.ImagePickerAsset): Promise<Pick
   }
 }
 
-/** 从手机相册选择整张图片。 */
+/** 从手机相册选择图片并裁剪为方形。 */
 export async function pickAvatarImage(): Promise<PickedAvatar | null> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) throw new Error('需要访问相册才能更换头像。');
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsEditing: false,
+    allowsEditing: true,
+    aspect: [1, 1],
     quality: 1,
     exif: false,
   });
@@ -55,14 +56,15 @@ export async function pickAvatarImage(): Promise<PickedAvatar | null> {
   return toPickedAvatar(result.assets[0]);
 }
 
-/** 直接拍照并保留完整画面。 */
+/** 拍照后裁剪为方形。 */
 export async function captureAvatarImage(): Promise<PickedAvatar | null> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) throw new Error('需要相机权限才能拍照设置头像。');
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
-    allowsEditing: false,
+    allowsEditing: true,
+    aspect: [1, 1],
     quality: 1,
     exif: false,
   });

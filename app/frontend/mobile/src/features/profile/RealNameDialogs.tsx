@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, SafeAreaView, Text, TextInput, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAppDialog } from '../../shared/components/AppDialog';
@@ -20,12 +20,14 @@ type Props = { state: RealNameState; screenWidth: number; statusBarOffset: numbe
 
 export function RealNameDialogs({ state, screenWidth, statusBarOffset }: Props) {
   const Alert = useAppDialog();
+  const [webError, setWebError] = useState(false);
+  const [webAttempt, setWebAttempt] = useState(0);
   const { realNameModal, setRealNameModal, realName, setRealName, idNumber, setIdNumber,
     metaInfo, setMetaInfo, realNameBusy, realNameWebVisible, setRealNameWebVisible,
     certifyUrl, realNameReturnUrl, certifyHint, startRealNameVerification, refreshRealNameStatus,
     cancelRealName, closeRealNameWeb } = state;
   const cannotSubmit = realNameBusy || !realName.trim() || idNumber.length !== 18 || !metaInfo;
-  // 关闭人脸认证页：清除一次性认证地址，不再把敏感状态留在页面内。
+  // 关闭人脸认证页，用户可在本次会话中继续。
   const closeVerification = () => { closeRealNameWeb(); };
 
   return <>
@@ -66,11 +68,12 @@ export function RealNameDialogs({ state, screenWidth, statusBarOffset }: Props) 
             <Text style={styles.formTitle}>人脸认证</Text>
             <Pressable disabled={realNameBusy} onPress={() => void refreshRealNameStatus()}><Text style={styles.saveText}>{realNameBusy ? '查询中…' : '查询结果'}</Text></Pressable>
           </View>
-          <WebView source={{ uri: certifyUrl }} javaScriptEnabled domStorageEnabled sharedCookiesEnabled mediaPlaybackRequiresUserAction={false} allowsInlineMediaPlayback originWhitelist={['https://*', 'about:blank']} onShouldStartLoadWithRequest={request => {
+          {realNameWebVisible && !!certifyUrl && <WebView key={webAttempt} source={{ uri: certifyUrl }} javaScriptEnabled domStorageEnabled sharedCookiesEnabled setSupportMultipleWindows={false} mediaPlaybackRequiresUserAction={false} allowsInlineMediaPlayback originWhitelist={['*']} onLoadStart={() => setWebError(false)} onError={() => setWebError(true)} onShouldStartLoadWithRequest={request => {
             if (realNameReturnUrl && isRealNameReturnUrl(request.url, realNameReturnUrl)) { void refreshRealNameStatus(false); return false; }
             // 只允许认证服务商域名、认证起始地址同源页面与配置的回跳域名（第 22 项）。
             return allowedRealNameNavigation(request.url, { certifyUrl, returnUrl: realNameReturnUrl });
-          }} style={styles.realNameWebView} />
+          }} style={styles.realNameWebView} />}
+          {webError && <Pressable onPress={() => { setWebError(false); setWebAttempt(value => value + 1); }} style={styles.profileAction}><Text style={styles.profileActionText}>认证页面加载失败，点击重试</Text></Pressable>}
           <Text style={styles.certifyHint}>{certifyHint}</Text>
         </PageTransition>
       </SafeAreaView>

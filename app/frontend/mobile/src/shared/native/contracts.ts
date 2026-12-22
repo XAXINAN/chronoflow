@@ -160,6 +160,7 @@ export type UpdateStatus = {
   state: UpdateState;
   downloaded: number;
   total: number;
+  transferTotal?: number;
   url: string;
   hash: string;
   error: string;
@@ -189,6 +190,7 @@ export function parseUpdateStatus(value: unknown): UpdateStatus | null {
     state,
     downloaded: record.downloaded,
     total: record.total,
+    ...(typeof record.transferTotal === 'number' && Number.isFinite(record.transferTotal) && record.transferTotal > 0 ? { transferTotal: record.transferTotal } : {}),
     url: record.url,
     hash: record.hash,
     error: record.error,
@@ -197,6 +199,7 @@ export function parseUpdateStatus(value: unknown): UpdateStatus | null {
 
 export interface UpdaterNativeModule {
   start(url: string, hash: string, size: number): Promise<void>;
+  startDelta?(url: string, hash: string, size: number, deltaUrl: string, deltaHash: string, deltaSize: number, baseHash: string): Promise<void>;
   pause(): Promise<void>;
   status(): Promise<unknown>;
   install(hash: string, size: number): Promise<'permission' | 'opened'>;

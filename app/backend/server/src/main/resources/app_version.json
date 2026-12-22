@@ -1,25 +1,32 @@
 {
   "platform": "android",
-  "version": "0.0.4",
-  "version_code": 5,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.4.apk",
-  "sha256": "f3424e8540ca959a31988740479f6217dce5db1f4f8afb96d884ee7b78c1ae76",
-  "size_bytes": 103976114,
-  "notes": "修复更新体验：下载完成后自动唤起系统安装器，无需应用内再次确认；差量包在下载前显示实际下载大小。",
+  "version": "0.0.5",
+  "version_code": 6,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.5.apk",
+  "sha256": "d59f74fe63e0301da4c742e5f2c1bd1367b3e84ad1ef5c2f08f51f2b4dc5c075",
+  "size_bytes": 103976178,
+  "notes": "个人登录密码最低长度调整为 8 个字符，不强制大小写或符号组合。",
   "deltas": [
     {
       "from_version_code": 3,
       "base_sha256": "f71c8ef6ddb878fbf85d13a326ef804dda1199ccc0645c0c0d305f8667fa0063",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.4-from-v0.0.2.cfdelta",
-      "sha256": "96c0e44aaae1934ff25e2bbf9a69ada7c5ff3394222953813ac49d66413cba14",
-      "size_bytes": 6634277
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.5-from-v0.0.2.cfdelta",
+      "sha256": "fb3b8c720c6a5f4af804e9ebea83e679c4317f505156f9cad2c924e93084a54b",
+      "size_bytes": 6617970
     },
     {
       "from_version_code": 4,
       "base_sha256": "aab0f99829a352dc8143c27f7f99bcdf1ffa1612b1b351c2eb2e419676aa16ec",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.4-from-v0.0.3.cfdelta",
-      "sha256": "b4cc46d89edd9056b515cce6b52164acc62e74c943a45cafb8a1bb009cd810dd",
-      "size_bytes": 3245470
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.5-from-v0.0.3.cfdelta",
+      "sha256": "19446d6b5c3b47ef8d817d443ac49b2af8f733c6e96a4d9a7000529e267b3ddf",
+      "size_bytes": 6650707
+    },
+    {
+      "from_version_code": 5,
+      "base_sha256": "f3424e8540ca959a31988740479f6217dce5db1f4f8afb96d884ee7b78c1ae76",
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.5-from-v0.0.4.cfdelta",
+      "sha256": "f3d599927297b14b29255cea02f441cded20c8791d4919e9eee309bb171e33e2",
+      "size_bytes": 6487027
     }
   ]
 }

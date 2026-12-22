@@ -5,5 +5,14 @@
   "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.3.apk",
   "sha256": "aab0f99829a352dc8143c27f7f99bcdf1ffa1612b1b351c2eb2e419676aa16ec",
   "size_bytes": 103975578,
-  "notes": "新增异地登录提示；修改密码先验证短信验证码，已有密码还需验证当前密码；验证码倒计时与登录一致。"
+  "notes": "新增异地登录提示；修改密码先验证短信验证码，已有密码还需验证当前密码；验证码倒计时与登录一致。",
+  "deltas": [
+    {
+      "from_version_code": 3,
+      "base_sha256": "f71c8ef6ddb878fbf85d13a326ef804dda1199ccc0645c0c0d305f8667fa0063",
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.3-from-v0.0.2.cfdelta",
+      "sha256": "d94c1df64773cf8f6caf8f935385acbf7e30f8c35421e30f566b1deddecbe0bb",
+      "size_bytes": 6633741
+    }
+  ]
 }

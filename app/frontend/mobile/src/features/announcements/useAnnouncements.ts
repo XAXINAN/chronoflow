@@ -14,7 +14,7 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
   const loadingRef = useRef(false);
 
   async function refresh() {
-    if (!enabled || loadingRef.current) return;
+    if (!enabled || loadingRef.current) return null;
     loadingRef.current = true;
     setLoading(true);
     setError('');
@@ -24,6 +24,7 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
         setItems(data);
         loadedRef.current = true;
         setLoaded(true);
+        return data;
       } else {
         setError('公告加载失败，请稍后重试');
       }
@@ -33,6 +34,7 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
       loadingRef.current = false;
       setLoading(false);
     }
+    return null;
   }
 
   useEffect(() => {
@@ -59,8 +61,8 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
       return next;
     });
   }
-  function reopenKind(kind: AnnouncementKind) {
-    setDismissed(previous => reopenAnnouncementsByKind(previous, items, kind));
+  function reopenKind(kind: AnnouncementKind, sourceItems: AppAnnouncement[] = items) {
+    setDismissed(previous => reopenAnnouncementsByKind(previous, sourceItems, kind));
   }
   function hasKind(kind: AnnouncementKind) {
     return items.some(item => item.kind === kind);

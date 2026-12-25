@@ -23,7 +23,7 @@ Maven reactor 顺序：`common → attachment → auth → event → todo → pl
 1. **按业务域划分模块，不按技术层建模块。** 每个业务模块内部保留自己的 `controller / service / repository / mapper / model`；不要新增 `controllers`、`services`、`entities` 这类横跨所有业务的模块。
 2. **依赖必须单向、无环。** 模块只能直接依赖上表列出的内部模块；新增或调整内部依赖需要同步本表、模块 README、`docs/技术设计分析.md` 和评审说明。Maven reactor 自身会拒绝循环依赖。
 3. **跨模块只调用公开契约。** 只能使用对方的公开 Service、DTO/record 和明确导出的类型；禁止直接使用别的模块的 Mapper、Repository 或持久化 Entity。`common` 只放与业务无关的共享能力，不得出现业务领域类型或反向依赖。
-4. **`server` 不写业务逻辑。** 它只做装配、全局 Web/Security 配置、系统接口（`/health`、`/ready`、`/app/version`）和打包。新增 Controller 属于对应业务模块。
+4. **`server` 不写业务逻辑。** 它只做装配、全局 Web/Security 配置、系统接口（`/health`、`/ready`）和打包。新增 Controller 属于对应业务模块。
 5. **模块独立可测。** 每个模块有自己的 `src/test` 和依赖声明；只运行某模块：`./mvnw -pl <module> -am test`（`-am` 会构建其依赖）。提交前至少跑根 `./mvnw test`（在 `app/backend` 下）；`ai` 模块为 `cd ai && python -m unittest discover -s tests -v`。
 6. **共享代码先判断归属。** 只有与业务无关、可被所有模块依赖的能力才放 `common`；跨领域流程由编排方负责（例如 `auth` 注销账户时调用 `attachment` 清理附件）。不要为了复用把业务概念塞进 `common`。
 7. **包名与接口保持稳定。** Maven 模块名是协作边界，Java 包名保持 `com.chronocloud.chronoflow.<domain>`（`server` 承载 `config`、`web` 和根启动类），API 路由与数据库结构不因模块拆分而改变。

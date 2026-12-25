@@ -69,6 +69,7 @@ const notice = {
 };
 const staleUpdate = {
   id: 2, kind: 'software_update', level: 'warning', title: '旧版更新公告', body: '请升级到最新版。', dismissible: true,
+  update: { version: '0.0.10', version_code: 11, size_bytes: 12, deltas: [], sha256: 'a'.repeat(64), download_url: 'https://chronocloud.top/x.apk', notes: '', platform: 'android' },
 };
 const baseUpdate = {
   updateInfo: null, updateChecked: true, downloadStatus: { state: 'idle' }, plannedDownloadBytes: 0,

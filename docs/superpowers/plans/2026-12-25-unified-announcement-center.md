@@ -253,7 +253,7 @@ idle → `下载更新` + `预计下载 12.0 MB（差量更新）`；downloading
 **Files:**
 - Modify: `app/frontend/mobile/app.json`
 - Modify: `docs/技术设计分析.md`
-- Modify: `app/backend/server/src/main/resources/app_version.json`（构建完成后填真实哈希）
+- Modify: `app/backend/admin/src/main/resources/app_version.json`（构建完成后填真实哈希）
 - Modify: `app/frontend/admin/public/index.html`
 - Modify: `app/frontend/admin/public/product.html`
 

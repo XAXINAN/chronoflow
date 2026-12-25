@@ -9,6 +9,8 @@ import org.springframework.util.AntPathMatcher;
  */
 public final class RoutePolicy {
     private static final AntPathMatcher MATCHER = new AntPathMatcher();
+    // /app/version no longer has a controller; keep the legacy path public so old APKs
+    // receive 404 and fail their background check silently instead of getting 401.
     private static final List<String> PUBLIC_PATHS = List.of(
             "/health", "/ready", "/app/version", "/app/announcements", "/error",
             "/attachments/preview/**", "/auth/request-code", "/auth/verify",

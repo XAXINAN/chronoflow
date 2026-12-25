@@ -1012,8 +1012,8 @@ class BusinessApiIntegrationTest {
     }
 
     @Test
-    void personalApisRejectMissingCredentialsButVersionRemainsPublic() {
-        assertEquals(200,send(HttpMethod.GET,"/app/version?platform=android",null,null).getStatusCode().value());
+    void removedVersionEndpointReturnsNotFoundWithoutTriggeringAuthentication() {
+        assertEquals(404,send(HttpMethod.GET,"/app/version?platform=android",null,null).getStatusCode().value());
     }
 
     @Test

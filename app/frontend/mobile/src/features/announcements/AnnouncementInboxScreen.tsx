@@ -17,13 +17,11 @@ const LEVEL_LABEL: Record<AppAnnouncement['level'], string> = { info: '公告', 
 export function AnnouncementInboxScreen({ update, versionCode }: Props) {
   const { items, error, loaded, refresh } = useAnnouncements(true, versionCode);
   const [selected, setSelected] = useState<AppAnnouncement | null>(null);
-  const info = update.updateInfo;
-  const updateAvailable = !!info && info.version_code > versionCode;
-  const selectedUpdate = selected?.kind === 'software_update' && updateAvailable && info ? {
-    info,
-    status: boundDownloadStatus(update.downloadStatus, info),
+  const selectedUpdate = selected?.kind === 'software_update' && selected.update && selected.update.version_code > versionCode ? {
+    info: selected.update,
+    status: boundDownloadStatus(update.downloadStatus, selected.update),
     plannedBytes: update.plannedDownloadBytes,
-    onStart: () => { void update.downloadAppUpdate(); },
+    onStart: () => { if (selected.update) void update.downloadAppUpdate(selected.update); },
     onPause: () => { void pauseUpdate(); },
     onInstall: () => { void update.installAppUpdate(); },
   } : undefined;
@@ -39,8 +37,10 @@ export function AnnouncementInboxScreen({ update, versionCode }: Props) {
       </Pressable>
     </View> : items.length === 0 ? <Text style={styles.profileHint}>暂无公告</Text> : items.map(item => {
       const isUpdate = item.kind === 'software_update';
+      const info = isUpdate ? item.update : undefined;
+      const updateAvailable = !!info && info.version_code > versionCode;
       const hint = isUpdate && !updateAvailable
-        ? (!update.updateChecked ? '正在检查更新…' : update.updateInfo ? '当前已是最新版本，无需更新。' : '暂时无法确认可更新版本，请稍后刷新。')
+        ? (info ? '当前已是最新版本，无需更新。' : '暂时无法确认可更新版本，请稍后刷新。')
         : '';
       return <View key={item.id} style={[styles.profileCard, { marginBottom: 12 }]}>
         <View style={[styles.promptEyebrow, item.level === 'critical' && styles.dangerEyebrow]}>

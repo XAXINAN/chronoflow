@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 
 import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
 import com.chronocloud.chronoflow.common.error.ApiException;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -62,6 +64,35 @@ class AnnouncementControllerTest {
         var error = assertThrows(ApiException.class, () -> controller.create(admin,
                 Map.of("kind", "software_update", "title", "新版本", "body", "更新说明", "level", "info",
                         "action_label", "下载", "action_url", "https://chronocloud.top/downloads/")));
+        assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void softwareUpdateAnnouncementCarriesCurrentUpdateMetadata() {
+        var jdbc = mock(JdbcTemplate.class);
+        var row = new HashMap<String, Object>();
+        row.put("id", 1L);
+        row.put("kind", "software_update");
+        when(jdbc.queryForList(anyString(), org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any())).thenReturn(List.of(row));
+        var controller = new AnnouncementController(jdbc);
+        var result = controller.active("android", 9);
+        @SuppressWarnings("unchecked")
+        var update = (Map<String, Object>) result.get(0).get("update");
+        assertNotNull(update);
+        assertEquals("android", update.get("platform"));
+        assertTrue(update.containsKey("version_code"));
+        assertTrue(update.containsKey("deltas"));
+    }
+
+    @Test
+    void softwareUpdateAnnouncementRequiresSupportedClientRange() {
+        var jdbc = mock(JdbcTemplate.class);
+        var controller = new AnnouncementController(jdbc);
+        var admin = new AdminPrincipal(1, "super_admin", "root");
+        var error = assertThrows(ApiException.class, () -> controller.create(admin,
+                Map.of("kind", "software_update", "title", "新版本", "body", "更新说明", "level", "info",
+                        "min_version_code", 9, "max_version_code", 11)));
         assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
         verifyNoInteractions(jdbc);
     }

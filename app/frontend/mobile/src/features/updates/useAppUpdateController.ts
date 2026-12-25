@@ -96,7 +96,11 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     setUpdateChecked(false);
     setAppUpdateBusy(true);
     try {
-      const info = await getUpdateInfo();
+      const info = await getUpdateInfo(versionCode);
+      if (!info) {
+        if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`);
+        return true;
+      }
       const current = await updateStatus();
       // 桥接本机 APK 摘要，供「差量是否命中 / 预计传输量」在下载前判定。
       setInstalledBaseSha256(await installedApkSha256());
@@ -109,19 +113,25 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); return false; }
     finally { checkingRef.current = false; setAppUpdateBusy(false); setUpdateChecked(true); }
   }
-  async function downloadAppUpdate() {
-    if (!updateInfo) return;
+  function adoptUpdateInfo(info: UpdateInfo) {
+    setUpdateInfo(previous => previous?.version_code === info.version_code && previous.sha256 === info.sha256 ? previous : info);
+    void installedApkSha256().then(hash => setInstalledBaseSha256(hash)).catch(() => {});
+  }
+  async function downloadAppUpdate(infoOverride?: UpdateInfo) {
+    const info = infoOverride ?? updateInfo;
+    if (!info) return;
     try {
+      setUpdateInfo(info);
       installPermissionRetryUsed.current = false;
       autoInstallWhenReady.current = true;
-      await startUpdate(updateInfo, versionCode, installedBaseSha256);
+      await startUpdate(info, versionCode, installedBaseSha256);
       setDownloadStatus({
         ...emptyUpdateStatus,
         state: 'downloading',
-        total: updateInfo.size_bytes,
-        transferTotal: plannedDownloadBytes,
-        url: updateInfo.download_url,
-        hash: updateInfo.sha256,
+        total: info.size_bytes,
+        transferTotal: plannedTransferBytes(info.deltas, versionCode, info.size_bytes, installedBaseSha256),
+        url: info.download_url,
+        hash: info.sha256,
       });
     } catch (error) {
       autoInstallWhenReady.current = false; installPermissionRetryUsed.current = false;
@@ -153,5 +163,5 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     }
   }
 
-  return { updateInfo, downloadStatus, updateChecked, manualUpdateCheckSerial, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+  return { updateInfo, downloadStatus, updateChecked, manualUpdateCheckSerial, appUpdateBusy, plannedDownloadBytes, adoptUpdateInfo, checkAppUpdate, downloadAppUpdate, installAppUpdate };
 }

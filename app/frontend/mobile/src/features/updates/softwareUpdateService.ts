@@ -1,11 +1,11 @@
-import { api } from '../../shared/services/api';
+import { getAnnouncements } from '../announcements/announcementService';
 import type { UpdateInfo } from './updateStatus';
 
 /** 检查更新走统一的 api 出口（超时、错误分类、环境配置由 shared/services 负责）。 */
-export async function getUpdateInfo(): Promise<UpdateInfo> {
-  const info = await api<UpdateInfo>('/app/version?platform=android', undefined, {
-    headers: { 'Cache-Control': 'no-cache' },
-  });
+export async function getUpdateInfo(versionCode: number): Promise<UpdateInfo | null> {
+  const items = await getAnnouncements(versionCode);
+  const info = items.find(item => item.kind === 'software_update' && item.update)?.update;
+  if (!info) return null;
   if (info.platform !== 'android'
     || typeof info.version !== 'string'
     || typeof info.notes !== 'string'

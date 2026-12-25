@@ -1,4 +1,5 @@
 import { api } from '../../shared/services/api';
+import type { UpdateInfo } from '../updates/updateStatus';
 
 export type AnnouncementKind = 'notice' | 'software_update';
 
@@ -11,6 +12,7 @@ export type AppAnnouncement = {
   dismissible: boolean;
   action_label?: string | null;
   action_url?: string | null;
+  update?: UpdateInfo;
 };
 
 type ApiAnnouncement = Omit<AppAnnouncement, 'kind'> & { kind?: string };

@@ -19,10 +19,11 @@ try {
   assert.equal(request.init.headers.has('Authorization'), false, '公告查询不应依赖登录令牌');
   globalThis.fetch = async () => ({
     ok: true,
-    json: async () => [{ id: 2, kind: 'software_update', level: 'warning', title: '新版本', body: '请更新', dismissible: true }],
+    json: async () => [{ id: 2, kind: 'software_update', level: 'warning', title: '新版本', body: '请更新', dismissible: true, update: { version: '0.0.11', version_code: 12 } }],
   });
   const typed = await getAnnouncements(10);
   assert.equal(typed[0].kind, 'software_update');
+  assert.equal(typed[0].update.version_code, 12);
 } finally {
   globalThis.fetch = originalFetch;
 }

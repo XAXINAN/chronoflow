@@ -2,6 +2,8 @@ package com.chronocloud.chronoflow.admin.controller;
 
 import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
 import com.chronocloud.chronoflow.common.error.ApiException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public app announcements (no login required); admins publish and switch them off. */
 @RestController
 public class AnnouncementController {
+    private static final int FIRST_SOFTWARE_UPDATE_VERSION = 11;
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final JdbcTemplate jdbc;
 
     public AnnouncementController(JdbcTemplate jdbc) {
@@ -27,7 +31,7 @@ public class AnnouncementController {
     public List<Map<String, Object>> active(@RequestParam(defaultValue = "android") String platform,
             @RequestParam(name = "version_code", defaultValue = "0") int versionCode) {
         if (!"android".equals(platform)) return List.of();
-        return jdbc.queryForList("""
+        List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT id, kind, level, title, body, dismissible, action_label, action_url
                   FROM app_announcements
                  WHERE active = true AND (expires_at IS NULL OR expires_at > now())
@@ -37,6 +41,24 @@ public class AnnouncementController {
                           CASE level WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, id DESC
                  LIMIT 5
                 """, versionCode, versionCode);
+        Map<String, Object> update = null;
+        for (Map<String, Object> row : rows) {
+            if ("software_update".equals(row.get("kind"))) {
+                if (update == null) update = currentUpdateMetadata();
+                if (!update.isEmpty()) row.put("update", update);
+            }
+        }
+        return rows;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> currentUpdateMetadata() {
+        try (InputStream stream = AnnouncementController.class.getResourceAsStream("/app_version.json")) {
+            if (stream == null) return Map.of();
+            return JSON.readValue(stream, Map.class);
+        } catch (Exception exception) {
+            return Map.of();
+        }
     }
 
     @GetMapping("/admin/announcements")
@@ -70,6 +92,9 @@ public class AnnouncementController {
         }
         Integer min = number(body.get("min_version_code"));
         Integer max = number(body.get("max_version_code"));
+        if ("software_update".equals(kind) && (min == null || min < FIRST_SOFTWARE_UPDATE_VERSION)) {
+            throw ApiException.unprocessable("软件更新公告仅支持 versionCode 11 及以上版本");
+        }
         boolean dismissible = body.get("dismissible") == null || Boolean.TRUE.equals(body.get("dismissible"));
         Long id = jdbc.queryForObject("""
                 INSERT INTO app_announcements(kind, title, body, level, dismissible, action_label, action_url,

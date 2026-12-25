@@ -43,6 +43,6 @@ class RoutePolicyTest {
             String sample = pattern.replace("**", "1");
             assertTrue(RoutePolicy.isPublic(sample), "pattern " + pattern + " should be classified public");
         }
-        assertEquals(RoutePolicy.publicMatchers().length, 9);
+        assertEquals(RoutePolicy.publicMatchers().length, 10);
     }
 }

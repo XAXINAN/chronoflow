@@ -179,7 +179,6 @@ export function ProfileContent({
         onRequestNotification={taskBar.requestNotificationPermission}
         onRequestBatteryOptimization={taskBar.requestBatteryOptimizationSetting}
         onOpenBackgroundSettings={taskBar.requestBackgroundSettings}
-        onOpenHelp={() => navigateProfileSubpage('帮助')}
         onRestart={taskBar.restart}
         onToggleLockScreenPrivacy={taskBar.setLockScreenPrivacy}
         onRetryPending={taskBar.retryPendingCompletions}

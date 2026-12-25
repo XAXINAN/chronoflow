@@ -3,12 +3,15 @@ package com.chronocloud.chronoflow.event.repository;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.chronocloud.chronoflow.common.error.ApiException;
 import com.chronocloud.chronoflow.common.security.SensitiveRecordCodec;
+import com.chronocloud.chronoflow.event.domain.RecurrenceRule;
 import com.chronocloud.chronoflow.event.mapper.EventMapper;
 import com.chronocloud.chronoflow.event.model.EventData;
 import com.chronocloud.chronoflow.event.model.EventEntity;
 import com.chronocloud.chronoflow.event.model.EventRequest;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -88,15 +91,22 @@ public class EventRepository {
 
     private EventData output(EventEntity event) {
         var values = privateData.decryptEvent(event.userId, event.id.toString(), event.protectedPayload);
-        return new EventData(event.id, event.userId, values.title(), event.startAt, values.notes(),
+        JsonNode recurrence = parseJson(event.recurrence);
+        ZoneOffset offset = RecurrenceRule.anchorOffset(recurrence);
+        OffsetDateTime startAt = event.startAt;
+        if (offset != null && startAt != null) {
+            startAt = startAt.toInstant().atOffset(offset);
+        }
+        return new EventData(event.id, event.userId, values.title(), startAt, values.notes(),
                 values.placeName(), values.address(), values.latitude(), values.longitude(),
-                parseJson(event.recurrence), event.reminderMinutes, parseJson(event.skippedDates));
+                RecurrenceRule.withoutAnchorOffset(recurrence), event.reminderMinutes,
+                parseJson(event.skippedDates));
     }
 
-    private com.fasterxml.jackson.databind.JsonNode parseJson(String value) {
+    private JsonNode parseJson(String value) {
         if (value == null) return null;
         try {
-            return json.readValue(value, com.fasterxml.jackson.databind.JsonNode.class);
+            return json.readValue(value, JsonNode.class);
         } catch (Exception exception) {
             throw new IllegalStateException("Invalid event JSON data", exception);
         }

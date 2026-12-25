@@ -16,16 +16,34 @@ public interface AttachmentCleanupMapper {
         INSERT INTO attachment_object_cleanups(object_key,attempts,next_attempt_at,created_at)
         SELECT object_key,0,GREATEST(expires_at,now()),now() FROM attachment_upload_intents
         WHERE completed_at IS NULL AND expires_at < #{cutoff}
+        ORDER BY expires_at, id
+        LIMIT #{batch}
         ON CONFLICT (object_key) DO UPDATE
         SET next_attempt_at=GREATEST(attachment_object_cleanups.next_attempt_at, EXCLUDED.next_attempt_at)
         """)
-    void queueExpiredIntents(@Param("cutoff") OffsetDateTime cutoff);
+    void queueExpiredIntents(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 
-    @Delete("DELETE FROM attachment_upload_intents WHERE completed_at IS NULL AND expires_at < #{cutoff}")
-    void deleteExpiredIntents(@Param("cutoff") OffsetDateTime cutoff);
+    @Delete("""
+        DELETE FROM attachment_upload_intents
+        WHERE ctid IN (
+            SELECT ctid FROM attachment_upload_intents
+            WHERE completed_at IS NULL AND expires_at < #{cutoff}
+            ORDER BY expires_at, id
+            LIMIT #{batch}
+        )
+        """)
+    void deleteExpiredIntents(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 
-    @Delete("DELETE FROM attachment_upload_intents WHERE completed_at IS NOT NULL AND expires_at < #{cutoff}")
-    void deleteCompletedIntents(@Param("cutoff") OffsetDateTime cutoff);
+    @Delete("""
+        DELETE FROM attachment_upload_intents
+        WHERE ctid IN (
+            SELECT ctid FROM attachment_upload_intents
+            WHERE completed_at IS NOT NULL AND expires_at < #{cutoff}
+            ORDER BY expires_at, id
+            LIMIT #{batch}
+        )
+        """)
+    void deleteCompletedIntents(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 
     /** Deletes unbound rows and returns their final object keys for cleanup. */
     @Select(value = """

@@ -41,6 +41,7 @@ public class ChronoWidget extends AppWidgetProvider {
     private static final int[] EVENT_ROWS = {R.id.event_row_0, R.id.event_row_1, R.id.event_row_2};
     private static final int[] EVENT_TIMES = {R.id.event_time_0, R.id.event_time_1, R.id.event_time_2};
     private static final int[] EVENT_TITLES = {R.id.event_title_0, R.id.event_title_1, R.id.event_title_2};
+    private static final int[] EVENT_METAS = {R.id.event_meta_0, R.id.event_meta_1, R.id.event_meta_2};
     private static final int[] TODO_ROWS = {R.id.todo_row_0, R.id.todo_row_1, R.id.todo_row_2};
     private static final int[] TODO_CHECKS = {R.id.todo_check_0, R.id.todo_check_1, R.id.todo_check_2};
     private static final int[] TODO_TITLES = {R.id.todo_title_0, R.id.todo_title_1, R.id.todo_title_2};
@@ -200,10 +201,20 @@ public class ChronoWidget extends AppWidgetProvider {
             Date at = parseDate(event.optString("at", ""));
             views.setTextViewText(EVENT_TIMES[i], shortDayLabel(at, now));
             views.setTextViewText(EVENT_TITLES[i], event.optString("title", ""));
+            views.setTextViewText(EVENT_METAS[i], eventMeta(event, at, now));
             views.setViewVisibility(EVENT_ROWS[i], View.VISIBLE);
             views.setOnClickPendingIntent(EVENT_ROWS[i], openApp);
         }
         return visible;
+    }
+
+    /** 标题下的小字：具体时间 · 地点名（不含备注/地址）；已过时间的标记与 iOS 一致。 */
+    private static String eventMeta(JSONObject event, Date at, Date now) {
+        String place = event.optString("placeName", "").trim();
+        String meta = timeLabel(at);
+        if (at.getTime() < now.getTime()) meta += " · 已过";
+        if (!place.isEmpty()) meta += " · " + place;
+        return meta;
     }
 
     private static int renderTodos(

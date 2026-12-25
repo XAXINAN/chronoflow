@@ -69,10 +69,12 @@ cd "$mobile_dir"
 export CHRONOFLOW_STORE_BUILD="${CHRONOFLOW_STORE_BUILD:-1}"
 npx expo prebuild --platform android
 cd "$mobile_dir/android"
-# Keep local builds conservative by default; native toolchains may still use
-# additional memory and processes beyond these Gradle limits.
-export CMAKE_BUILD_PARALLEL_LEVEL="${CHRONOFLOW_CMAKE_JOBS:-2}"
+# 默认单 worker、关闭并行构建，并限制 Gradle JVM、Kotlin 编译进程与 CMake/Ninja 并发，
+# 避免 WSL 内存耗尽（见 AGENTS.md）。本地需要更高并发时仍可用对应 CHRONOFLOW_* 变量覆盖。
+export CMAKE_BUILD_PARALLEL_LEVEL="${CHRONOFLOW_CMAKE_JOBS:-1}"
 ./gradlew assembleRelease --no-daemon --no-parallel \
-  --max-workers="${CHRONOFLOW_GRADLE_WORKERS:-2}" \
-  "-Dorg.gradle.jvmargs=${CHRONOFLOW_GRADLE_JVM_ARGS:--Xmx1024m -XX:MaxMetaspaceSize=512m}"
+  --max-workers="${CHRONOFLOW_GRADLE_WORKERS:-1}" \
+  "-Dorg.gradle.jvmargs=${CHRONOFLOW_GRADLE_JVM_ARGS:--Xmx1024m -XX:MaxMetaspaceSize=512m}" \
+  "-Dkotlin.daemon.jvmargs=${CHRONOFLOW_KOTLIN_DAEMON_JVM_ARGS:--Xmx1024m}" \
+  "-Pkotlin.compiler.execution.strategy=${CHRONOFLOW_KOTLIN_EXECUTION_STRATEGY:-in-process}"
 printf '\nAPK: %s\n' "$mobile_dir/android/app/build/outputs/apk/release/app-release.apk"

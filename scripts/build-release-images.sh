@@ -7,9 +7,12 @@
 #   scripts/build-release-images.sh [VERSION]
 #
 # Environment:
-#   ALLOW_DIRTY=1   allow building from a dirty worktree (not recommended)
 #   PUSH=1          docker push the resulting tags, then record registry digests
 #   RELEASE_DIR     manifest directory (default: dist/release)
+#   RELEASABLE=no   mark the manifest releasable=no; only this mode may build from
+#                   a dirty worktree together with ALLOW_DIRTY=1 (debug builds).
+#                   生产发布（默认 releasable=yes）拒绝 ALLOW_DIRTY。
+#   ALLOW_DIRTY=1   build from a dirty worktree, only allowed when RELEASABLE=no
 #
 # Rollback: deploy the recorded digest reference, e.g.
 #   AI_IMAGE=chronoflow-ai@sha256:... BUSINESS_IMAGE=chronoflow-business@sha256:... \
@@ -32,15 +35,35 @@ if [[ -z "$version" ]]; then
   version=${version#v}
 fi
 
+releasable=${RELEASABLE:-yes}
+if [[ "$releasable" != "yes" && "$releasable" != "no" ]]; then
+  echo 'ERROR: RELEASABLE 必须是 yes 或 no' >&2
+  exit 1
+fi
+
 dirty=0
-if ! git diff --quiet || ! git diff --cached --quiet; then
+# 用 porcelain=v1 且 --untracked-files=all：未跟踪文件也必须算作脏工作区
+# （TR-ARCH-07：发布必须来自干净已提交工作区，产物才可复现）。
+porcelain=$(git status --porcelain=v1 --untracked-files=all)
+if [[ -n "$porcelain" ]]; then
   dirty=1
   if [[ "${ALLOW_DIRTY:-0}" != "1" ]]; then
-    echo 'ERROR: 工作区存在未提交修改；发布镜像必须来自已提交版本（ALLOW_DIRTY=1 可强制）' >&2
+    echo 'ERROR: 工作区存在未提交或未跟踪文件；发布镜像必须来自已提交版本' >&2
+    echo "$porcelain" >&2
     exit 1
   fi
-  echo 'WARN: 使用带未提交修改的工作区构建，产物不可复现' >&2
+  if [[ "$releasable" == "yes" ]]; then
+    echo 'ERROR: 生产发布（releasable=yes）禁止 ALLOW_DIRTY=1；仅非发布调试构建可豁免（RELEASABLE=no）' >&2
+    exit 1
+  fi
+  echo 'WARN: 使用带未提交/未跟踪文件的工作区构建，产物不可复现，releasable=no' >&2
 fi
+
+# 以 git archive HEAD 导出构建上下文，确保只含已提交内容、与清单 git_sha 一一对应，
+# 未跟踪/忽略文件不会进入镜像（TR-ARCH-07）。
+ctx=$(mktemp -d)
+trap 'rm -rf "$ctx"' EXIT
+git archive --format=tar HEAD app/backend | tar -x -C "$ctx"
 
 ai_tags=("$ai_image:$version" "$ai_image:sha-$short")
 business_tags=("$business_image:$version" "$business_image:sha-$short")
@@ -48,10 +71,23 @@ business_tags=("$business_image:$version" "$business_image:sha-$short")
 build_args=(--build-arg "APP_VERSION=$version" --build-arg "GIT_SHA=$sha")
 tag_args=()
 for tag in "${ai_tags[@]}"; do tag_args+=(-t "$tag"); done
-docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/ai/Dockerfile app/backend/ai
+docker build "${build_args[@]}" "${tag_args[@]}" -f "$ctx/app/backend/ai/Dockerfile" "$ctx/app/backend/ai"
 tag_args=()
 for tag in "${business_tags[@]}"; do tag_args+=(-t "$tag"); done
-docker build "${build_args[@]}" "${tag_args[@]}" -f app/backend/server/Dockerfile app/backend
+docker build "${build_args[@]}" "${tag_args[@]}" -f "$ctx/app/backend/server/Dockerfile" "$ctx/app/backend"
+
+# 校验镜像内嵌的 revision 标签与清单 git_sha 一致，防止摘要与提交脱节（M-20）。
+verify_revision() {
+  local image=$1
+  local rev
+  rev=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+  if [[ "$rev" != "$sha" ]]; then
+    echo "ERROR: $image 的 org.opencontainers.image.revision=$rev 与 git_sha=$sha 不一致" >&2
+    exit 1
+  fi
+}
+verify_revision "$ai_image:$version"
+verify_revision "$business_image:$version"
 
 if [[ "${PUSH:-0}" == "1" ]]; then
   for tag in "${ai_tags[@]}" "${business_tags[@]}"; do docker push "$tag"; done
@@ -75,6 +111,7 @@ manifest="$out_dir/images-$version-$short.txt"
   echo "version=$version"
   echo "git_sha=$sha"
   echo "dirty=$dirty"
+  echo "releasable=$releasable"
   echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "builder=$(hostname)"
   echo ''

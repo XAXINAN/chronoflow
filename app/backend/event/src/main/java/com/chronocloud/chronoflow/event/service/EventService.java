@@ -8,6 +8,7 @@ import com.chronocloud.chronoflow.common.pagination.Pagination;
 import com.chronocloud.chronoflow.event.domain.OccurrenceCalculator;
 import com.chronocloud.chronoflow.event.domain.RecurrenceRule;
 import com.chronocloud.chronoflow.event.domain.SkippedDates;
+import com.chronocloud.chronoflow.event.model.EventBatchItem;
 import com.chronocloud.chronoflow.event.model.EventData;
 import com.chronocloud.chronoflow.event.model.EventRequest;
 import com.chronocloud.chronoflow.event.model.EventResponse;
@@ -46,8 +47,12 @@ public class EventService {
         var page = Pagination.page(limit, offset);
         long total = repository.count(userId, start, end);
         List<EventResponse> items = repository.list(userId, start, end, page.limit(), page.offset())
-                .stream().map(data -> withAttachments(userId, data)).toList();
-        return page.result(items, total);
+                .stream().map(data -> response(data, List.of())).toList();
+        Map<Long, List<AttachmentView>> views = attachments.viewsForEvents(userId,
+                items.stream().map(EventResponse::id).toList());
+        return page.result(items.stream()
+                .map(event -> event.withAttachments(views.getOrDefault(event.id(), List.of())))
+                .toList(), total);
     }
 
     public EventResponse findWithAttachments(long userId, long eventId) {
@@ -56,29 +61,36 @@ public class EventService {
 
     public List<EventResponse> findManyWithAttachments(long userId, List<Long> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
-        Map<Long, EventData> byId = new java.util.LinkedHashMap<>();
+        Map<Long, EventData> byId = new LinkedHashMap<>();
         for (EventData data : repository.findByIds(userId, ids)) byId.put(data.id(), data);
-        Map<Long, List<com.chronocloud.chronoflow.attachment.model.AttachmentView>> views =
-                attachments.viewsForEvents(userId, ids);
-        List<EventResponse> result = new java.util.ArrayList<>(ids.size());
+        Map<Long, List<AttachmentView>> views = attachments.viewsForEvents(userId, ids);
+        List<EventResponse> result = new ArrayList<>(ids.size());
         for (Long id : ids) {
             EventData data = byId.get(id);
             if (data == null) throw ApiException.notFound("Event not found");
-            result.add(new EventResponse(data.id(), data.user_id(), data.title(), data.start_at(), data.notes(),
-                    data.place_name(), data.address(), data.latitude(), data.longitude(), data.recurrence(),
-                    data.reminder_minutes(), data.skipped_dates(), views.getOrDefault(id, List.of())));
+            result.add(response(data, views.getOrDefault(id, List.of())));
         }
         return result;
     }
 
     @Transactional
     public EventResponse create(long userId, EventRequest body) {
+        return createEvent(userId, body, body.attachment_ids());
+    }
+
+    /** Batch creation path: never binds attachments (TR-DOMAIN-03 / TR-AI-04). */
+    @Transactional
+    public EventResponse createWithoutAttachments(long userId, EventBatchItem item) {
+        return createEvent(userId, item.toEventRequest(), null);
+    }
+
+    private EventResponse createEvent(long userId, EventRequest body, List<Integer> attachmentIds) {
         String place = trimPlace(body.place_name());
         validatePlace(place, body.latitude(), body.longitude());
         RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), body.start_at());
-        String recurrence = rule == null ? null : rule.toJson(mapper);
+        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, body.start_at());
         long id = repository.create(userId, body, place, recurrence);
-        attachments.bindNewEvent(userId, id, body.attachment_ids());
+        if (attachmentIds != null) attachments.bindNewEvent(userId, id, attachmentIds);
         return findWithAttachments(userId, id);
     }
 
@@ -87,7 +99,7 @@ public class EventService {
         String place = trimPlace(body.place_name());
         validatePlace(place, body.latitude(), body.longitude());
         RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), body.start_at());
-        String recurrence = rule == null ? null : rule.toJson(mapper);
+        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, body.start_at());
         EventData current = repository.lock(userId, eventId);
         TreeSet<String> reconciled = new TreeSet<>();
         for (String date : SkippedDates.read(mapper, current.skipped_dates() == null ? null : current.skipped_dates().toString())) {
@@ -142,7 +154,7 @@ public class EventService {
         }
     }
 
-    private String trimPlace(String value) {
+    static String trimPlace(String value) {
         if (value == null) return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
@@ -158,8 +170,12 @@ public class EventService {
     }
 
     private EventResponse withAttachments(long userId, EventData data) {
+        return response(data, attachments.viewsForEvent(userId, data.id()));
+    }
+
+    private static EventResponse response(EventData data, List<AttachmentView> views) {
         return new EventResponse(data.id(), data.user_id(), data.title(), data.start_at(), data.notes(),
                 data.place_name(), data.address(), data.latitude(), data.longitude(), data.recurrence(),
-                data.reminder_minutes(), data.skipped_dates(), attachments.viewsForEvent(userId, data.id()));
+                data.reminder_minutes(), data.skipped_dates(), views);
     }
 }

@@ -21,6 +21,9 @@ import {
 } from '../features/auth/consentStorage';
 import { deleteAccount, revokeSession } from '../features/profile/account';
 import type { LegalPage } from '../features/auth/legalPages';
+import { clearSystemCalendarEvents } from '../features/calendar/systemCalendar';
+import { clearWidgetData } from '../features/widget/publishWidget';
+import { clearSharedImage } from '../features/share/sharedImage';
 
 type Options = {
   token: string | null;
@@ -74,6 +77,8 @@ export function useAppSession({
       await taskBarShutdown;
       await clearMapConsentStorage();
       if (clearConsent) await clearConsentStorage();
+      // 跨账号边界：清空组件快照/待同步、系统日历专用日历与待处理分享。
+      await Promise.allSettled([clearWidgetData(), clearSharedImage(), clearSystemCalendarEvents()]);
     });
     setPhone(''); setCode(''); setError(''); setCodeMessage(''); setCodeCooldown(0);
     if (clearConsent) {
@@ -173,8 +178,7 @@ export function useAppSession({
           await load(savedToken);
         } catch (error) {
           if (error instanceof ApiError && error.isUnauthorized) {
-            await removeSessionToken();
-            setToken(null);
+            await clearLocalSession();
           } else setLoadError(true);
         }
       }
@@ -206,8 +210,7 @@ export function useAppSession({
         } catch (error) {
           if (!current() || currentToken.current !== savedToken) return;
           if (error instanceof ApiError && error.isUnauthorized) {
-            await removeSessionToken();
-            if (current() && currentToken.current === savedToken) setToken(null);
+            await clearLocalSession();
           } else setLoadError(true);
         }
       } else if (!ageConfirmedBefore) {

@@ -4,8 +4,9 @@ import hashlib
 from dataclasses import dataclass
 
 import jwt
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -14,13 +15,29 @@ from .database import db_session
 from .repositories.identity import IdentityRepository
 
 
-class SessionInvalidError(HTTPException):
+class ApiAuthError(HTTPException):
+    """Authentication failure carrying a stable machine-readable ``code``.
+
+    Mirrors the Java ``ErrorResponseWriter`` envelope ``{"detail": ..., "code": ...}``.
+    The ``code`` is omitted for the 503 database-unavailable response so clients keep
+    a still-valid local session (TR-AUTH-04).
+    """
+
+    def __init__(self, status_code: int, detail: str, code: str | None = None):
+        super().__init__(status_code=status_code, detail=detail)
+        self.code = code
+
+
+class SessionInvalidError(ApiAuthError):
     def __init__(self):
-        super().__init__(status_code=401, detail="Invalid token")
+        super().__init__(401, "Session invalid", "session_invalid")
 
 
-async def session_invalid_handler(_request, _exception):
-    return JSONResponse(status_code=401, content={"detail": "Invalid token", "code": "session_invalid"})
+async def auth_error_handler(_request, exception: ApiAuthError) -> JSONResponse:
+    content: dict[str, str] = {"detail": exception.detail}
+    if exception.code:
+        content["code"] = exception.code
+    return JSONResponse(status_code=exception.status_code, content=content)
 
 
 @dataclass(frozen=True)
@@ -39,15 +56,18 @@ def _token_version(payload: dict) -> int:
     return version
 
 
+bearer_scheme = HTTPBearer(auto_error=False, bearerFormat="JWT")
+
+
 def user_from_token(
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(db_session),
 ) -> AuthenticatedUser:
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(401, "Missing bearer token")
+    if credentials is None:
+        raise ApiAuthError(401, "Missing bearer token", "unauthenticated")
     repository = IdentityRepository(db)
     try:
-        token = authorization.split(" ", 1)[1]
+        token = credentials.credentials
         payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
         if payload.get("type") not in (None, "user"):
             raise ValueError("wrong token type")
@@ -60,19 +80,21 @@ def user_from_token(
         if repository.is_token_revoked(token_hash):
             raise ValueError("revoked token")
     except (jwt.PyJWTError, ValueError, KeyError):
-        raise HTTPException(401, "Invalid token")
+        raise ApiAuthError(401, "Invalid token", "unauthenticated") from None
     except SQLAlchemyError:
-        raise HTTPException(503, "Authentication temporarily unavailable") from None
+        raise ApiAuthError(503, "Authentication temporarily unavailable") from None
     if user is None:
-        raise HTTPException(401, "User not found")
+        # Java reports an unknown user through the same "Invalid token" envelope so
+        # an attacker cannot distinguish a missing account from a bad token.
+        raise ApiAuthError(401, "Invalid token", "unauthenticated")
     if user.disabled:
-        raise HTTPException(403, "Account disabled")
+        raise ApiAuthError(403, "Account disabled", "account_disabled")
     try:
         # Java reports disabled before stale-version; keep the same precedence
         # and reuse the existing 503 policy for identity-table failures.
         current_version = repository.user_token_version(user_id)
     except SQLAlchemyError:
-        raise HTTPException(503, "Authentication temporarily unavailable") from None
+        raise ApiAuthError(503, "Authentication temporarily unavailable") from None
     if token_version < current_version:
         raise SessionInvalidError()
     return AuthenticatedUser(id=user_id)

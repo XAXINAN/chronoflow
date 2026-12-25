@@ -3,8 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "description": "时纪流 ChronoFlow —— 前端校验统一入口",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
-    "check:rules": "node scripts/check-rules.mjs app/frontend/mobile/src app/frontend/mobile/plugins app/frontend/admin/src",
+    "check:rules": "node --max-old-space-size=2048 scripts/check-rules.mjs app/frontend/mobile/src app/frontend/mobile/plugins app/frontend/admin/src",
     "check:mobile": "npm --prefix app/frontend/mobile run verify",
     "check:admin": "npm --prefix app/frontend/admin run verify",
     "verify": "npm run check:rules && npm run check:mobile && npm run check:admin"

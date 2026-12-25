@@ -16,12 +16,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class EventOccurrenceTest {
     private final ObjectMapper json = new ObjectMapper();
     private final EventRepository repository = mock(EventRepository.class);
-    private final EventService service = new EventService(repository, json, mock(AttachmentService.class));
+    private final AttachmentService attachments = mock(AttachmentService.class);
+    private final EventService service = new EventService(repository, json, attachments);
 
     private boolean occurs(OffsetDateTime start, JsonNode rule, String date) {
         RecurrenceRule parsed = rule == null ? null : RecurrenceRule.parseStored(rule, start);
@@ -90,6 +94,53 @@ class EventOccurrenceTest {
                 "place", null, 0.0, 0.0,
                 rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-01")), null, null);
         assertEquals(5, service.create(1, accepted).id());
+    }
+
+    @Test void storedOffsetSurvivesTheDatabaseRoundTrip() throws Exception {
+        OffsetDateTime created = OffsetDateTime.parse("2026-01-01T00:30:00+14:00");
+        ObjectNode ruleNode = rule(1, "week", "count", json.getNodeFactory().numberNode(4));
+        RecurrenceRule rule = RecurrenceRule.parse(ruleNode, created);
+        JsonNode stored = json.readTree(RecurrenceRule.toStoredJson(json, rule, created));
+
+        assertEquals("+14:00", stored.path("anchor_offset").asText());
+        assertEquals("+14:00", RecurrenceRule.anchorOffset(stored).toString());
+        assertFalse(RecurrenceRule.withoutAnchorOffset(stored).has("anchor_offset"));
+
+        // PostgreSQL timestamptz readback is an instant, typically in UTC.
+        OffsetDateTime readBack = created.toInstant().atOffset(ZoneOffset.UTC);
+        OffsetDateTime restored = readBack.toInstant().atOffset(RecurrenceRule.anchorOffset(stored));
+        assertEquals(created.toInstant(), restored.toInstant());
+        assertEquals("+14:00", restored.getOffset().toString());
+        assertEquals(LocalDate.parse("2026-01-01"), restored.toLocalDate());
+        assertTrue(OccurrenceCalculator.isOccurrence(restored, rule, LocalDate.parse("2026-01-08")));
+        assertFalse(OccurrenceCalculator.isOccurrence(restored, rule, LocalDate.parse("2026-01-07")));
+    }
+
+    @Test void earlyMorningPlusEightAnchorDoesNotDrift() throws Exception {
+        OffsetDateTime created = OffsetDateTime.parse("2026-01-01T00:30:00+08:00");
+        ObjectNode ruleNode = rule(1, "day", "count", json.getNodeFactory().numberNode(3));
+        RecurrenceRule rule = RecurrenceRule.parse(ruleNode, created);
+        JsonNode stored = json.readTree(RecurrenceRule.toStoredJson(json, rule, created));
+        OffsetDateTime readBack = created.toInstant().atOffset(ZoneOffset.UTC);
+        OffsetDateTime restored = readBack.toInstant().atOffset(RecurrenceRule.anchorOffset(stored));
+        assertEquals(LocalDate.parse("2026-01-01"), restored.toLocalDate());
+        assertTrue(OccurrenceCalculator.isOccurrence(restored, rule, LocalDate.parse("2026-01-02")));
+        assertFalse(OccurrenceCalculator.isOccurrence(restored, rule, LocalDate.parse("2025-12-31")));
+    }
+
+    @Test void listFetchesAttachmentsInOneBatch() {
+        when(repository.count(anyLong(), any(), any())).thenReturn(2L);
+        when(repository.list(anyLong(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(
+                data(1), data(2)));
+        when(attachments.viewsForEvents(anyLong(), anyList())).thenReturn(Map.of());
+        service.list(1, null, null, null, null);
+        verify(attachments).viewsForEvents(eq(1L), eq(List.of(1L, 2L)));
+        verify(attachments, never()).viewsForEvent(anyLong(), anyLong());
+    }
+
+    private EventData data(long id) {
+        return new EventData(id, 1, "title", OffsetDateTime.parse("2026-01-01T00:30:00Z"), null,
+                null, null, null, null, null, null, json.getNodeFactory().arrayNode());
     }
 
     private ObjectNode rule(int interval, String unit, String endType, JsonNode endValue) {

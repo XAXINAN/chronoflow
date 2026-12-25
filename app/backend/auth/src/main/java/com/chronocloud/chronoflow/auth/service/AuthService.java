@@ -46,42 +46,42 @@ public class AuthService {
     private final VerificationChallengeService challenges;
     private final SmsDeliveryService sms;
     private final EmailDeliveryService emailDelivery;
+    private final SmsOutboxService outbox;
     private final UserTokenVersions tokenVersions;
     private final ContactData contacts;
     private final PersonalPasswordService passwords;
     @Value("${APP_ENV:development}") private String appEnv;
-    @Value("${DEV_OTP:123456}") private String devOtp;
+    @Value("${DEV_OTP:}") private String devOtp;
+    @Value("${chronoflow.legal-policy-version:1.1}") private String legalPolicyVersion = "1.1";
 
     public AuthService(AuthMapper mapper, JwtEncoder encoder, VerificationChallengeService challenges,
-            SmsDeliveryService sms, EmailDeliveryService emailDelivery, UserTokenVersions tokenVersions,
-            ContactData contacts, PersonalPasswordService passwords) {
+            SmsDeliveryService sms, EmailDeliveryService emailDelivery, SmsOutboxService outbox,
+            UserTokenVersions tokenVersions, ContactData contacts, PersonalPasswordService passwords) {
         this.mapper = mapper;
         this.encoder = encoder;
         this.challenges = challenges;
         this.sms = sms;
         this.emailDelivery = emailDelivery;
+        this.outbox = outbox;
         this.tokenVersions = tokenVersions;
         this.contacts = contacts;
         this.passwords = passwords;
     }
 
+    @Transactional
     public MessageResponse requestCode(OtpRequest body, String remoteAddress) {
         String developmentCode = sms.developmentCode();
         String code = developmentCode == null ? VerificationCodes.sixDigits() : developmentCode;
-        var reservation = challenges.reserve("sms", body.phone(),
-                remoteAddress == null ? "unknown" : remoteAddress, code);
+        String ip = remoteAddress == null ? "unknown" : remoteAddress;
+        challenges.issue("sms", body.phone(), ip, code);
         if (developmentCode == null) {
-            try {
-                sms.send(body.phone(), code);
-            } catch (RuntimeException failure) {
-                challenges.failSend(reservation);
-                throw failure;
-            }
+            outbox.schedule("sms", body.phone(), body.phone(), code);
             return new MessageResponse("验证码已发送", null);
         }
         return new MessageResponse("Development code ready", developmentCode);
     }
 
+    @Transactional
     public MessageResponse requestPhoneChangeCode(long userId, PhoneChangeCodeRequest body, String remoteAddress) {
         String currentPhone = contacts.decryptPhone(userId, mapper.phone(userId));
         String phone = body.phone().trim();
@@ -98,15 +98,10 @@ public class AuthService {
         String subject = userId + ":" + phone;
         String developmentCode = sms.developmentCode();
         String code = developmentCode == null ? VerificationCodes.sixDigits() : developmentCode;
-        var reservation = challenges.reserve(kind, subject,
-                remoteAddress == null ? "unknown" : remoteAddress, code);
+        String ip = remoteAddress == null ? "unknown" : remoteAddress;
+        challenges.issue(kind, subject, ip, code);
         if (developmentCode == null) {
-            try {
-                sms.send(phone, code);
-            } catch (RuntimeException failure) {
-                challenges.failSend(reservation);
-                throw failure;
-            }
+            outbox.schedule(kind, subject, phone, code);
             return new MessageResponse("验证码已发送", null);
         }
         return new MessageResponse("开发验证码已生成", developmentCode);
@@ -140,10 +135,17 @@ public class AuthService {
         Integer bound = mapper.emailCount(contacts.emailIndex(email));
         if (bound != null && bound > 0) throw ApiException.conflict("该邮箱已绑定账号");
         boolean configured = emailDelivery.configured();
-        if (!configured && !"development".equalsIgnoreCase(appEnv)) {
+        if (!configured && !"test".equalsIgnoreCase(appEnv)) {
             throw ApiException.serviceUnavailable("邮箱服务尚未配置");
         }
-        String code = configured ? VerificationCodes.sixDigits() : devOtp;
+        String code;
+        if (configured) {
+            code = VerificationCodes.sixDigits();
+        } else {
+            if (devOtp == null || devOtp.isBlank())
+                throw ApiException.serviceUnavailable("DEV_OTP is not configured");
+            code = devOtp;
+        }
         var reservation = challenges.reserve("email", userId + ":" + email,
                 remoteAddress == null ? "unknown" : remoteAddress, code);
         if (configured) {
@@ -195,11 +197,11 @@ public class AuthService {
         }
         if (user == null) throw new IllegalStateException("Unable to allocate a unique account number");
         if (user.disabled()) throw ApiException.accountDisabled("Account disabled");
-        mapper.updateConsent(user.id(), body.legal_policy_version(), sqlTime(now));
+        mapper.updateConsentIfNewer(user.id(), body.legal_policy_version(), sqlTime(now));
         return token(user.id(), tokenVersions.invalidateAll(user.id()), now);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public TokenResponse passwordLogin(PasswordLoginRequest body, String remoteAddress) {
         requireConsent(body.age_confirmed(), body.legal_policy_version());
         var authenticated = passwords.authenticateUser(body.phone(), body.password(), remoteAddress);
@@ -208,7 +210,7 @@ public class AuthService {
             throw ApiException.unauthorized("手机号或密码错误");
         }
         Instant now = Instant.now();
-        mapper.updateConsent(authenticated.userId(), body.legal_policy_version(), sqlTime(now));
+        mapper.updateConsentIfNewer(authenticated.userId(), body.legal_policy_version(), sqlTime(now));
         return token(authenticated.userId(), tokenVersions.invalidateAll(authenticated.userId()), now);
     }
 
@@ -230,23 +232,25 @@ public class AuthService {
         }
         String policy = body.legal_policy_version().trim();
         if (policy.isEmpty()) throw ApiException.unprocessable("法律政策版本不能为空");
+        if (body.accepted_at().isAfter(OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(5))) {
+            throw ApiException.unprocessable("同意时间不能晚于当前时间");
+        }
         int updated = mapper.updateConsentIfNewer(userId, policy, body.accepted_at());
         return new ConsentResponse(true, updated > 0);
     }
 
     public OkResponse logout(String raw, Jwt jwt) {
-        try {
-            mapper.deleteExpiredTokens();
-            mapper.revokeToken(TokenHash.sha256(raw), sqlTime(jwt.getExpiresAt()));
-        } catch (Exception exception) {
-            throw ApiException.internalError("Logout failed");
-        }
+        mapper.deleteExpiredTokens();
+        mapper.revokeToken(TokenHash.sha256(raw), sqlTime(jwt.getExpiresAt()));
         return new OkResponse(true);
     }
 
-    private static void requireConsent(boolean ageConfirmed, String policy) {
+    private void requireConsent(boolean ageConfirmed, String policy) {
         if (!ageConfirmed || policy == null || policy.isBlank()) {
             throw ApiException.badRequest("请确认年龄声明并同意当前用户协议和隐私政策");
+        }
+        if (!legalPolicyVersion.equals(policy.trim())) {
+            throw ApiException.unprocessable("法律政策版本已更新，请重新同意并提交当前版本");
         }
     }
 

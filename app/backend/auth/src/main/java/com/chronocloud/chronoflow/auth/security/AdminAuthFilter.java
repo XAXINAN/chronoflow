@@ -49,8 +49,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             if (!"admin".equals(jwt.getClaimAsString("type")) || jwt.getSubject() == null || jwt.getExpiresAt() == null)
                 throw new IllegalArgumentException("wrong token type");
             id = Long.parseLong(jwt.getSubject());
-            // Legacy administrator tokens without a version claim are version 0.
-            tokenVersion = jwt.getClaim("ver") instanceof Number version ? version.longValue() : 0L;
+            tokenVersion = UserAuthFilter.tokenVersion(jwt);
         } catch (JwtException | IllegalArgumentException exception) {
             log.warn("Admin token validation failed: {}", exception.getClass().getSimpleName());
             UserAuthFilter.invalidToken(response);

@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk \
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/chronoflow/app/backend/ai
@@ -38,4 +38,7 @@ LABEL org.opencontainers.image.title="chronoflow-ai" \
 
 USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 容器默认健康探针（Compose 覆盖为 HTTPS/8443 版本）；模型超时 120s，优雅停机须不小于该值。
+HEALTHCHECK --interval=20s --timeout=5s --retries=5 --start-period=40s \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "120"]

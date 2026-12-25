@@ -4,7 +4,7 @@ import { validateActionReason } from '../../shared/domain/validation';
 import { usePagedQuery } from '../../shared/hooks/usePagedQuery';
 import type { PlatformAdmin } from '../../shared/models/api';
 import { validateNewAdmin } from './adminRules';
-import { ADMIN_LIST_PAGE_SIZE, changeAdminStatus, createAdmin, listAdmins } from './api';
+import { ADMIN_PAGE_SIZE, changeAdminStatus, createAdmin, listAdmins } from './api';
 
 export function useAdmins() {
   const [busy, setBusy] = useState(false);
@@ -12,9 +12,9 @@ export function useAdmins() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const { items, loading, error, setError, reload } = usePagedQuery<PlatformAdmin>(
-    () => listAdmins(),
-    { pageSize: ADMIN_LIST_PAGE_SIZE },
+  const { items, total, page, setPage, pageSize, loading, error, setError, reload } = usePagedQuery<PlatformAdmin>(
+    (nextPage, size) => listAdmins({ page: nextPage, size }),
+    { pageSize: ADMIN_PAGE_SIZE },
   );
 
   function close() { setCreating(false); setUsername(''); setPassword(''); setShowPassword(false); setError(''); }
@@ -43,7 +43,7 @@ export function useAdmins() {
   }
 
   return {
-    items, loading, busy, error, setError, creating, setCreating,
+    items, total, page, setPage, pageSize, loading, busy, error, setError, creating, setCreating,
     username, setUsername, password, setPassword, showPassword, setShowPassword,
     close, create, setStatus, reload,
   };

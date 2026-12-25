@@ -20,6 +20,15 @@ export function requestQuickEntry(token: string, input: {
   });
 }
 
+export function requestVoiceTranscription(token: string, audio: string, format: string, signal?: AbortSignal): Promise<{ text: string }> {
+  return api<{ text: string }>('/ai/voice/transcribe', token, {
+    method: 'POST',
+    body: JSON.stringify({ audio, format }),
+    signal,
+    timeoutMs: 120_000,
+  });
+}
+
 export function saveEventBatch(token: string, requestId: string, events: unknown[]): Promise<EventItem[]> {
   return api<EventItem[]>('/events/batch', token, {
     method: 'POST',

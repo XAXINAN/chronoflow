@@ -22,8 +22,6 @@ public class PlatformManagementRepository {
         this.audit = audit;
     }
 
-    public List<AdminResponse> admins() { return data.admins().stream().map(this::adminOut).toList(); }
-
     public PageResponse<AdminResponse> adminsPage(int page, int size) {
         int total = data.adminCount();
         List<AdminResponse> items = data.adminPage(size, (long) (page - 1) * size)
@@ -37,9 +35,9 @@ public class PlatformManagementRepository {
     public int otherActiveAdmins(long id) { return data.otherActiveAdmins(id); }
     public void changeAdminStatus(long id, boolean disabled) { data.changeAdminStatus(id, disabled); }
 
-    public AuditPageResponse auditList(String action, int page, int limit) {
-        int total = data.auditCount(action);
-        List<AuditResponse> items = data.audits(action, limit, (long) (page - 1) * limit).stream().map(a -> {
+    public AuditPageResponse auditList(String action, String targetType, String targetId, int page, int limit) {
+        int total = data.auditCount(action, targetType, targetId);
+        List<AuditResponse> items = data.audits(action, targetType, targetId, limit, (long) (page - 1) * limit).stream().map(a -> {
             Object detail = null;
             if (a.detail() != null) {
                 try { detail = json.readValue(a.detail(), Object.class); }

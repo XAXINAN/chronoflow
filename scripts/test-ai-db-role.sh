@@ -3,7 +3,7 @@
 set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 container_id=$(docker run -d -e POSTGRES_PASSWORD=isolated-owner-password -e POSTGRES_DB=role_test \
-  -v "$repo_root/database:/review:ro" postgres:17-alpine)
+  -v "$repo_root/database:/review:ro" postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0)
 trap 'docker rm -f "$container_id" >/dev/null' EXIT
 for _ in $(seq 1 30); do
   if docker exec "$container_id" psql -U postgres -d role_test -c 'SELECT 1' >/dev/null 2>&1; then break; fi

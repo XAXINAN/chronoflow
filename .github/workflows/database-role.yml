@@ -7,6 +7,9 @@ on:
       - 'database/scripts/provision-ai-role.sql'
       - 'database/scripts/provision-app-role.sql'
       - 'database/scripts/audit-sensitive-storage.sql'
+      - 'scripts/**'
+      - 'app/scripts/**'
+      - 'package.json'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
       - 'scripts/backup-postgres-encrypted.sh'
@@ -20,6 +23,9 @@ on:
       - 'database/scripts/provision-ai-role.sql'
       - 'database/scripts/provision-app-role.sql'
       - 'database/scripts/audit-sensitive-storage.sql'
+      - 'scripts/**'
+      - 'app/scripts/**'
+      - 'package.json'
       - 'scripts/test-ai-db-role.sh'
       - 'scripts/test-app-db-role.sh'
       - 'scripts/backup-postgres-encrypted.sh'
@@ -28,16 +34,23 @@ on:
       - 'infra/hangzhou/compose.yaml'
       - '.github/workflows/database-role.yml'
 
+permissions:
+  contents: read
+
 jobs:
   role-permissions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Release script rejects dirty worktree
+        run: ./scripts/test-build-release-images.sh
       - name: Validate deployment Compose configuration
         env:
           POSTGRES_PASSWORD: ci-only-postgres-password
           AI_DB_PASSWORD: ci-only-ai-password
           APP_DB_PASSWORD: ci-only-app-password
+          AI_IMAGE: chronoflow-ai@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          BUSINESS_IMAGE: chronoflow-business@sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           touch infra/.env.hangzhou-ai infra/.env.hangzhou-mobile-api
           trap 'rm -f infra/.env.hangzhou-ai infra/.env.hangzhou-mobile-api' EXIT

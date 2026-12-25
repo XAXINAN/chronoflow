@@ -105,8 +105,13 @@ public class TodoService {
         if (place != null && (place.isBlank() || place.length() > 200)) {
             throw ApiException.unprocessable("地点名称不能为空");
         }
-        if (place == null ? latitude != null || longitude != null : latitude == null || longitude == null) {
-            throw ApiException.unprocessable("地点需同时包含名称和坐标");
+        // Aligned with events: a place name may be provided alone; coordinates must
+        // come as a pair and require a place name (TR-DOMAIN-04 / PRD 3.3).
+        if ((latitude == null) != (longitude == null)) {
+            throw ApiException.unprocessable("地点坐标需同时提供");
+        }
+        if (latitude != null && place == null) {
+            throw ApiException.unprocessable("包含坐标时必须填写地点名称");
         }
         if (latitude != null && (!Double.isFinite(latitude) || latitude < -90 || latitude > 90)) {
             throw ApiException.unprocessable("latitude invalid");

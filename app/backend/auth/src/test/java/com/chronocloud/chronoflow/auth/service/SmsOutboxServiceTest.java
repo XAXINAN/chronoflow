@@ -66,11 +66,11 @@ class SmsOutboxServiceTest {
 
         verify(mapper).markPending(eq(9L), any(), eq("IllegalStateException"));
         verify(mapper, never()).markFailed(anyLong(), anyString());
-        verify(mapper, never()).deleteChallenge(anyString());
+        verify(challenges, never()).failSend(any());
     }
 
     @Test
-    void permanentFailureCompensatesChallengeAndSendCooldown() {
+    void permanentFailureCompensatesChallengeButKeepsIpAttemptRows() {
         when(mapper.nextId()).thenReturn(12L);
         service.schedule("personal-password", "subject", "13800000002", "222222");
         ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
@@ -81,8 +81,7 @@ class SmsOutboxServiceTest {
         assertFalse(service.deliver(12L));
 
         verify(mapper).markFailed(eq(12L), eq("IllegalStateException"));
-        verify(mapper).deleteChallenge("subject-key");
-        verify(mapper).deleteSends("subject-key");
+        verify(challenges).failSend(new VerificationChallengeService.Reservation("subject-key", "sms"));
         verify(mapper, never()).markPending(anyLong(), any(), anyString());
     }
 

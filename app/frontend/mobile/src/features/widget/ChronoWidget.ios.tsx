@@ -17,7 +17,7 @@ import {
 import { createWidget } from 'expo-widgets';
 import type { WidgetEnvironment } from 'expo-widgets';
 import type { WidgetData } from './widgetData';
-import { formatWidgetDue, formatWidgetShortDay, formatWidgetTime, orderWidgetEvents } from '../../shared/domain/widgetDisplay';
+import { WIDGET_ROW_LIMIT, formatWidgetDue, formatWidgetShortDay, formatWidgetTime, orderWidgetEvents } from '../../shared/domain/widgetDisplay';
 
 const initialData: WidgetData = {
   version: 1,
@@ -46,7 +46,8 @@ const ChronoWidget = (props: WidgetData, environment: WidgetEnvironment) => {
   const dueOf = (dueAt: string | null | undefined) => formatWidgetDue(dueAt, now);
 
   const large = environment?.widgetFamily === 'systemLarge';
-  const limit = large ? 4 : 3;
+  // 每类最多 3 条（TR-MOBILE-03）；systemLarge 也不例外。
+  const limit = WIDGET_ROW_LIMIT;
   const activeTab = props.activeTab === 'todos' ? 'todos' : 'events';
   const ordered = orderWidgetEvents(props.events, now);
   const visibleEvents = ordered.slice(0, limit);

@@ -963,9 +963,15 @@ COMMENT ON TABLE public.attachment_object_cleanups IS
     '待删除的对象存储键。清理任务在事务外删除对象，失败按退避重试。';
 
 -- ---------------------------------------------------------------------------
--- 到期清理函数：审计表对运行角色保持只增不改/不可直接删除；只有这两个
--- SECURITY DEFINER 函数可以按保留期下限批量删除到期记录，并向运行角色授予
--- EXECUTE。函数会拒绝比 24/12 个月更短的保留期，防止误配置或调用方越权。
+-- 审计保留期清理函数（仅供独立维护账号/任务使用）。
+-- audit_logs 对业务运行角色 chronoflow_app 是只增不改（仅 SELECT/INSERT），
+-- 且不向运行角色授予本函数的 EXECUTE；运行角色无法调用它删除审计。
+-- 平台审计的保留与清理由部署方管理（PRD 3.10 / TR-SEC-06）。本 SECURITY
+-- DEFINER 函数按保留期下限（当前 12 个月）批量删除 audit_logs 中早于 cutoff
+-- 的到期记录，并拒绝比 12 个月更短的保留期，防止误配置或调用方越权。
+-- 该函数应由部署方独立的维护账号/任务执行（非 chronoflow_app），并在清理
+-- 前后把操作写入二次审计（独立于 audit_logs 的防篡改审计存储或运维访问
+-- 日志），保留"谁在何时删除了哪些审计记录"的凭据。
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.purge_platform_audits_batch(p_cutoff timestamptz, p_batch integer)
 RETURNS integer

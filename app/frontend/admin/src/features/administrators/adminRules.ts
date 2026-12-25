@@ -1,3 +1,4 @@
+import { requiresTypedConfirmationFor } from '../../shared/domain/permissions';
 import type { AdminMe, PlatformAdmin } from '../../shared/models/api';
 
 export const ADMIN_USERNAME_MIN_LENGTH = 3;
@@ -8,9 +9,9 @@ export function canChangeAdminStatus(me: AdminMe, admin: PlatformAdmin): boolean
   return me.id !== admin.id;
 }
 
-/** 停用超级管理员属于高危操作，需要原样输入账号名二次确认。 */
+/** 停用超级管理员属于高危操作，需要原样输入账号名二次确认（由能力/动作表统一判定）。 */
 export function requiresTypedConfirmation(admin: PlatformAdmin, disabling: boolean): boolean {
-  return disabling && admin.role === 'super_admin';
+  return disabling && requiresTypedConfirmationFor('platform.admins.disable', admin.role);
 }
 
 export function validateNewAdmin(username: string, password: string): string | null {

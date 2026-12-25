@@ -182,3 +182,40 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('会议', document_text('通知.docx', make_zip('<document><t>会议</t></document>')))
         with self.assertRaises(ValueError):
             document_text('通知.docx', make_zip('<x>' + 'a' * 10_000_001 + '</x>'))
+
+    def test_office_embedded_images_skips_unsupported_formats(self):
+        from app.services.document_extraction import office_embedded_images
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as archive:
+            archive.writestr('word/media/image1.png', b'\x89PNG\r\n\x1a\nexample')
+            archive.writestr('word/media/image2.emf', b'\x01\x00\x00\x00\x20\x45\x4d\x46')
+            archive.writestr('word/media/image3.jpg', b'\xff\xd8\xff\xe0example')
+        images = office_embedded_images('通知.docx', buffer.getvalue())
+        self.assertEqual([mime for mime, _ in images], ['image/png', 'image/jpeg'])
+
+    def test_pdf_page_cap_is_unified_at_thirty(self):
+        from pypdf import PdfWriter
+        from app.services.document_extraction import MAX_PDF_PAGES
+        self.assertEqual(MAX_PDF_PAGES, 30)
+        writer = PdfWriter()
+        for _ in range(MAX_PDF_PAGES + 1):
+            writer.add_blank_page(width=200, height=200)
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        with self.assertRaisesRegex(ValueError, '超过 30 页'):
+            pdf_text_and_needs_images(buffer.getvalue())
+
+    def test_render_pdf_pages_uses_unified_page_cap(self):
+        from pypdf import PdfWriter
+        from app.services import document_extraction as de
+        writer = PdfWriter()
+        for _ in range(15):
+            writer.add_blank_page(width=200, height=200)
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        # 15 pages is within the unified 30-page cap, so the page guard must not fire;
+        # pdftoppm is absent here, so patch it out and assert the conversion error.
+        with patch('app.services.document_extraction.subprocess.run', side_effect=FileNotFoundError('pdftoppm')):
+            with self.assertRaises(ValueError) as error:
+                de.render_pdf_pages(buffer.getvalue())
+        self.assertIn('无法转换 PDF 页面', str(error.exception))

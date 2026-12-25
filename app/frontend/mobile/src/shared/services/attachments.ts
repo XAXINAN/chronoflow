@@ -14,7 +14,7 @@ import {
   normalizeAttachmentMime,
 } from '../domain/attachments';
 import type { DraftAttachment, PendingAttachment } from '../domain/attachments';
-import { API_URL, api, ApiError } from './api';
+import { API_URL, api, ApiError, mergeAbortSignals } from './api';
 
 export const ATTACHMENT_UPLOAD_TIMEOUT_MS = 120_000;
 
@@ -134,7 +134,7 @@ export async function pickAttachmentDocuments(remaining: number): Promise<Picked
  * 三步上传：申请签名 → 直传 OSS staging → 服务端校验并登记。
  * 失败信息保留在结果里，不阻断同一批的其他文件。
  */
-export async function uploadAttachment(token: string, picked: PickedAttachment): Promise<AttachmentItem> {
+export async function uploadAttachment(token: string, picked: PickedAttachment, signal?: AbortSignal): Promise<AttachmentItem> {
   const blob = await blobFor(picked);
   const measured = classifyAttachmentSize(blob.size);
   if (measured.status === 'too-large') throw new Error(attachmentSizeMessage());
@@ -153,23 +153,22 @@ export async function uploadAttachment(token: string, picked: PickedAttachment):
     : ATTACHMENT_MAX_BYTES;
   if (measured.bytes > limit) throw new Error(attachmentSizeMessage(limit));
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ATTACHMENT_UPLOAD_TIMEOUT_MS);
+  const merged = mergeAbortSignals(ATTACHMENT_UPLOAD_TIMEOUT_MS, signal);
   try {
     const put = await fetch(ticket.upload_url, {
       method: ticket.method,
       headers: ticket.headers,
       body: blob,
-      signal: controller.signal,
+      signal: merged.signal,
     });
     if (!put.ok) throw new Error('附件上传失败，请检查网络后重试。');
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (merged.timedOut()) {
       throw new Error('附件上传超时，请检查网络后重试。');
     }
     throw error;
   } finally {
-    clearTimeout(timer);
+    merged.cleanup();
   }
 
   return api<AttachmentItem>('/attachments/complete', token, {
@@ -182,13 +181,14 @@ export async function uploadPickedAttachments(
   token: string,
   picked: PickedAttachment[],
   onProgress?: (current: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<AttachmentUploadResult> {
   const added: AttachmentItem[] = [];
   const failures: { name: string; message: string }[] = [];
   for (let index = 0; index < picked.length; index += 1) {
     onProgress?.(index + 1, picked.length);
     try {
-      added.push(await uploadAttachment(token, picked[index]));
+      added.push(await uploadAttachment(token, picked[index], signal));
     } catch (error) {
       failures.push({
         name: picked[index].name,
@@ -204,6 +204,7 @@ export async function uploadPendingAttachments(
   token: string,
   items: readonly DraftAttachment[],
   onProgress?: (current: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<PendingAttachmentUploadResult> {
   const pending = items.filter(isPendingAttachment);
   if (!pending.length) return { attachments: [...items], complete: true, failures: [] };
@@ -214,7 +215,7 @@ export async function uploadPendingAttachments(
     const item = pending[index];
     onProgress?.(index + 1, pending.length);
     try {
-      uploaded.set(item.localId, await uploadAttachment(token, pendingAttachmentToPicked(item)));
+      uploaded.set(item.localId, await uploadAttachment(token, pendingAttachmentToPicked(item), signal));
     } catch (error) {
       failures.push({ name: item.file_name, message: attachmentErrorMessage(error) });
     }

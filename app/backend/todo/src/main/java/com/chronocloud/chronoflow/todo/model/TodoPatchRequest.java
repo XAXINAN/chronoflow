@@ -7,7 +7,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.List;
 
-/** Jackson request model that preserves which fields were explicitly sent. */
+/** Jackson request model that preserves which fields were explicitly sent with a non-null value. */
 public final class TodoPatchRequest {
     private final EnumSet<TodoPatch.Field> present = EnumSet.noneOf(TodoPatch.Field.class);
     private String title;
@@ -18,8 +18,8 @@ public final class TodoPatchRequest {
     private Double longitude;
     private List<Integer> attachment_ids;
 
-    @JsonProperty("title") public void title(String value) { title = value; present.add(TodoPatch.Field.TITLE); }
-    @JsonProperty("completed") public void completed(Boolean value) { completed = value; present.add(TodoPatch.Field.COMPLETED); }
+    @JsonProperty("title") public void title(String value) { title = value; if (value != null) present.add(TodoPatch.Field.TITLE); }
+    @JsonProperty("completed") public void completed(Boolean value) { completed = value; if (value != null) present.add(TodoPatch.Field.COMPLETED); }
     @JsonProperty("due_at") public void dueAt(JsonNode value) {
         try {
             if (value == null || value.isNull()) due_at = null;
@@ -28,15 +28,15 @@ public final class TodoPatchRequest {
         } catch (Exception exception) {
             throw com.chronocloud.chronoflow.common.error.ApiException.unprocessable("时间必须包含时区");
         }
-        present.add(TodoPatch.Field.DUE_AT);
+        if (due_at != null) present.add(TodoPatch.Field.DUE_AT);
     }
-    @JsonProperty("place_name") public void placeName(String value) { place_name = value; present.add(TodoPatch.Field.PLACE_NAME); }
-    @JsonProperty("latitude") public void latitude(Double value) { latitude = value; present.add(TodoPatch.Field.LATITUDE); }
-    @JsonProperty("longitude") public void longitude(Double value) { longitude = value; present.add(TodoPatch.Field.LONGITUDE); }
+    @JsonProperty("place_name") public void placeName(String value) { place_name = value; if (value != null) present.add(TodoPatch.Field.PLACE_NAME); }
+    @JsonProperty("latitude") public void latitude(Double value) { latitude = value; if (value != null) present.add(TodoPatch.Field.LATITUDE); }
+    @JsonProperty("longitude") public void longitude(Double value) { longitude = value; if (value != null) present.add(TodoPatch.Field.LONGITUDE); }
     @JsonProperty("attachment_ids")
     public void attachmentIds(JsonNode value) {
         attachment_ids = parseAttachmentIds(value);
-        present.add(TodoPatch.Field.ATTACHMENT_IDS);
+        if (attachment_ids != null) present.add(TodoPatch.Field.ATTACHMENT_IDS);
     }
 
     public TodoPatch toPatch() {

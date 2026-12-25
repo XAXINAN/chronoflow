@@ -1,6 +1,6 @@
 import { CircleUserRound, Eye, EyeOff, KeyRound, ShieldAlert } from 'lucide-react';
 import { PlatformWorkspace } from './PlatformWorkspace';
-import { useAdminSession } from './useAdminSession';
+import { useAdminSession } from '../features/auth/useAdminSession';
 import { canAccessPlatform } from '../shared/domain/permissions';
 
 export default function App() {

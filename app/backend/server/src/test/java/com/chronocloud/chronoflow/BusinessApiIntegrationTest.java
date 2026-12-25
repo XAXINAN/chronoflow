@@ -48,7 +48,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"APP_ENV=development", "DEV_OTP=123456", "SMS_PROVIDER=", "ALIYUN_SMS_ACCESS_KEY_ID=",
+        properties = {"APP_ENV=test", "DEV_OTP=123456", "SMS_PROVIDER=", "ALIYUN_SMS_ACCESS_KEY_ID=",
                 "ALIYUN_SMS_ACCESS_KEY_SECRET=", "ALIYUN_SMS_SIGN_NAME=", "ALIYUN_SMS_TEMPLATE_CODE=",
                 "MAIL_PROVIDER=", "ALIYUN_DM_ACCESS_KEY_ID=", "ALIYUN_DM_ACCESS_KEY_SECRET=",
                 "ALIYUN_DM_ACCOUNT_NAME=", "ALIYUN_DM_FROM_ALIAS=", "EMAIL_SMTP_HOST=",
@@ -204,14 +204,14 @@ class BusinessApiIntegrationTest {
         assertTrue(json(policyTooLong).path("detail").isArray());
         assertEquals("legal_policy_version", json(policyTooLong).path("detail").get(0).path("loc").get(1).asText());
         assertEquals(422, post("/auth/verify", Map.of(
-                "phone", phone, "code", "123456", "legal_policy_version", "1.0")).getStatusCode().value());
+                "phone", phone, "code", "123456", "legal_policy_version", "1.1")).getStatusCode().value());
         assertEquals(400, post("/auth/verify", Map.of(
                 "phone", phone, "code", "123456", "age_confirmed", false,
-                "legal_policy_version", "1.0")).getStatusCode().value());
+                "legal_policy_version", "1.1")).getStatusCode().value());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM verification_challenges", Integer.class));
 
         ResponseEntity<String> response = post("/auth/verify", Map.of(
-                "phone", phone, "code", "123456", "age_confirmed", true, "legal_policy_version", "1.0"));
+                "phone", phone, "code", "123456", "age_confirmed", true, "legal_policy_version", "1.1"));
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         JsonNode payload = json(response);
         String generatedNumber = jdbc.queryForObject("SELECT chronoflow_number FROM users WHERE phone_index=?", String.class, contacts.phoneIndex(phone));
@@ -244,7 +244,7 @@ class BusinessApiIntegrationTest {
         assertEquals(200, get("/auth/me", first).getStatusCode().value());
 
         var passwordLogin = post("/auth/password", Map.of("phone", phone, "password", password,
-                "age_confirmed", true, "legal_policy_version", "1.0"));
+                "age_confirmed", true, "legal_policy_version", "1.1"));
         assertEquals(200, passwordLogin.getStatusCode().value(), passwordLogin.getBody());
         String second = json(passwordLogin).path("access_token").asText();
         var replaced = get("/auth/me", first);
@@ -253,7 +253,7 @@ class BusinessApiIntegrationTest {
         assertEquals(200, get("/auth/me", second).getStatusCode().value());
 
         assertEquals(401, post("/auth/password", Map.of("phone", phone, "password", "wrong-password",
-                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
+                "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value());
         assertEquals(200, get("/auth/me", second).getStatusCode().value());
         issueCode(phone, "654321", Instant.now().plusSeconds(300));
         var thirdLogin = post("/auth/verify", verifyBody(phone, "654321"));
@@ -273,7 +273,7 @@ class BusinessApiIntegrationTest {
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var sms = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/verify", verifyBody(phone, "123456")); });
             var passwordAttempt = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/password", Map.of(
-                    "phone", phone, "password", password, "age_confirmed", true, "legal_policy_version", "1.0")); });
+                    "phone", phone, "password", password, "age_confirmed", true, "legal_policy_version", "1.1")); });
             assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
             start.countDown();
             var first = sms.get(20, java.util.concurrent.TimeUnit.SECONDS);
@@ -581,8 +581,8 @@ class BusinessApiIntegrationTest {
         String second=token(secondId,"admin",Instant.now().plusSeconds(3600),true);
         CountDownLatch ready=new CountDownLatch(2),start=new CountDownLatch(1);
         try (var executor=Executors.newFixedThreadPool(2)) {
-            var one=executor.submit(()->{ ready.countDown();start.await();return send(HttpMethod.PATCH,"/platform/admins/"+secondId+"/status",Map.of("disabled",true),first); });
-            var two=executor.submit(()->{ ready.countDown();start.await();return send(HttpMethod.PATCH,"/admin/admins/"+firstId+"/status",Map.of("disabled",true),second); });
+            var one=executor.submit(()->{ ready.countDown();start.await();return send(HttpMethod.PATCH,"/platform/admins/"+secondId+"/status",Map.of("disabled",true,"reason","并发停用测试"),first); });
+            var two=executor.submit(()->{ ready.countDown();start.await();return send(HttpMethod.PATCH,"/admin/admins/"+firstId+"/status",Map.of("disabled",true,"reason","并发停用测试"),second); });
             assertTrue(ready.await(5,TimeUnit.SECONDS));start.countDown();
             int a=one.get(15,TimeUnit.SECONDS).getStatusCode().value(),b=two.get(15,TimeUnit.SECONDS).getStatusCode().value();
             assertTrue((a==200 && (b==400 || b==401 || b==403)) || (b==200 && (a==400 || a==401 || a==403)),a+", "+b);
@@ -627,9 +627,9 @@ class BusinessApiIntegrationTest {
         ResponseEntity<String> cleared = send(HttpMethod.PATCH, "/todos/" + todoId, Map.of("due_at", ""), firstToken);
         // Invalid datetime must fail without modifying the persisted row.
         assertEquals(422, cleared.getStatusCode().value());
-        ResponseEntity<String> clearDueAt = rawPatchNull("/todos/" + todoId, "due_at", firstToken);
-        assertEquals(200, clearDueAt.getStatusCode().value());
-        assertTrue(json(clearDueAt).path("due_at").isNull());
+        ResponseEntity<String> keepDueAt = rawPatchNull("/todos/" + todoId, "due_at", firstToken);
+        assertEquals(200, keepDueAt.getStatusCode().value());
+        assertEquals(dueAt.toInstant(), OffsetDateTime.parse(json(keepDueAt).path("due_at").asText()).toInstant());
 
         assertEquals(200, get("/todos", firstToken).getStatusCode().value());
         assertEquals("[]", get("/todos", secondToken).getBody());
@@ -661,6 +661,53 @@ class BusinessApiIntegrationTest {
         JsonNode result = json(get("/todos", accessToken)).get(0);
         assertEquals("after", result.path("title").asText());
         assertTrue(result.path("completed").asBoolean());
+    }
+
+    @Test
+    void todoPatchNullFieldsKeepExistingValues() throws Exception {
+        long userId = createUser("13800139111");
+        String accessToken = token(userId, null, Instant.now().plusSeconds(3600), true);
+        OffsetDateTime dueAt = OffsetDateTime.parse("2026-12-08T09:30:00+08:00");
+        ResponseEntity<String> created = send(HttpMethod.POST, "/todos", Map.of(
+                "title", "keep me", "completed", false, "due_at", dueAt.toString(),
+                "place_name", "office", "latitude", 30.25, "longitude", 120.17), accessToken);
+        long todoId = json(created).path("id").asLong();
+
+        var nulls = new java.util.LinkedHashMap<String, Object>();
+        nulls.put("title", null);
+        nulls.put("completed", null);
+        nulls.put("due_at", null);
+        nulls.put("place_name", null);
+        nulls.put("latitude", null);
+        nulls.put("longitude", null);
+        nulls.put("attachment_ids", null);
+        ResponseEntity<String> patched = send(HttpMethod.PATCH, "/todos/" + todoId, nulls, accessToken);
+        assertEquals(200, patched.getStatusCode().value(), patched.getBody());
+        JsonNode body = json(patched);
+        assertEquals("keep me", body.path("title").asText());
+        assertEquals(false, body.path("completed").asBoolean());
+        assertEquals(dueAt.toInstant(), OffsetDateTime.parse(body.path("due_at").asText()).toInstant());
+        assertEquals("office", body.path("place_name").asText());
+        assertEquals(30.25, body.path("latitude").asDouble(), 0.00001);
+    }
+
+    @Test
+    void batchIdempotencyNormalizesWhitespaceBeforeHashing() throws Exception {
+        long user = createUser("13800139901");
+        String access = token(user, null, Instant.now().plusSeconds(3600), true);
+        var padded = new java.util.LinkedHashMap<String, Object>();
+        padded.put("title", "  会议  ");
+        padded.put("start_at", "2027-02-01T09:00:00+08:00");
+        var canonical = new java.util.LinkedHashMap<String, Object>();
+        canonical.put("title", "会议");
+        canonical.put("start_at", "2027-02-01T09:00:00+08:00");
+        var first = send(HttpMethod.POST, "/events/batch",
+                Map.of("request_id", "batch-normalize-123456789", "events", List.of(padded)), access);
+        assertEquals(200, first.getStatusCode().value(), first.getBody());
+        var second = send(HttpMethod.POST, "/events/batch",
+                Map.of("request_id", "batch-normalize-123456789", "events", List.of(canonical)), access);
+        assertEquals(200, second.getStatusCode().value(), second.getBody());
+        assertEquals(json(first).get(0).path("id"), json(second).get(0).path("id"));
     }
 
     @Test
@@ -704,11 +751,13 @@ class BusinessApiIntegrationTest {
         var withAttachment = Map.of("request_id", "batch-request-attachment-123", "events", List.of(attached));
         var result = send(HttpMethod.POST, "/events/batch", withAttachment, access);
         assertEquals(200, result.getStatusCode().value(), result.getBody());
-        assertEquals(attachment, json(result).get(0).path("attachments").get(0).path("id").asLong());
+        assertEquals(0, json(result).get(0).path("attachments").size());
         assertEquals(15, json(result).get(0).path("reminder_minutes").asInt());
         assertEquals("week", json(result).get(0).path("recurrence").path("unit").asText());
+        assertNull(jdbc.queryForObject("SELECT event_id FROM attachments WHERE id=?", Long.class, attachment));
         var replayAttachment = send(HttpMethod.POST, "/events/batch", withAttachment, access);
-        assertEquals(attachment, json(replayAttachment).get(0).path("attachments").get(0).path("id").asLong());
+        assertEquals(0, json(replayAttachment).get(0).path("attachments").size());
+        assertNull(jdbc.queryForObject("SELECT event_id FROM attachments WHERE id=?", Long.class, attachment));
         long unbound = insertAttachment(user, "unbound.txt", "text/plain");
         var rollbackFirst = Map.of("title", "回滚附件", "start_at", "2027-01-03T10:00:00+08:00", "attachment_ids", List.of(unbound));
         assertEquals(422, send(HttpMethod.POST, "/events/batch", Map.of("request_id", "batch-request-attachment-failure-123", "events", List.of(rollbackFirst, invalid)), access).getStatusCode().value());
@@ -976,10 +1025,13 @@ class BusinessApiIntegrationTest {
         assertEquals(422, noTimezone.getStatusCode().value());
         assertTrue(json(noTimezone).path("detail").isArray());
         assertEquals("body", json(noTimezone).path("detail").get(0).path("loc").get(0).asText());
-        ResponseEntity<String> halfLocation = send(HttpMethod.POST, "/todos", Map.of(
-                "title", "bad location", "place_name", "office"), accessToken);
-        assertEquals(422, halfLocation.getStatusCode().value());
-        assertTrue(json(halfLocation).path("detail").isArray());
+        ResponseEntity<String> placeOnly = send(HttpMethod.POST, "/todos", Map.of(
+                "title", "place only", "place_name", "office"), accessToken);
+        assertEquals(200, placeOnly.getStatusCode().value(), placeOnly.getBody());
+        ResponseEntity<String> coordsWithoutName = send(HttpMethod.POST, "/todos", Map.of(
+                "title", "coords only", "latitude", 30.0, "longitude", 120.0), accessToken);
+        assertEquals(422, coordsWithoutName.getStatusCode().value());
+        assertTrue(json(coordsWithoutName).path("detail").isArray());
     }
 
     @Test
@@ -1336,7 +1388,7 @@ class BusinessApiIntegrationTest {
     }
 
     private Map<String, Object> verifyBody(String phone, String code) {
-        return Map.of("phone", phone, "code", code, "age_confirmed", true, "legal_policy_version", "2.1");
+        return Map.of("phone", phone, "code", code, "age_confirmed", true, "legal_policy_version", "1.1");
     }
 
 

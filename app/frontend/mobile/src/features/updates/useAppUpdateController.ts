@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import { plannedTransferBytes } from './deltaPolicy';
-import { emptyUpdateStatus, getUpdateInfo, installUpdate, startUpdate, updateStatus, updateSupported } from './softwareUpdateModule';
+import { emptyUpdateStatus, getUpdateInfo, installUpdate, installedApkSha256, startUpdate, updateStatus, updateSupported } from './softwareUpdateModule';
 import { boundDownloadStatus, canInstall } from './updateBinding';
 import type { UpdateInfo, UpdateStatus } from './softwareUpdateModule';
 
@@ -17,6 +17,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const [downloadStatus, setDownloadStatus] = useState<UpdateStatus>(emptyUpdateStatus);
   const [updateVisible, setUpdateVisible] = useState(false);
   const [appUpdateBusy, setAppUpdateBusy] = useState(false);
+  const [installedBaseSha256, setInstalledBaseSha256] = useState<string | null>(null);
   const startupUpdateChecked = useRef(false);
   const downloadStartedHere = useRef(false);
   const autoInstallWhenReady = useRef(false);
@@ -29,8 +30,8 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
 
   const isDownloading = downloadStatus.state === 'downloading';
-  // Before the first native status poll, show the transfer size that will actually be used.
-  const plannedDownloadBytes = updateInfo ? plannedTransferBytes(updateInfo.deltas, versionCode, updateInfo.size_bytes) : 0;
+  // 在原生状态轮询前，先展示实际将传输的量：差量只有在本机 APK 摘要与 base_sha256 一致时才计入。
+  const plannedDownloadBytes = updateInfo ? plannedTransferBytes(updateInfo.deltas, versionCode, updateInfo.size_bytes, installedBaseSha256) : 0;
 
   // 只在下载中轮询原生下载状态；其余状态由 AppState 回到前台时刷新一次即可。
   useEffect(() => {
@@ -86,6 +87,8 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     try {
       const info = await getUpdateInfo();
       const current = await updateStatus();
+      // 桥接本机 APK 摘要，供「差量是否命中 / 预计传输量」在下载前判定。
+      setInstalledBaseSha256(await installedApkSha256());
       // 只展示属于该版本的下载状态：版本已更替时旧安装包不再显示"立即安装"。
       setDownloadStatus(boundDownloadStatus(current, info));
       setUpdateInfo(info);
@@ -99,7 +102,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     try {
       installPermissionRetryUsed.current = false;
       downloadStartedHere.current = true; autoInstallWhenReady.current = true;
-      await startUpdate(updateInfo, versionCode);
+      await startUpdate(updateInfo, versionCode, installedBaseSha256);
       setDownloadStatus({
         ...emptyUpdateStatus,
         state: 'downloading',

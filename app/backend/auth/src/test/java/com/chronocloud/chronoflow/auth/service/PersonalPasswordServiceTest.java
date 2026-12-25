@@ -118,6 +118,19 @@ class PersonalPasswordServiceTest {
     }
 
     @Test
+    void passwordLengthIsCountedInCodePointsNotUtf16Units() {
+        when(mapper.passwordHash(USER)).thenReturn(null);
+        var verification = service.verifyCode(USER, "123456");
+
+        // Four emoji are 8 UTF-16 code units but only 4 code points, so they
+        // must not satisfy the 8-character minimum.
+        var tooFew = assertThrows(ApiException.class,
+                () -> service.setPassword(USER, verification.ticket(), "😀😀😀😀", null));
+        assertEquals("密码长度须至少 8 字符，且不超过 72 字节", tooFew.detail());
+        verify(mapper, never()).save(anyLong(), anyString());
+    }
+
+    @Test
     void ticketIsBoundToTheUserVersionAndCannotBeTamperedWith() {
         when(mapper.passwordHash(USER)).thenReturn(null);
         var verification = service.verifyCode(USER, "123456");

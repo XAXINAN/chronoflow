@@ -83,18 +83,40 @@ export type ApiOptions = RequestInit & {
   timeoutMs?: number;
 };
 
-/** 发送请求并同时返回响应对象（分页需要读取响应头）。 */
-async function send<T>(path: string, token: string | undefined, init: ApiOptions): Promise<{ data: T; response: Response }> {
-  const { timeoutMs = REQUEST_TIMEOUT_MS, signal: outerSignal, ...rest } = init;
+export type MergedAbort = {
+  signal: AbortSignal;
+  /** 本次中止是否由超时触发（区别于调用方主动取消）。 */
+  timedOut: () => boolean;
+  cleanup: () => void;
+};
+
+/**
+ * 把调用方传入的 AbortSignal 与本函数的超时 signal 合并成一个 signal。
+ * 所有直连 fetch 的地方（api / 上传）统一走这里，避免各自拼 controller。
+ */
+export function mergeAbortSignals(timeoutMs: number, outerSignal?: AbortSignal | null): MergedAbort {
   const controller = new AbortController();
-  let timedOut = false;
+  let didTimeOut = false;
   const timer = timeoutMs > 0
-    ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
+    ? setTimeout(() => { didTimeOut = true; controller.abort(); }, timeoutMs)
     : null;
-  // 调用方传入的 signal 与本函数的超时 signal 合并。
   const onAbort = () => controller.abort();
   if (outerSignal?.aborted) controller.abort();
   else outerSignal?.addEventListener('abort', onAbort);
+  return {
+    signal: controller.signal,
+    timedOut: () => didTimeOut,
+    cleanup: () => {
+      if (timer !== null) clearTimeout(timer);
+      outerSignal?.removeEventListener('abort', onAbort);
+    },
+  };
+}
+
+/** 发送请求并同时返回响应对象（分页需要读取响应头）。 */
+async function send<T>(path: string, token: string | undefined, init: ApiOptions): Promise<{ data: T; response: Response }> {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, signal: outerSignal, ...rest } = init;
+  const merged = mergeAbortSignals(timeoutMs, outerSignal);
 
   let response: Response;
   let data: unknown;
@@ -104,23 +126,22 @@ async function send<T>(path: string, token: string | undefined, init: ApiOptions
     if (token) headers.set('Authorization', `Bearer ${token}`);
     response = await fetch(`${API_URL}${path}`, {
       ...rest,
-      signal: controller.signal,
+      signal: merged.signal,
       headers,
     });
     try {
       data = await response.json();
     } catch (error) {
-      if (controller.signal.aborted) throw error;
+      if (merged.signal.aborted) throw error;
       data = {};
     }
   } catch (error) {
-    if (timedOut) throw new ApiError(0, TIMEOUT_MESSAGE);
+    if (merged.timedOut()) throw new ApiError(0, TIMEOUT_MESSAGE);
     // 外部主动取消保持原样抛出，交由调用方判断。
     if (outerSignal?.aborted) throw error;
     throw new ApiError(0, '网络连接不可用，请检查网络后重试');
   } finally {
-    if (timer !== null) clearTimeout(timer);
-    outerSignal?.removeEventListener('abort', onAbort);
+    merged.cleanup();
   }
 
   if (!response.ok) {
@@ -170,16 +191,16 @@ export async function uploadToPresignedUrl(
   headers: Record<string, string>,
   body: Blob,
   timeoutMs = 120_000,
+  signal?: AbortSignal,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const merged = mergeAbortSignals(timeoutMs, signal);
   try {
-    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    const response = await fetch(url, { method, headers, body, signal: merged.signal });
     return response.ok;
   } catch {
     return false;
   } finally {
-    clearTimeout(timer);
+    merged.cleanup();
   }
 }
 

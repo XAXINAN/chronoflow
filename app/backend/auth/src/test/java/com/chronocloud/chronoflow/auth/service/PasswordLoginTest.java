@@ -28,8 +28,9 @@ class PasswordLoginTest {
         when(mapper.phone(42)).thenReturn("13800138000");
         when(versions.invalidateAll(42)).thenReturn(8L);
         var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
-                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), versions, contacts, passwords);
-        var body = new PasswordLoginRequest("13800138000", "long-password", true, "2026-01");
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
+                versions, contacts, passwords);
+        var body = new PasswordLoginRequest("13800138000", "long-password", true, "1.1");
         when(mapper.findByPhone("13800138000")).thenReturn(new AuthMapper.UserRow(42, "13800138000", false));
         var token = mock(Jwt.class);
         when(token.getTokenValue()).thenReturn("signed-token");
@@ -41,7 +42,7 @@ class PasswordLoginTest {
         assertEquals("user", captor.getValue().getClaims().getClaim("type"));
         verify(versions).invalidateAll(42);
         verify(versions, never()).currentVersion(anyLong());
-        verify(mapper).updateConsent(eq(42L), eq("2026-01"), any());
+        verify(mapper).updateConsentIfNewer(eq(42L), eq("1.1"), any());
     }
 
     @Test
@@ -54,9 +55,9 @@ class PasswordLoginTest {
         when(passwords.authenticateUser(anyString(), anyString(), anyString()))
                 .thenReturn(new PersonalPasswordService.AuthenticatedUser(42, 0));
         var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
-                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
                 mock(UserTokenVersions.class), contacts, passwords);
-        var body = new PasswordLoginRequest("13800138000", "long-password", true, "2026-01");
+        var body = new PasswordLoginRequest("13800138000", "long-password", true, "1.1");
         when(mapper.findByPhone("13800138000")).thenReturn(new AuthMapper.UserRow(42, "13800138000", true));
         assertThrows(ApiException.class, () -> service.passwordLogin(body, "127.0.0.1"));
         verifyNoInteractions(encoder);
@@ -67,10 +68,10 @@ class PasswordLoginTest {
         var mapper = mock(AuthMapper.class);
         var passwords = mock(PersonalPasswordService.class);
         var service = new AuthService(mapper, mock(JwtEncoder.class), mock(VerificationChallengeService.class),
-                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
                 mock(UserTokenVersions.class), mock(com.chronocloud.chronoflow.common.security.ContactData.class),
                 passwords);
-        var body = new PasswordLoginRequest("13800138000", "long-password", false, "2026-01");
+        var body = new PasswordLoginRequest("13800138000", "long-password", false, "1.1");
         assertThrows(ApiException.class, () -> service.passwordLogin(body, "127.0.0.1"));
         verifyNoInteractions(passwords, mapper);
     }

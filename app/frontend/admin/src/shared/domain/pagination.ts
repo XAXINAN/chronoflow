@@ -19,12 +19,6 @@ export function readPage<T>(payload: unknown): PageResponse<T> {
   return { total: record.total, items: record.items as T[] };
 }
 
-/** 读取并校验一次性返回的数组列表（管理员接口不分页）。 */
-export function readList<T>(payload: unknown): T[] {
-  if (!Array.isArray(payload)) throw new Error('列表响应格式异常：应为数组');
-  return payload as T[];
-}
-
 /** 生成带 page/size 与可选筛选条件的查询串（自动编码、跳过空值）。 */
 export function pageQuery(page: number, size: number, filters: Record<string, string | number | null | undefined> = {}): string {
   const params = new URLSearchParams({ page: String(page), size: String(size) });

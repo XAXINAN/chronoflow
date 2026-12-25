@@ -55,6 +55,14 @@ class AuthErrorContractTest {
         assertNotEquals("account_disabled", response.getBody().get("code"));
     }
 
+    @Test void dataAccessFailureIsServiceUnavailableWithoutSensitiveDetail() {
+        var exception = new org.springframework.dao.DataAccessResourceFailureException("sensitive db error");
+        ResponseEntity<Map<String, String>> response = new ApiErrorHandler().dataAccess(exception);
+        assertEquals(503, response.getStatusCode().value());
+        assertEquals("数据库暂不可用，请稍后重试", response.getBody().get("detail"));
+        assertFalse(response.getBody().toString().contains("sensitive db error"));
+    }
+
     @Test void filterWritesSameCodes() throws Exception {
         var decoder = mock(JwtDecoder.class);
         var mapper = mock(AuthenticationMapper.class);

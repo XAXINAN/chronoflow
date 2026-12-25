@@ -65,6 +65,15 @@ class AttachmentCleanupTest {
         verify(mapper).queueCleanupAt(eq("orphan.pdf"), any());
     }
 
+    @Test void cleanupPagesIntentOperationsWithTheConfiguredBatch() {
+        when(mapper.claimDue(300, 10)).thenReturn(List.of());
+        cleanup.clean();
+        verify(mapper).queueExpiredIntents(any(), eq(10));
+        verify(mapper).deleteExpiredIntents(any(), eq(10));
+        verify(mapper).deleteCompletedIntents(any(), eq(10));
+        verify(mapper).deleteOrphans(any(), eq(10));
+    }
+
     @Test void doesNothingWhenDisabled() {
         ReflectionTestUtils.setField(cleanup, "enabled", false);
         cleanup.clean();

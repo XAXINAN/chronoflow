@@ -35,6 +35,28 @@ const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员', '个人资料'
 export const initialRoute: AppRoute = { tab: DEFAULT_TAB, profileSubpage: null, calendarSubpage: null };
 export const initialNavigation: NavigationState = { current: initialRoute, history: [], direction: 'forward' };
 
+export type PageIdentity = AppRoute & { editor: boolean };
+
+const PRIMARY_TAB_POSITIONS: Partial<Record<AppTab, number>> = { '日历': 0, '待办': 1, '我的': 2 };
+
+/** 底部三个主标签按左右位置决定方向：向右切换从右切入，向左切换反向切出。 */
+export function tabSwitchDirection(from: AppTab, to: AppTab): NavigationState['direction'] {
+  const fromIndex = PRIMARY_TAB_POSITIONS[from];
+  const toIndex = PRIMARY_TAB_POSITIONS[to];
+  return fromIndex !== undefined && toIndex !== undefined && toIndex < fromIndex ? 'back' : 'forward';
+}
+
+/** 页面身份的方向推导：导航状态负责标签/子页，日程编辑由独立状态控制，需要单独判定进退。 */
+export function pageTransitionDirection(previous: PageIdentity, next: PageIdentity, navigationDirection: NavigationState['direction'], currentDirection: NavigationState['direction'] = navigationDirection): NavigationState['direction'] {
+  const samePage = previous.tab === next.tab && previous.profileSubpage === next.profileSubpage && previous.calendarSubpage === next.calendarSubpage && previous.editor === next.editor;
+  // 同一次转场持续渲染时保持已确定的方向，不能被尚未更新的导航方向翻转。
+  if (samePage) return currentDirection;
+  const navigated = previous.tab !== next.tab || previous.profileSubpage !== next.profileSubpage || previous.calendarSubpage !== next.calendarSubpage;
+  if (navigated) return navigationDirection;
+  if (!previous.editor && next.editor) return 'forward';
+  if (previous.editor && !next.editor) return 'back';
+  return navigationDirection;
+}
 export function isSubpage(route: AppRoute) { return route.profileSubpage !== null || route.calendarSubpage !== null; }
 export function routesEqual(a: AppRoute, b: AppRoute) { return a.tab === b.tab && a.profileSubpage === b.profileSubpage && a.calendarSubpage === b.calendarSubpage; }
 export function homeRoute(tab: AppTab): AppRoute { return { tab, profileSubpage: null, calendarSubpage: null }; }
@@ -78,7 +100,7 @@ export function navigate(state: NavigationState, input: RouteInput): NavigationS
   if (state.current.tab === to.tab && !isSubpage(to)) return back(state);
   if (!canNavigate(state.current, to)) return state;
   // 切到其他标签主页：压入当前页面，返回时回到切换前的页面。
-  if (state.current.tab !== to.tab) return { current: to, history: [...state.history, state.current], direction: 'forward' };
+  if (state.current.tab !== to.tab) return { current: to, history: [...state.history, state.current], direction: tabSwitchDirection(state.current.tab, to.tab) };
   // 本标签内前进一级：子页面之间的跳级已由 canNavigate 拦截。
   return { current: to, history: [...state.history, state.current], direction: 'forward' };
 }

@@ -5,6 +5,7 @@ import {
   canAccessSection,
   capabilitiesFor,
   hasCapability,
+  requiresTypedConfirmationFor,
 } from '../src/shared/domain/permissions.ts';
 
 assert.deepEqual(capabilitiesFor('super_admin'), ['platform.accounts', 'platform.admins', 'platform.audit']);
@@ -21,5 +22,9 @@ assert.equal(canAccessSection('platform_admin', 'admins'), false);
 assert.equal(canAccessSection('platform_admin', 'audit'), false);
 assert.equal(hasCapability('super_admin', 'platform.audit'), true);
 assert.equal(hasCapability('platform_admin', 'platform.audit'), false);
+
+// 高危动作二次确认集中在能力/动作表：停用超级管理员需要手输账号名，其他角色/动作不需要。
+assert.equal(requiresTypedConfirmationFor('platform.admins.disable', 'super_admin'), true);
+assert.equal(requiresTypedConfirmationFor('platform.admins.disable', 'platform_admin'), false);
 
 console.log('permissions tests passed');

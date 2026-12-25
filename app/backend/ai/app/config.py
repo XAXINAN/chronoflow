@@ -4,8 +4,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
+from sqlalchemy.engine.url import make_url
 
 
 class Settings(BaseSettings):
@@ -22,6 +21,8 @@ class Settings(BaseSettings):
     qwen_temperature: float = Field(default=0.2, ge=0, le=2)
     qwen_timeout_seconds: float = Field(default=120, gt=0)
     qwen_max_retries: int = Field(default=2, ge=0, le=10)
+    asr_model: str = "paraformer-realtime-v2"
+    asr_timeout_seconds: float = Field(default=60, gt=0, le=120)
 
     @model_validator(mode="after")
     def validate_production_security(self):
@@ -46,7 +47,23 @@ class Settings(BaseSettings):
 
         if not origins or not all(valid_origin(origin) for origin in origins):
             raise ValueError("CORS_ORIGINS must list valid HTTPS origins in production")
+        self._validate_production_database_url()
         return self
+
+    def _validate_production_database_url(self) -> None:
+        try:
+            url = make_url(self.database_url)
+        except Exception as exc:
+            raise ValueError("DATABASE_URL must be a valid PostgreSQL URL in production") from exc
+        if not url.drivername.startswith("postgresql"):
+            raise ValueError("DATABASE_URL must use a PostgreSQL driver in production")
+        if (url.username or "").lower() != "chronoflow_ai":
+            raise ValueError("DATABASE_URL must use the chronoflow_ai role in production")
+        password = url.password
+        # 生产可经 PGPASSWORD 提供密码（URL 中不含密码）；若 URL 中确有密码，则不得为开发口令。
+        if password is not None and (not password or password == "chronoflow_dev"
+                or "change-me" in password.lower() or "replace-with" in password.lower()):
+            raise ValueError("DATABASE_URL must not use a development password in production (or omit it and set PGPASSWORD)")
 
 
 settings = Settings()

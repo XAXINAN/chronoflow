@@ -1,7 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useConfirmDialog } from '../../shared/components/confirm';
 import { Modal } from '../../shared/components/modal';
-import { EmptyOrError, ErrorBar, StatusPill } from '../../shared/components/shell';
+import { EmptyOrError, ErrorBar, Pagination, StatusPill } from '../../shared/components/shell';
 import { roleLabel } from '../../shared/domain/presentation';
 import type { AdminMe, PlatformAdmin } from '../../shared/models/api';
 import {
@@ -15,7 +15,7 @@ import { useAdmins } from './useAdmins';
 // ---------------- 管理员 ----------------
 
 export function Admins({ me }: { me: AdminMe }) {
-  const { items, loading, busy, error, setError, creating, setCreating, username, setUsername, password, setPassword, showPassword, setShowPassword, close, create, setStatus, reload } = useAdmins();
+  const { items, total, page, setPage, pageSize, loading, busy, error, setError, creating, setCreating, username, setUsername, password, setPassword, showPassword, setShowPassword, close, create, setStatus, reload } = useAdmins();
   const { confirm, confirmNode } = useConfirmDialog();
 
   async function toggle(item: PlatformAdmin) {
@@ -52,6 +52,7 @@ export function Admins({ me }: { me: AdminMe }) {
             </tr>)}</tbody>
           </table></div>
         </EmptyOrError>}
+      <Pagination page={page} total={total} pageSize={pageSize} onChange={setPage} unit="名管理员" disabled={loading} hideWhenSinglePage />
     </section>
     {creating && <Modal title="创建管理员" compact busy={busy} onClose={close}>
       <ErrorBar message={error} onClose={() => setError('')} />

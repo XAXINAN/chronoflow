@@ -35,6 +35,12 @@ assert.match(java, /private static String dayLabel\(Date date, Date now\) \{[\s\
 assert.match(java, /futureEvents\.sort[\s\S]*?pastEvents\.sort[\s\S]*?orderedEvents\.addAll\(pastEvents\)/);
 assert.match(java, /shortDayLabel\(at, now\)/);
 
+// L-10：日程行必须展示地点名（不含备注/地址）与具体时间。
+assert.match(java, /private static String eventMeta\(JSONObject event, Date at, Date now\) \{[\s\S]*?event\.optString\("placeName", ""\)/);
+assert.match(java, /views\.setTextViewText\(EVENT_METAS\[i\], eventMeta\(event, at, now\)\)/);
+assert.doesNotMatch(java, /optString\("address"\)/);
+assert.doesNotMatch(java, /optString\("notes"\)/);
+
 // 已删除的组织功能枚举不应从原生契约回流。
 const taskbarTs = readFileSync(path.join(root, 'src/features/taskbar/native.ts'), 'utf8');
 assert.doesNotMatch(taskbarTs, /organization/i);

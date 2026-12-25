@@ -41,6 +41,14 @@ public class UpdateModule extends ReactContextBaseJavaModule {
       ContextCompat.startForegroundService(context, intent); promise.resolve(null);
     } catch (Exception e) { promise.reject("START_FAILED", e.getMessage(), e); }
   }
+
+  /** 桥接本机已安装 APK 的 SHA-256，供 JS 在下载前判定差量包是否命中。 */
+  @ReactMethod public void installedApkSha256(Promise promise) {
+    try {
+      promise.resolve(DeltaPatch.digest(new File(context.getApplicationInfo().sourceDir)));
+    } catch (Exception e) { promise.reject("APK_DIGEST_FAILED", e.getMessage(), e); }
+  }
+
   private static boolean validDownload(Uri uri, String suffix) {
     return "https".equals(uri.getScheme()) && "chronocloud.top".equals(uri.getHost()) &&
         uri.getPort() == -1 && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null &&

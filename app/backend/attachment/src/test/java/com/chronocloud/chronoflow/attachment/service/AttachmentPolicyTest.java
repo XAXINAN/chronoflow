@@ -55,4 +55,11 @@ class AttachmentPolicyTest {
         assertFalse(AttachmentPolicy.validSize(0, 15_728_640));
         assertFalse(AttachmentPolicy.validSize(15_728_641, 15_728_640));
     }
+
+    @Test void clampsConfiguredMaxBytesToFifteenMiB() {
+        assertEquals(15 * 1024 * 1024, AttachmentPolicy.clampMaxBytes(30 * 1024 * 1024));
+        assertEquals(15 * 1024 * 1024, AttachmentPolicy.clampMaxBytes(15 * 1024 * 1024));
+        assertEquals(10 * 1024 * 1024, AttachmentPolicy.clampMaxBytes(10 * 1024 * 1024));
+        assertEquals(AttachmentPolicy.MAX_BYTES, 15 * 1024 * 1024);
+    }
 }

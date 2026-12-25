@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface AdminMapper {
-    @Select("SELECT id,username,password_hash,role,disabled FROM admin_accounts WHERE username=#{username}")
+    @Select("SELECT id,username,password_hash,role,disabled FROM admin_accounts WHERE username=#{username} FOR UPDATE")
     List<AdminLoginRow> loginRows(@Param("username") String username);
     @Select("SELECT COUNT(*) FROM verification_sends WHERE subject_key=#{subject} AND sent_at>=now()-interval '15 minutes'")
     int subjectAttempts(@Param("subject") String subject);

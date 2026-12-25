@@ -50,8 +50,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
             String type = jwt.getClaimAsString("type");
             if (type != null && !"user".equals(type)) throw new IllegalArgumentException("wrong token type");
             userId = Long.parseLong(jwt.getSubject());
-            // Legacy tokens without a version claim are treated as version 0.
-            tokenVersion = jwt.getClaim("ver") instanceof Number version ? version.longValue() : 0L;
+            tokenVersion = tokenVersion(jwt);
         } catch (JwtException | IllegalArgumentException exception) {
             invalidToken(response);
             return;
@@ -85,6 +84,23 @@ public class UserAuthFilter extends OncePerRequestFilter {
         request.setAttribute("chronoflow.raw-token", token);
         request.setAttribute("chronoflow.jwt", jwt);
         chain.doFilter(request, response);
+    }
+
+    /**
+     * Strict token-version parsing: a missing claim is version 0 (legacy), but
+     * boolean, non-integer (float/double/decimal) and negative versions are
+     * rejected so malformed tokens fail the same way on Java and Python.
+     */
+    static long tokenVersion(Jwt jwt) {
+        Object value = jwt.getClaim("ver");
+        if (value == null) return 0L;
+        if (!(value instanceof Number number) || number instanceof Double || number instanceof Float
+                || number instanceof java.math.BigDecimal) {
+            throw new IllegalArgumentException("invalid token version");
+        }
+        long version = number.longValue();
+        if (version < 0) throw new IllegalArgumentException("invalid token version");
+        return version;
     }
 
     static void invalidToken(HttpServletResponse response) throws IOException {

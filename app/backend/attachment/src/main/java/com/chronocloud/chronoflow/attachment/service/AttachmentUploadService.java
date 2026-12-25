@@ -55,7 +55,8 @@ public class AttachmentUploadService {
         if (!AttachmentPolicy.allowed(contentType)) {
             throw ApiException.unsupportedMediaType("仅支持 JPG/PNG/WebP 图片、PDF、Word、Excel、PowerPoint 或文本文件");
         }
-        if (!AttachmentPolicy.validSize(body.size_bytes(), maxBytes)) {
+        int limit = AttachmentPolicy.clampMaxBytes(maxBytes);
+        if (!AttachmentPolicy.validSize(body.size_bytes(), limit)) {
             throw ApiException.payloadTooLarge("附件不能超过 15MB");
         }
         String fileName = AttachmentPolicy.sanitizeFileName(body.file_name());
@@ -69,7 +70,7 @@ public class AttachmentUploadService {
             var upload = storage.presignPut(stagingKey, contentType, body.size_bytes(), ttl);
             mapper.createIntent(id, user, stagingKey, fileName, contentType, body.size_bytes(), upload.expiresAt());
             return new UploadTicketResponse(id, upload.url(), "PUT", upload.headers(),
-                    upload.expiresAt().toString(), maxBytes);
+                    upload.expiresAt().toString(), limit);
         } catch (Exception exception) {
             throw ApiException.serviceUnavailable("无法创建附件上传授权", exception);
         }
@@ -83,7 +84,12 @@ public class AttachmentUploadService {
         if (existing != null) return views.views(List.of(existing)).getFirst();
 
         List<AttachmentMapper.Intent> found = mapper.findIntent(body.upload_id(), user);
-        if (found.isEmpty()) throw ApiException.notFound("附件上传任务不存在");
+        if (found.isEmpty()) {
+            if (mapper.completedIntentCount(body.upload_id(), user) > 0) {
+                throw ApiException.conflict("附件上传任务已使用，请重新上传");
+            }
+            throw ApiException.notFound("附件上传任务不存在");
+        }
         AttachmentMapper.Intent intent = found.getFirst();
         if (OffsetDateTime.now(ZoneOffset.UTC).isAfter(intent.expires())) {
             throw ApiException.gone("附件上传授权已过期，请重新选择文件");

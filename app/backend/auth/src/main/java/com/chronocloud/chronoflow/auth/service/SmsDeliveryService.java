@@ -22,14 +22,14 @@ public class SmsDeliveryService {
     @Value("${ALIYUN_SMS_SIGN_NAME:}") private String signName;
     @Value("${ALIYUN_SMS_TEMPLATE_CODE:}") private String templateCode;
     @Value("${APP_ENV:development}") private String appEnv;
-    @Value("${DEV_OTP:123456}") private String devOtp;
+    @Value("${DEV_OTP:}") private String devOtp;
 
     public String developmentCode() {
         if ("aliyun".equalsIgnoreCase(provider)) {
             if (!aliyunConfigured()) throw ApiException.serviceUnavailable("短信服务配置不完整");
             return null;
         }
-        if (!"development".equalsIgnoreCase(appEnv))
+        if (!"test".equalsIgnoreCase(appEnv))
             throw ApiException.serviceUnavailable("SMS provider is not configured");
         if (devOtp == null || devOtp.isBlank())
             throw ApiException.serviceUnavailable("DEV_OTP is not configured");
@@ -46,9 +46,9 @@ public class SmsDeliveryService {
                 throw ApiException.badGateway("短信发送失败，请稍后重试");
             }
             if (!"OK".equals(body.getCode())) {
-                // 记录服务商返回的 code/message（不含验证码与密钥），否则统一的 502 无法定位原因。
-                log.warn("Aliyun SMS rejected for {}: code={}, message={}",
-                        maskPhone(phone), body.getCode(), body.getMessage());
+                // 只记录服务商返回的 code，不记录可能含手机号的 message。
+                log.warn("Aliyun SMS rejected for {}: code={}",
+                        maskPhone(phone), body.getCode());
                 throw providerFailure(body.getCode());
             }
             return;
@@ -68,7 +68,7 @@ public class SmsDeliveryService {
             var response = client.sendSmsWithOptions(request, new RuntimeOptions().setConnectTimeout(10000).setReadTimeout(10000));
             return response == null ? null : response.getBody();
         } catch (Exception exception) {
-            log.warn("Aliyun SMS delivery failed for {}: {}", maskPhone(phone), exception.toString());
+            log.warn("Aliyun SMS delivery failed for {}: {}", maskPhone(phone), exception.getClass().getSimpleName());
             throw ApiException.badGateway("短信发送失败，请稍后重试");
         }
     }

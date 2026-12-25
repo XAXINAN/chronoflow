@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "expo/AppEntry",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "postinstall": "patch-package",
     "start": "expo start",
@@ -11,7 +14,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings --import ../../scripts/register-ts-hook.mjs --test tests/*.test.mjs",
+    "test": "node --max-old-space-size=2048 --experimental-strip-types --no-warnings --import ../../scripts/register-ts-hook.mjs --test tests/*.test.mjs",
     "verify": "npm run typecheck && npm run test"
   },
   "dependencies": {
@@ -19,6 +22,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-vector-icons/material-design-icons": "13.1.5",
     "expo": "~58.1.0",
+    "expo-audio": "~58.0.12",
     "expo-calendar": "~58.0.8",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
@@ -32,7 +36,6 @@
     "expo-notifications": "~58.1.10",
     "expo-secure-store": "~58.0.3",
     "expo-share-intent": "^9.0.0",
-    "expo-speech-recognition": "58.2.0",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-widgets": "~58.0.33",

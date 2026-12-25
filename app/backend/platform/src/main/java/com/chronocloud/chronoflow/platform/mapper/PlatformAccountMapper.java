@@ -11,8 +11,8 @@ import org.apache.ibatis.annotations.Update;
 public interface PlatformAccountMapper {
     String FILTER = """
         <where>
-          <if test="term != null and numericId != null"> AND (id=#{numericId} OR EXISTS (SELECT 1 FROM user_phone_fragments f WHERE f.user_id=users.id AND f.fragment_index=#{term}) OR chronoflow_number COLLATE "C"=CAST(#{query} AS text) COLLATE "C") </if>
-          <if test="term != null and numericId == null"> AND (EXISTS (SELECT 1 FROM user_phone_fragments f WHERE f.user_id=users.id AND f.fragment_index=#{term}) OR chronoflow_number COLLATE "C"=CAST(#{query} AS text) COLLATE "C") </if>
+          <if test="term != null and numericId != null"> AND (id=#{numericId} OR EXISTS (SELECT 1 FROM user_phone_fragments f WHERE f.user_id=users.id AND f.fragment_index=#{term}) OR lower(chronoflow_number)=lower(CAST(#{query} AS text))) </if>
+          <if test="term != null and numericId == null"> AND (EXISTS (SELECT 1 FROM user_phone_fragments f WHERE f.user_id=users.id AND f.fragment_index=#{term}) OR lower(chronoflow_number)=lower(CAST(#{query} AS text))) </if>
           <if test="status == 'active'"> AND disabled=false </if>
           <if test="status == 'disabled'"> AND disabled=true </if>
         </where>

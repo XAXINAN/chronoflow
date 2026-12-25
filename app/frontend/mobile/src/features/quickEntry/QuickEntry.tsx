@@ -3,13 +3,14 @@ import { danger, inkStrong, surface } from '../../shared/styles/theme';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
+import { AudioModule, RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { toLocalOffsetString } from '../../shared/domain/schedule';
 import { ATTACHMENT_MAX_COUNT, attachmentDraftKey, attachmentIconName, createPendingAttachment, isPendingAttachment } from '../../shared/domain/attachments';
 import type { DraftAttachment, PendingAttachment } from '../../shared/domain/attachments';
 import { ApiError } from '../../shared/services/api';
-import { requestQuickEntry, saveEventBatch } from './quickEntryService';
+import { requestQuickEntry, requestVoiceTranscription, saveEventBatch } from './quickEntryService';
+import { appendVoiceTranscript, MAX_VOICE_RECORDING_SECONDS, recordingFormat, VOICE_AUDIO_LIMIT_BYTES } from './voice';
 import { BatchEventEditor } from '../calendar/BatchEventEditor';
 import { AppDialogBridge, AppDialogProvider, useAppDialog } from '../../shared/components/AppDialog';
 import type { DialogApi } from '../../shared/components/AppDialog';
@@ -50,26 +51,73 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
   const pendingBatch = useRef<{ request_id: string; events: BatchEvent[]; copyIds: number[] } | null>(null);
   const [batchLocked, setBatchLocked] = useState(false);
   const batchInFlight = useRef(false);
-  const [listening, setListening] = useState(false);
-  const voiceBase = useRef('');
+  const [voicePhase, setVoicePhase] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(recorder, 200);
+  const voiceAbort = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => { alive.current = false; abort.current?.abort(); ExpoSpeechRecognitionModule.abort(); if (token && !pendingBatch.current) for (const draft of draftRef.current) for (const item of draft.attachments ?? []) void deleteUnboundAttachment(token, item.id).catch(() => {}); }, [token]);
+  // 设备语音识别依赖 Google/系统语音服务，部分国内设备没有该服务。
+  // 改为本地录音后上传服务端转写；录音和上传期间禁用其他操作。
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      abort.current?.abort();
+      voiceAbort.current?.abort();
+      if (recorder.isRecording) void recorder.stop().catch(() => {});
+      if (token && !pendingBatch.current) for (const draft of draftRef.current) for (const item of draft.attachments ?? []) void deleteUnboundAttachment(token, item.id).catch(() => {});
+    };
+  }, [token, recorder]);
   const recognitionAttachments = quickEntryAttachments<DraftAttachment>(attachments, files);
-  useSpeechRecognitionEvent('start', () => setListening(true));
-  useSpeechRecognitionEvent('end', () => setListening(false));
-  useSpeechRecognitionEvent('result', event => { const spoken = event.results[0]?.transcript; if (spoken) { setDrafts([]); setText(`${voiceBase.current}${voiceBase.current ? '\n' : ''}${spoken}`); } });
-  useSpeechRecognitionEvent('error', event => { setListening(false); if (event.error !== 'aborted') Alert.alert('语音输入不可用', '请检查麦克风权限和设备语音服务，也可以直接输入文字。'); });
-  async function voice() {
-    if (listening) { ExpoSpeechRecognitionModule.stop(); return; }
-    if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) { Alert.alert('语音输入不可用', '设备没有可用的语音识别服务，请直接输入文字。'); return; }
-    const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-    if (!alive.current) return;
-    if (!permission.granted) { Alert.alert('无法使用语音', '请在系统设置中允许麦克风和语音识别权限。'); return; }
-    voiceBase.current = text.trim(); ExpoSpeechRecognitionModule.start({ lang: 'zh-CN', interimResults: true, continuous: false });
+  const voiceBusy = voicePhase !== 'idle';
+  useEffect(() => {
+    if (voicePhase === 'recording' && recorderState.durationMillis >= MAX_VOICE_RECORDING_SECONDS * 1000) void stopVoice();
+  }, [voicePhase, recorderState.durationMillis]);
+  async function toggleVoice() {
+    if (voicePhase === 'recording') { await stopVoice(); return; }
+    if (voicePhase !== 'idle' || working || busy || batchLocked) return;
+    if (!token) { Alert.alert('请先登录', '登录后才能使用语音识别。'); return; }
+    try {
+      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      if (!alive.current) return;
+      if (!permission.granted) { Alert.alert('无法使用语音', '请在系统设置中允许麦克风权限，也可以直接输入文字。'); return; }
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      if (alive.current) setVoicePhase('recording');
+    } catch {
+      if (alive.current) { setVoicePhase('idle'); Alert.alert('无法开始录音', '请检查麦克风是否可用后重试，也可以直接输入文字。'); }
+    }
+  }
+  async function stopVoice() {
+    if (voicePhase !== 'recording') return;
+    setVoicePhase('transcribing');
+    try {
+      await recorder.stop();
+      const uri = recorder.uri;
+      if (!uri) throw new Error('录音失败，请重试');
+      const file = new File(uri);
+      if (file.size === 0) throw new Error('没有录到声音，请重试');
+      if (file.size !== null && file.size > VOICE_AUDIO_LIMIT_BYTES) throw new Error('录音过长，请缩短后重试');
+      const base64 = await file.base64();
+      if (!alive.current || !token) return;
+      const controller = new AbortController();
+      voiceAbort.current = controller;
+      const result = await requestVoiceTranscription(token, base64, recordingFormat(uri), controller.signal);
+      if (!alive.current) return;
+      const transcript = result.text.trim();
+      if (!transcript) { Alert.alert('没有听清语音', '请靠近麦克风后重试，也可以直接输入文字。'); return; }
+      setDrafts([]);
+      setText(current => appendVoiceTranscript(current, transcript));
+    } catch (error) {
+      if (alive.current) Alert.alert('语音识别失败', error instanceof Error ? error.message : '请稍后重试，也可以直接输入文字。');
+    } finally {
+      voiceAbort.current = null;
+      if (alive.current) setVoicePhase('idle');
+    }
   }
   async function choose(source: 'image' | 'file' | 'camera') {
-    if (working || busy || pendingBatch.current) return;
+    if (working || busy || pendingBatch.current || voiceBusy) return;
     const remaining = ATTACHMENT_MAX_COUNT - attachments.length - files.filter(file => file.id === undefined).length;
     if (remaining <= 0) { Alert.alert('附件数量已达上限'); return; }
     setWorking(true);
@@ -78,7 +126,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
     finally { if (alive.current) setWorking(false); }
   }
   async function recognize() {
-    if (!token || working || busy) return;
+    if (!token || working || busy || voiceBusy) return;
     if (!text.trim() && !recognitionAttachments.length) { Alert.alert('请输入内容或添加文件'); return; }
     if (attachments.length + files.filter(file => file.id === undefined).length > ATTACHMENT_MAX_COUNT) { Alert.alert('附件数量已达上限', `最多添加 ${ATTACHMENT_MAX_COUNT} 个附件。`); return; }
     if (recognitionAttachments.reduce((sum, file) => sum + file.size_bytes, 0) > 7_500_000) { Alert.alert('文件过大', '用于识别的文件总大小不能超过 7.5 MB；附件仍可正常保存。'); return; }
@@ -232,20 +280,20 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
   const edited = editingIndex === null ? null : drafts[editingIndex];
   return <View style={s.card}>
     <View style={s.editor}>
-      <TextInput value={text} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !listening && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
+      <TextInput value={text} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !voiceBusy && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
       {recognitionAttachments.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.attachmentCards}>{recognitionAttachments.map(item => {
         const uri = isPendingAttachment(item) ? item.uri : files.find(file => file.id === item.id)?.picked.uri ?? item.url;
         return <View key={attachmentDraftKey(item)} style={s.attachmentCard}>
           {item.image && uri ? <Image source={{ uri }} style={s.attachmentCardImage} /> : <View style={s.attachmentCardIcon}><MaterialDesignIcons name={attachmentIconName(item.content_type, item.file_name)} size={26} color={themeTokens.textSecondaryMid} /></View>}
           <Text numberOfLines={1} style={s.attachmentCardName}>{item.file_name}</Text>
-          <Pressable disabled={working || busy || batchLocked} onPress={() => { if (!isPendingAttachment(item)) onRemove(item); const key = attachmentDraftKey(item); setFiles(current => current.filter(file => isPendingAttachment(item) ? attachmentDraftKey(file.pending) !== key : file.id !== item.id)); }} accessibilityRole="button" accessibilityLabel={`移除附件 ${item.file_name}`} hitSlop={6} style={s.attachmentCardRemove}><MaterialDesignIcons name="close" size={15} color={themeTokens.textDarkMuted} /></Pressable>
+          <Pressable disabled={working || busy || batchLocked || voiceBusy} onPress={() => { if (!isPendingAttachment(item)) onRemove(item); const key = attachmentDraftKey(item); setFiles(current => current.filter(file => isPendingAttachment(item) ? attachmentDraftKey(file.pending) !== key : file.id !== item.id)); }} accessibilityRole="button" accessibilityLabel={`移除附件 ${item.file_name}`} hitSlop={6} style={s.attachmentCardRemove}><MaterialDesignIcons name="close" size={15} color={themeTokens.textDarkMuted} /></Pressable>
         </View>;
       })}</ScrollView>}
       <View style={s.toolbar}><View style={s.actions}>
-        <Pressable onPress={() => void voice()} disabled={working || batchLocked} style={s.action} accessibilityRole="button" accessibilityLabel={listening ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={listening ? 'stop-circle-outline' : 'microphone-outline'} size={17} color={themeTokens.textDarkMuted} /><Text style={[s.actionText, listening && s.recording]}>{listening ? '停止' : '语音输入'}</Text></Pressable>
-        <Pressable onPress={() => setImageChoiceOpen(true)} disabled={working || busy || batchLocked} style={s.action} accessibilityRole="button" accessibilityLabel="拍照识别"><MaterialDesignIcons name="camera-outline" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>拍照</Text></Pressable>
-        <Pressable onPress={() => void choose('file')} disabled={working || busy || batchLocked} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>文件</Text></Pressable>
-      </View><Pressable onPress={() => void recognize()} disabled={working || busy || listening || batchLocked} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || listening || batchLocked) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
+        <Pressable onPress={() => void toggleVoice()} disabled={working || busy || batchLocked || voicePhase === 'transcribing'} style={s.action} accessibilityRole="button" accessibilityLabel={voicePhase === 'recording' ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={voicePhase === 'recording' ? 'stop-circle-outline' : 'microphone-outline'} size={17} color={voicePhase === 'recording' ? themeTokens.dangerMuted : themeTokens.textDarkMuted} /><Text style={[s.actionText, voicePhase === 'recording' && s.recording]}>{voicePhase === 'recording' ? '停止' : voicePhase === 'transcribing' ? '识别中…' : '语音输入'}</Text></Pressable>
+        <Pressable onPress={() => setImageChoiceOpen(true)} disabled={working || busy || batchLocked || voiceBusy} style={s.action} accessibilityRole="button" accessibilityLabel="拍照识别"><MaterialDesignIcons name="camera-outline" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>拍照</Text></Pressable>
+        <Pressable onPress={() => void choose('file')} disabled={working || busy || batchLocked || voiceBusy} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>文件</Text></Pressable>
+      </View><Pressable onPress={() => void recognize()} disabled={working || busy || voiceBusy || batchLocked} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || voiceBusy || batchLocked) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
     </View>
     {kind === 'todo' && drafts.map((draft, index) => {
       const fields = [['名称', draft.title], ['时间', draft.time], ['备注', draft.notes], ['地点', draft.place_name], ['详细地址', draft.address]].filter(([, value]) => !!value);

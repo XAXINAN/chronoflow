@@ -42,14 +42,15 @@ public class AttachmentCleanup {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime expired = now.minusSeconds(Math.max(1, graceSeconds));
         OffsetDateTime orphanCutoff = now.minusSeconds(Math.max(1, orphanHours) * 3600L);
+        int boundedBatch = Math.max(1, batch);
         List<AttachmentCleanupMapper.Task> tasks = transactions.execute(status -> {
-            mapper.queueExpiredIntents(expired);
-            mapper.deleteExpiredIntents(expired);
-            mapper.deleteCompletedIntents(expired);
-            for (String key : mapper.deleteOrphans(orphanCutoff, Math.max(1, batch))) {
+            mapper.queueExpiredIntents(expired, boundedBatch);
+            mapper.deleteExpiredIntents(expired, boundedBatch);
+            mapper.deleteCompletedIntents(expired, boundedBatch);
+            for (String key : mapper.deleteOrphans(orphanCutoff, boundedBatch)) {
                 if (key != null && !key.isBlank()) mapper.queueCleanupAt(key, now);
             }
-            return mapper.claimDue(Math.max(1, leaseSeconds), Math.max(1, batch));
+            return mapper.claimDue(Math.max(1, leaseSeconds), boundedBatch);
         });
         if (tasks == null || tasks.isEmpty()) return;
         for (var row : tasks) {

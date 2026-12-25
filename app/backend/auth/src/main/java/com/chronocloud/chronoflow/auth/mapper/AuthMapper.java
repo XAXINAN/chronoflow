@@ -47,9 +47,9 @@ public interface AuthMapper {
     void addPhoneFragments(@Param("userId") long userId, @Param("fragments") java.util.Set<String> fragments);
     @Update("UPDATE users SET age_confirmed_at=#{now}, legal_policy_version=#{policy}, legal_policy_accepted_at=#{now} WHERE id=#{userId}")
     void updateConsent(@Param("userId") long userId, @Param("policy") String policy, @Param("now") OffsetDateTime now);
-    /** Updates consent only when the accepted instant is not older than the stored one. */
+    /** Updates consent only when the accepted instant is strictly newer than the stored one. */
     @Update("UPDATE users SET legal_policy_version=#{policy}, legal_policy_accepted_at=#{accepted}, age_confirmed_at=#{accepted} "
-            + "WHERE id=#{userId} AND (legal_policy_accepted_at IS NULL OR legal_policy_accepted_at <= #{accepted})")
+            + "WHERE id=#{userId} AND (legal_policy_accepted_at IS NULL OR legal_policy_accepted_at < #{accepted})")
     int updateConsentIfNewer(@Param("userId") long userId, @Param("policy") String policy,
                              @Param("accepted") OffsetDateTime accepted);
     @Delete("DELETE FROM revoked_user_tokens WHERE expires_at < now()")

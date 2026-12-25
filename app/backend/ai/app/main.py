@@ -1,10 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.datastructures import MutableHeaders
 
 from .config import settings
-from .dependencies import SessionInvalidError, session_invalid_handler
-from .routers import quick_entry, system
+from .dependencies import ApiAuthError, auth_error_handler
+from .routers import quick_entry, system, voice
 
 
 class AiNoStoreMiddleware:
@@ -24,6 +25,16 @@ class AiNoStoreMiddleware:
         await self.app(scope, receive, send_no_store)
 
 
+async def unhandled_exception_handler(_request, _exception) -> JSONResponse:
+    # ServerErrorMiddleware is the outermost middleware, so its 500 responses never
+    # pass through AiNoStoreMiddleware; emit `no-store` here as well (TR-AI-01).
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal Server Error"},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="ChronoFlow AI API",
@@ -32,10 +43,12 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
-    app.add_exception_handler(SessionInvalidError, session_invalid_handler)
+    app.add_exception_handler(ApiAuthError, auth_error_handler)
+    app.add_exception_handler(Exception, unhandled_exception_handler)
 
     app.include_router(system.router)
     app.include_router(quick_entry.router)
+    app.include_router(voice.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

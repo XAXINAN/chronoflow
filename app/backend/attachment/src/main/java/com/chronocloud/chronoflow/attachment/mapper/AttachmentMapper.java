@@ -20,12 +20,16 @@ public interface AttachmentMapper {
             @Param("size") int size, @Param("expiry") OffsetDateTime expiry);
 
     @Select("SELECT id,object_key,file_name,content_type,expected_size,expires_at,completed_at "
-            + "FROM attachment_upload_intents WHERE id=#{id} AND user_id=#{user}")
+            + "FROM attachment_upload_intents WHERE id=#{id} AND user_id=#{user} AND completed_at IS NULL")
     List<Intent> findIntent(@Param("id") String id, @Param("user") long user);
 
     @Select("SELECT id,object_key,file_name,content_type,expected_size,expires_at,completed_at "
-            + "FROM attachment_upload_intents WHERE id=#{id} AND user_id=#{user} FOR UPDATE")
+            + "FROM attachment_upload_intents WHERE id=#{id} AND user_id=#{user} AND completed_at IS NULL FOR UPDATE")
     List<Intent> lockIntent(@Param("id") String id, @Param("user") long user);
+
+    @Select("SELECT count(*) FROM attachment_upload_intents "
+            + "WHERE id=#{id} AND user_id=#{user} AND completed_at IS NOT NULL")
+    int completedIntentCount(@Param("id") String id, @Param("user") long user);
 
     @Select("SELECT count(*) FROM attachment_upload_intents "
             + "WHERE user_id=#{user} AND completed_at IS NULL AND expires_at > now()")

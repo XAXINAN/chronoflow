@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   /** 静止态：正常文档流，保证内部 ScrollView 能正确测量。 */
   staticLayer: { flex: 1 },
   /** 动画态：两层叠放。 */
-  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  top: { backgroundColor: 'transparent' },
+  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: themeTokens.paper },
+  top: { backgroundColor: themeTokens.paper },
   dim: { backgroundColor: themeTokens.shadowBlack },
 });

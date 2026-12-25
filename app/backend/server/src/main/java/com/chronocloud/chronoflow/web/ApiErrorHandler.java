@@ -148,4 +148,10 @@ public class ApiErrorHandler {
     public ResponseEntity<Map<String, String>> duplicateKey(org.springframework.dao.DuplicateKeyException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("detail", "该记录已存在或与现有数据冲突"));
     }
+
+    /** Any other data-access failure is an infrastructure problem, not a 500; hide internals. */
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ResponseEntity<Map<String, String>> dataAccess(org.springframework.dao.DataAccessException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("detail", "数据库暂不可用，请稍后重试"));
+    }
 }

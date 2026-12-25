@@ -127,10 +127,9 @@ public class SmsOutboxService {
         // Provider exceptions may contain the recipient or request body. Never persist or log them.
         String error = truncate(failure.getClass().getSimpleName());
         if (row.attempts() >= maxAttempts) {
-            // 永久失败：删除验证码与发送冷却记录，用户可立即重新获取，且不会收到无法使用的验证码。
+            // 永久失败：删除验证码并释放发送冷却，但保留按 IP 的尝试计数，与认证同步发送路径一致。
             mapper.markFailed(id, error);
-            mapper.deleteChallenge(row.subjectKey());
-            mapper.deleteSends(row.subjectKey());
+            challenges.failSend(new VerificationChallengeService.Reservation(row.subjectKey(), "sms"));
             log.error("sms outbox {} permanently failed after {} attempts: {}", id, row.attempts(), error);
             return;
         }

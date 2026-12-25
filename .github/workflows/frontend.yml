@@ -2,11 +2,12 @@ name: frontend
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, develop]
     paths:
       - 'app/frontend/**'
       - 'app/scripts/**'
       - 'scripts/**'
+      - 'package.json'
       - 'infra/hangzhou/nginx.conf'
       - '.github/workflows/frontend.yml'
   pull_request:
@@ -14,16 +15,20 @@ on:
       - 'app/frontend/**'
       - 'app/scripts/**'
       - 'scripts/**'
+      - 'package.json'
       - 'infra/hangzhou/nginx.conf'
       - '.github/workflows/frontend.yml'
+
+permissions:
+  contents: read
 
 jobs:
   rules:
     name: Static rules
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a  # v4.2.0
         with:
           node-version: '22'
       # 与本地 npm run check:rules 共用同一入口，扫描范围（含 app/frontend/mobile/plugins）
@@ -38,8 +43,8 @@ jobs:
       run:
         working-directory: app/frontend/mobile
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a  # v4.2.0
         with:
           node-version: '22'
           cache: npm
@@ -61,8 +66,8 @@ jobs:
       run:
         working-directory: app/frontend/admin
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a  # v4.2.0
         with:
           node-version: '22'
           cache: npm
@@ -72,7 +77,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Upload console bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: admin-dist
           path: app/frontend/admin/dist
@@ -82,7 +87,7 @@ jobs:
     name: Nginx config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
       - name: Validate nginx.conf
         run: |
           mkdir -p /tmp/chronoflow-test-cert/live/chronocloud.top

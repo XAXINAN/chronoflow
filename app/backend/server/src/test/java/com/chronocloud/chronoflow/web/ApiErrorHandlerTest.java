@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class ApiErrorHandlerTest {
     private final ApiErrorHandler handler = new ApiErrorHandler();
@@ -40,5 +41,20 @@ class ApiErrorHandlerTest {
         var item = detail("active", boolean.class);
         assertEquals("bool_parsing", item.get("type"));
         assertEquals("输入应为 true 或 false", item.get("msg"));
+    }
+
+    @Test
+    void dataAccessFailuresMapToServiceUnavailableWithoutLeakingDetails() {
+        var exception = new org.springframework.dao.DataAccessResourceFailureException("sensitive db error");
+        ResponseEntity<Map<String, String>> response = handler.dataAccess(exception);
+        assertEquals(503, response.getStatusCode().value());
+        assertEquals("数据库暂不可用，请稍后重试", response.getBody().get("detail"));
+        assertFalse(response.getBody().containsKey("sensitive db error"));
+    }
+
+    @Test
+    void duplicateKeyStillMapsToConflict() {
+        var exception = new org.springframework.dao.DuplicateKeyException("dup");
+        assertEquals(409, handler.duplicateKey(exception).getStatusCode().value());
     }
 }

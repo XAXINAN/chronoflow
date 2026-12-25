@@ -1,6 +1,10 @@
-// 系统分享图片的载荷校验：只接受本地 file:// 图片，拒绝外部 URI 与非图片。
+// 系统分享图片的载荷校验：只接受本地 file:// 图片，拒绝外部 URI 与非图片；24 小时过期。
 import assert from 'node:assert/strict';
-import { parseSharedImagePayload } from '../src/shared/domain/sharedImage.ts';
+import {
+  SHARE_INTENT_MAX_AGE_MS,
+  isShareIntentExpired,
+  parseSharedImagePayload,
+} from '../src/shared/domain/sharedImage.ts';
 
 const valid = {
   uri: 'file:///data/user/0/com.chronocloud.chronoflow/cache/shared/shot.png',
@@ -24,6 +28,13 @@ assert.deepEqual(
   { ...valid, name: 'shot.png' },
 );
 
+// 接收时间透传；非数字忽略。
+assert.deepEqual(
+  parseSharedImagePayload(JSON.stringify({ ...valid, receivedAt: 1700000000000 })),
+  { ...valid, receivedAt: 1700000000000 },
+);
+assert.deepEqual(parseSharedImagePayload(JSON.stringify({ ...valid, receivedAt: 'bad' })), valid);
+
 const withRecognition = {
   ...valid,
   recognitionUri: 'file:///data/user/0/com.chronocloud.chronoflow/cache/shared/recognition-1.jpg',
@@ -36,4 +47,14 @@ assert.deepEqual(
   parseSharedImagePayload(JSON.stringify({ ...valid, recognitionUri: 'content://bad', recognitionMimeType: 'image/gif', recognitionSize: -1 })),
   valid,
 );
+
+// 24 小时过期：超过视为过期，等于边界未过期，无接收时间不判过期。
+const base = 1_000_000_000_000;
+assert.equal(SHARE_INTENT_MAX_AGE_MS, 24 * 60 * 60_000);
+assert.equal(isShareIntentExpired(base, base + SHARE_INTENT_MAX_AGE_MS), false);
+assert.equal(isShareIntentExpired(base, base + SHARE_INTENT_MAX_AGE_MS + 1), true);
+assert.equal(isShareIntentExpired(null), false);
+assert.equal(isShareIntentExpired(undefined), false);
+assert.equal(isShareIntentExpired(Number.NaN), false);
+
 console.log('shared image tests passed');

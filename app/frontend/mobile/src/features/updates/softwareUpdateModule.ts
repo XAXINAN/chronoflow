@@ -18,9 +18,21 @@ export async function updateStatus(): Promise<UpdateStatus> {
   return parseUpdateStatus(await native.status()) ?? emptyUpdateStatus;
 }
 
-export async function startUpdate(info: UpdateInfo, currentVersion: number) {
+/** 读取本机已安装 APK 的 SHA-256；读不到（非 Android 或原生缺失/失败）返回 null。 */
+export async function installedApkSha256(): Promise<string | null> {
+  if (!native || !native.installedApkSha256) return null;
+  try {
+    const value = await native.installedApkSha256();
+    return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function startUpdate(info: UpdateInfo, currentVersion: number, installedBaseSha256: string | null = null) {
   if (!native) throw new Error('当前安装包不支持此更新方式');
-  const delta = selectDelta(info.deltas, currentVersion, info.size_bytes);
+  const base = installedBaseSha256 ?? await installedApkSha256();
+  const delta = selectDelta(info.deltas, currentVersion, info.size_bytes, base);
   if (delta && native.startDelta) {
     try {
       await native.startDelta(info.download_url, info.sha256, info.size_bytes, delta.download_url, delta.sha256, delta.size_bytes, delta.base_sha256);

@@ -1,13 +1,20 @@
 name: chronoflow-mobile-api
 
 # 版本、镜像摘要与回滚流程见 docs/技术设计分析.md「镜像版本、摘要与回滚」。
-# AI_IMAGE / BUSINESS_IMAGE 应使用 scripts/build-release-images.sh 生成的不可变标签
-# （git SHA）或 @sha256 摘要，不要长期依赖下方的固定版本号默认值。
-
-# 默认按 digest 固定；没有 registry 访问的环境（例如杭州服务器无法连接
-# Docker Hub）可用 POSTGRES_IMAGE 指定已校验过的本地标签，并在发布记录中
-# 写明对应 digest：postgres:17-alpine 的本地镜像 ID 应与上面的 digest 一致。
-x-postgres-image: &postgres_image ${POSTGRES_IMAGE:-postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0}
+# 本文件是生产入口，fail-closed：AI_IMAGE / BUSINESS_IMAGE 必须由部署方显式提供
+# （来自 scripts/build-release-images.sh 生成的 @sha256 摘要或 git SHA 标签），
+# 未提供即报错，不会回落到本地可变标签，也没有 build 默认值（TR-ARCH-07）。
+# 本地构建镜像请使用 scripts/build-release-images.sh，或叠加 infra/hangzhou/compose.build.yaml：
+#   AI_IMAGE=chronoflow-ai:dev BUSINESS_IMAGE=chronoflow-business:dev \
+#     docker compose -f infra/hangzhou/compose.yaml -f infra/hangzhou/compose.build.yaml build
+#
+# 配置拆分（TR-SEC-06、设计文档 §13）：
+# - 插值变量：POSTGRES_PASSWORD、AI_DB_PASSWORD、APP_DB_PASSWORD 只由服务器上权限受限的
+#   .compose-secrets 经 --env-file 提供，用于 ${...} 插值（postgres 初始化、db-admin 服务）。
+# - 运行变量：server/ai 的 env_file（.env.hangzhou-mobile-api / .env.hangzhou-ai）只注入
+#   各自容器环境。POSTGRES_PASSWORD 绝不写入业务运行模板，也绝不进入业务进程环境。
+#   infra/hangzhou/check-server-env.sh 用于部署后断言 server 容器没有该变量。
+x-postgres-image: &postgres_image postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
 
 x-logging: &default_logging
   driver: json-file
@@ -35,13 +42,7 @@ services:
     restart: unless-stopped
 
   ai:
-    build:
-      context: ../../app/backend/ai
-      dockerfile: Dockerfile
-      args:
-        APP_VERSION: ${APP_VERSION:-1.0.0}
-        GIT_SHA: ${GIT_SHA:-unknown}
-    image: ${AI_IMAGE:-chronoflow-ai:1.0.0}
+    image: ${AI_IMAGE:?AI_IMAGE must be set (use scripts/build-release-images.sh manifest digest)}
     logging: *default_logging
     env_file:
       - ../.env.hangzhou-ai
@@ -60,6 +61,8 @@ services:
       - /etc/chronoflow/certs/fullchain.pem
       - --ssl-keyfile
       - /etc/chronoflow/certs/privkey.pem
+      - --timeout-graceful-shutdown
+      - "120"
     ports:
       - "127.0.0.1:18444:8443"
     volumes:
@@ -67,6 +70,9 @@ services:
       # 宿主机目录由 certbot 续期 deploy hook 生成（root:10001、640）：
       # 容器以 UID/GID 10001 运行，只能读取本目录（review items 5、25）。
       - ${AI_TLS_CERT_DIR:-/opt/chronoflow/certs/chronocloud.top}:/etc/chronoflow/certs:ro
+    # 模型超时 120s（QWEN_TIMEOUT_SECONDS），优雅停机宽限期必须更长，避免停止时
+    # 中断进行中的模型请求（review L-02）。
+    stop_grace_period: 150s
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,13 +89,7 @@ services:
     restart: unless-stopped
 
   server:
-    build:
-      context: ../../app/backend
-      dockerfile: server/Dockerfile
-      args:
-        APP_VERSION: ${APP_VERSION:-1.0.0}
-        GIT_SHA: ${GIT_SHA:-unknown}
-    image: ${BUSINESS_IMAGE:-chronoflow-business:1.0.0}
+    image: ${BUSINESS_IMAGE:?BUSINESS_IMAGE must be set (use scripts/build-release-images.sh manifest digest)}
     logging: *default_logging
     env_file:
       - ../.env.hangzhou-mobile-api

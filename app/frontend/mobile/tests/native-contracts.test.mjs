@@ -1,5 +1,8 @@
 // 原生桥接契约：返回值的结构/版本校验集中在 shared/native/contracts.ts。
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   EMPTY_TASK_BAR_DISPLAY_MODES,
   EMPTY_UPDATE_STATUS,
@@ -89,4 +92,14 @@ assert.deepEqual(EMPTY_UPDATE_STATUS, {
   hash: '',
   error: '',
 });
+
+// 更新桥接契约：本机 APK 摘要方法在 JS 契约与原生模块两端声明；
+// UpdateService 在 baseHash 不匹配时回退完整包。
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const contractsSource = readFileSync(path.join(root, 'src/shared/native/contracts.ts'), 'utf8');
+assert.match(contractsSource, /installedApkSha256\?\(\): Promise<string>;/);
+const updateModuleJava = readFileSync(path.join(root, 'native/update/UpdateModule.java'), 'utf8');
+assert.match(updateModuleJava, /installedApkSha256\(Promise promise\)/);
+const updateServiceJava = readFileSync(path.join(root, 'native/update/UpdateService.java'), 'utf8');
+assert.match(updateServiceJava, /r\.baseHash\.equals\(DeltaPatch\.digest\(base\)\)/);
 console.log('native contract tests passed');

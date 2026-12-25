@@ -30,8 +30,9 @@ class SmsLoginSessionTest {
         when(jwt.getTokenValue()).thenReturn("signed-token");
         when(encoder.encode(any())).thenReturn(jwt);
         var service = new AuthService(mapper, encoder, challenges, mock(SmsDeliveryService.class),
-                mock(EmailDeliveryService.class), versions, contacts, mock(PersonalPasswordService.class));
-        assertEquals("signed-token", service.verify(new OtpVerifyRequest("13800138000", "123456", true, "2026-01")).access_token());
+                mock(EmailDeliveryService.class), mock(SmsOutboxService.class), versions, contacts,
+                mock(PersonalPasswordService.class));
+        assertEquals("signed-token", service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.1")).access_token());
         var claim = ArgumentCaptor.forClass(JwtEncoderParameters.class);
         verify(encoder).encode(claim.capture());
         assertEquals(9L, ((Number) claim.getValue().getClaims().getClaim("ver")).longValue());
@@ -43,9 +44,9 @@ class SmsLoginSessionTest {
         var challenges = mock(VerificationChallengeService.class);
         doThrow(ApiException.unauthorized("invalid code")).when(challenges).verify(anyString(), anyString(), anyString());
         var service = new AuthService(mock(AuthMapper.class), mock(JwtEncoder.class), challenges,
-                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), versions,
-                mock(ContactData.class), mock(PersonalPasswordService.class));
-        assertThrows(ApiException.class, () -> service.verify(new OtpVerifyRequest("13800138000", "123456", true, "2026-01")));
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
+                versions, mock(ContactData.class), mock(PersonalPasswordService.class));
+        assertThrows(ApiException.class, () -> service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.1")));
         verifyNoInteractions(versions);
     }
 }

@@ -4,10 +4,12 @@ import { api } from '../../shared/services/api';
 
 export const ACCOUNT_PAGE_SIZE = 50;
 
-export type AccountListParams = { page: number; size: number; query: string };
+export type AccountStatusFilter = 'all' | 'active' | 'disabled';
 
-export async function listAccounts({ page, size, query }: AccountListParams): Promise<PageResponse<PlatformAccount>> {
-  const payload = await api.get<unknown>(`/platform/accounts?${pageQuery(page, size, { q: query.trim() })}`);
+export type AccountListParams = { page: number; size: number; query: string; status: AccountStatusFilter };
+
+export async function listAccounts({ page, size, query, status }: AccountListParams): Promise<PageResponse<PlatformAccount>> {
+  const payload = await api.get<unknown>(`/platform/accounts?${pageQuery(page, size, { q: query.trim(), status })}`);
   return readPage<PlatformAccount>(payload);
 }
 

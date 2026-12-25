@@ -1,3 +1,4 @@
 -r requirements.txt
 # FastAPI's test client requires httpx; it is not a runtime dependency.
-httpx>=0.28,<1
+# 版本由 requirements-test.lock 固定（带哈希），此处只声明精确版本、不声明范围。
+httpx==0.29.0

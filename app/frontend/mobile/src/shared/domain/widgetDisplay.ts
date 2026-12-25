@@ -2,6 +2,9 @@ import { addDays, dateKey } from './schedule';
 
 export type WidgetTimed = { at: string };
 
+/** 每类（日程/待办）最多显示的条数（TR-MOBILE-03）；超出由底栏「还有 N 项」提示。 */
+export const WIDGET_ROW_LIMIT = 3;
+
 /** 桌面组件的展示规则（TS/Android/iOS 共用同一语义，原生侧见 ChronoWidget.java）。 */
 export function formatWidgetTime(at: string): string {
   const date = new Date(at);

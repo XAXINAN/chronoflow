@@ -5,7 +5,7 @@
     "owner": "chronocloud",
     "scheme": "chronoflow",
     "icon": "./assets/icon.png",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "extra": {
@@ -37,10 +37,11 @@
         }
       ],
       [
-        "expo-speech-recognition",
+        "expo-audio",
         {
           "microphonePermission": "用于通过语音输入日程或待办。",
-          "speechRecognitionPermission": "用于将语音转换为文字，以便快速填写日程或待办。"
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
         }
       ],
       "./plugins/withChronoflowWidget.cjs",
@@ -92,7 +93,7 @@
     },
     "android": {
       "package": "com.chronocloud.chronoflow",
-      "versionCode": 7,
+      "versionCode": 8,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",

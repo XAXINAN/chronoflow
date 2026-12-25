@@ -5,9 +5,9 @@ import com.chronocloud.chronoflow.platform.model.PlatformRequests.ManagerRequest
 import com.chronocloud.chronoflow.platform.model.PlatformRequests.PlatformAdminStatusRequest;
 import com.chronocloud.chronoflow.platform.model.PlatformResponses.AdminResponse;
 import com.chronocloud.chronoflow.platform.model.PlatformResponses.AuditPageResponse;
+import com.chronocloud.chronoflow.platform.model.PlatformResponses.PageResponse;
 import com.chronocloud.chronoflow.platform.service.PlatformManagementService;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,8 +26,10 @@ public class PlatformManagementController {
     }
 
     @GetMapping("/platform/admins")
-    public List<AdminResponse> admins(@AuthenticationPrincipal AdminPrincipal admin) {
-        return service.admins(admin);
+    public PageResponse<AdminResponse> admins(@RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal AdminPrincipal admin) {
+        return service.adminsPage(page, size, admin);
     }
 
     @PostMapping("/platform/admins")
@@ -44,8 +46,10 @@ public class PlatformManagementController {
 
     @GetMapping("/platform/audit")
     public AuditPageResponse auditList(@RequestParam(required = false) String action,
+            @RequestParam(name = "target_type", required = false) String targetType,
+            @RequestParam(name = "target_id", required = false) String targetId,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "100") int size,
             @AuthenticationPrincipal AdminPrincipal admin) {
-        return service.auditList(action, page, size, admin);
+        return service.auditList(action, targetType, targetId, page, size, admin);
     }
 }

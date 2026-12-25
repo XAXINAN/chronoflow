@@ -25,4 +25,7 @@ LABEL org.opencontainers.image.title="chronoflow-business" \
       org.opencontainers.image.revision="${GIT_SHA}"
 USER 10001:10001
 EXPOSE 8081
+# 默认健康探针与 Compose healthcheck 一致（review L-02）。
+HEALTHCHECK --interval=20s --timeout=5s --retries=5 --start-period=40s \
+    CMD ["java", "-cp", "/app/healthcheck", "HealthCheck"]
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

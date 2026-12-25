@@ -87,10 +87,14 @@ export function parseTaskBarDisplayModes(value: unknown): TaskBarDisplayModes {
 }
 
 export interface CalendarNativeModule {
-  upsertEvent(payloadJson: string): Promise<unknown>;
-  replaceEventOccurrences(eventId: number, payloadJson: string): Promise<unknown>;
-  deleteEvent(eventId: number): Promise<boolean>;
-  clearAll(): Promise<boolean>;
+  /** 全量对账：按发生 key + 内容指纹对 accountId 的条目做增量创建/更新/删除。 */
+  reconcile(accountId: number, planJson: string): Promise<string>;
+  /** 单条日程对账：更新/创建该日程的发生，删除该日程已不存在的发生。 */
+  reconcileEvent(accountId: number, eventId: number, occurrencesJson: string): Promise<boolean>;
+  /** 删除一条日程的全部发生。 */
+  deleteEvent(accountId: number, eventId: number): Promise<boolean>;
+  /** 删除专用本地日历并清空全部映射（关闭同步/登出/切号/撤回同意）。 */
+  deleteCalendar(): Promise<boolean>;
   diagnostics(): Promise<string>;
   getMappedKeys(): Promise<string>;
   removeLegacyEvents?(calendarId: string, idsJson: string): Promise<boolean>;
@@ -200,6 +204,7 @@ export function parseUpdateStatus(value: unknown): UpdateStatus | null {
 export interface UpdaterNativeModule {
   start(url: string, hash: string, size: number): Promise<void>;
   startDelta?(url: string, hash: string, size: number, deltaUrl: string, deltaHash: string, deltaSize: number, baseHash: string): Promise<void>;
+  installedApkSha256?(): Promise<string>;
   pause(): Promise<void>;
   status(): Promise<unknown>;
   install(hash: string, size: number): Promise<'permission' | 'opened'>;

@@ -17,21 +17,24 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.json.JSONObject;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * 单向导出：把时纪流的日程写进手机自带的日历。
+ * 单向导出：把时纪流的个人日程写进应用专用的本地日历「时纪流」。
  *
- * 只写入我们自己创建的事件：事件 id 与系统日历 id 的对应关系存在本机，
- * 修改/删除都按这个映射走，不会碰用户在系统日历里自己记的东西。
- * 写入目标是系统里的主日历（没有主日历时选第一个可写日历）。
+ * 只写入我们自己创建的专用日历：发生 key（eventId@startMillis）→ {系统事件 id, 内容指纹}
+ * 的映射按 accountId 分区存在本机，每次同步按 key + 指纹做增量创建/更新/删除；
+ * 关闭同步 / 登出 / 切号 / 撤回同意时删除专用日历，不触碰用户其他日历。
  */
 public class CalendarSyncModule extends ReactContextBaseJavaModule {
 
   private static final String PREFS = "chronoflow_calendar_sync";
   private static final String KEY_CALENDAR_ID = "calendar_id";
-  private static final String KEY_EVENT_PREFIX = "event_";
+  private static final String CALENDAR_NAME = "时纪流";
+  private static final String ACCOUNT_NAME = "时纪流";
+  private static final String PREFIX_ID = "id_";
+  private static final String PREFIX_FP = "fp_";
   private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
   private final ReactApplicationContext reactContext;
@@ -50,122 +53,147 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }
 
-  private static String mappingKey(long eventId) {
-    return KEY_EVENT_PREFIX + eventId;
+  private static String idKey(long accountId, String key) {
+    return PREFIX_ID + accountId + "_" + key;
   }
 
-  /** 写入或更新一条日程；返回系统日历里的事件 id。 */
+  private static String fpKey(long accountId, String key) {
+    return PREFIX_FP + accountId + "_" + key;
+  }
+
+  private static long parseLongSafe(String value) {
+    try {
+      return Long.parseLong(value);
+    } catch (NumberFormatException ignored) {
+      return -1L;
+    }
+  }
+
+  /** 全量对账：按发生 key + 内容指纹对 accountId 的条目做增量创建/更新/删除。 */
   @ReactMethod
-  public void upsertEvent(String payloadJson, Promise promise) {
+  public void reconcile(double rawAccountId, String planJson, Promise promise) {
     WORKER.execute(() -> {
       try {
-        JSONObject payload = new JSONObject(payloadJson);
-        long eventId = payload.getLong("eventId");
-        long calendarId = resolveCalendarId();
-        if (calendarId <= 0) {
-          promise.reject("E_CALENDAR_NONE", "手机里没有可写入的日历");
-          return;
+        long accountId = (long) rawAccountId;
+        if (accountId <= 0 || accountId != rawAccountId) throw new IllegalArgumentException("无效账号编号");
+        JSONArray entries = new JSONArray(planJson);
+        long calendarId = ensureDedicatedCalendar();
+        if (calendarId <= 0) throw new IllegalStateException("无法创建专用日历");
+        SharedPreferences p = prefs(reactContext);
+        Set<String> desired = new LinkedHashSet<>();
+        for (int i = 0; i < entries.length(); i++) {
+          JSONObject item = entries.getJSONObject(i);
+          String key = item.getString("key");
+          if (item.getLong("eventId") <= 0) throw new IllegalArgumentException("无效日程编号");
+          if (!desired.add(key)) throw new IllegalArgumentException("日程时间重复");
+          writeEntry(p, accountId, key, item, calendarId);
         }
-        ContentValues values = buildValues(payload, calendarId);
-        long existing = prefs(reactContext).getLong(mappingKey(eventId), -1L);
-        long systemId = -1L;
-        if (existing > 0) {
-          Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing);
-          int updated = reactContext.getContentResolver().update(uri, values, null, null);
-          if (updated > 0) {
-            systemId = existing;
-          }
-        }
-        if (systemId <= 0) {
-          Uri uri = reactContext.getContentResolver().insert(
-              CalendarContract.Events.CONTENT_URI,
-              values
-          );
-          String segment = uri == null ? null : uri.getLastPathSegment();
-          if (segment != null) {
-            try {
-              systemId = Long.parseLong(segment);
-            } catch (NumberFormatException ignored) {
-              systemId = -1L;
-            }
-          }
-        }
-        if (systemId <= 0) {
-          promise.reject("E_CALENDAR_WRITE", "系统日历没有接受这条日程");
-          return;
-        }
-        prefs(reactContext).edit()
-            .putLong(KEY_CALENDAR_ID, calendarId)
-            .putLong(mappingKey(eventId), systemId)
-            .apply();
-        promise.resolve((double) systemId);
+        deleteStaleKeys(p, accountId, desired);
+        promise.resolve("true");
       } catch (Exception error) {
-        promise.reject("E_CALENDAR_WRITE", error.getMessage() != null ? error.getMessage() : "写入系统日历失败", error);
+        promise.reject("E_CALENDAR_WRITE", error.getMessage() != null ? error.getMessage() : "同步系统日历失败", error);
       }
     });
   }
 
+  /** 单条日程对账：更新/创建该日程的发生，删除该日程已不存在的发生。 */
   @ReactMethod
-  public void replaceEventOccurrences(double rawId, String payloadJson, Promise promise) {
+  public void reconcileEvent(double rawAccountId, double rawEventId, String occurrencesJson, Promise promise) {
     WORKER.execute(() -> {
       try {
-        long eventId = (long) rawId;
-        if (eventId <= 0 || eventId != rawId) throw new IllegalArgumentException("无效日程编号");
-        JSONArray items = new JSONArray(payloadJson);
-        if (items.length() > 500) throw new IllegalArgumentException("日程次数过多");
-        long calendarId = resolveCalendarId();
-        if (calendarId <= 0) throw new IllegalStateException("手机里没有可写入的日历");
-        String base = mappingKey(eventId);
+        long accountId = (long) rawAccountId;
+        long eventId = (long) rawEventId;
+        if (accountId <= 0 || accountId != rawAccountId) throw new IllegalArgumentException("无效账号编号");
+        if (eventId <= 0 || eventId != rawEventId) throw new IllegalArgumentException("无效日程编号");
+        JSONArray items = new JSONArray(occurrencesJson);
+        long calendarId = ensureDedicatedCalendar();
+        if (calendarId <= 0) throw new IllegalStateException("无法创建专用日历");
+        SharedPreferences p = prefs(reactContext);
         Set<String> desired = new LinkedHashSet<>();
         for (int i = 0; i < items.length(); i++) {
           JSONObject item = items.getJSONObject(i);
           if (item.getLong("eventId") != eventId) throw new IllegalArgumentException("日程编号不匹配");
-          String key = base + "@" + item.getLong("startMillis");
+          String key = item.getString("key");
           if (!desired.add(key)) throw new IllegalArgumentException("日程时间重复");
-          ContentValues values = buildValues(item, calendarId);
-          long existing = prefs(reactContext).getLong(key, -1L);
-          long systemId = -1L;
-          if (existing > 0 && reactContext.getContentResolver().update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing), values, null, null) > 0) systemId = existing;
-          if (systemId <= 0) {
-            Uri uri = reactContext.getContentResolver().insert(CalendarContract.Events.CONTENT_URI, values);
-            if (uri == null) throw new IllegalStateException("系统日历没有接受这条日程");
-            systemId = ContentUris.parseId(uri);
-          }
-          if (!prefs(reactContext).edit().putLong(key, systemId).putLong(KEY_CALENDAR_ID, calendarId).commit()) throw new IllegalStateException("保存日历映射失败");
+          writeEntry(p, accountId, key, item, calendarId);
         }
-        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
-          String key = entry.getKey();
-          if ((key.equals(base) || key.startsWith(base + "@")) && !desired.contains(key) && entry.getValue() instanceof Long) {
-            long id = (Long) entry.getValue();
-            if (id > 0) reactContext.getContentResolver().delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null);
-            prefs(reactContext).edit().remove(key).commit();
-          }
-        }
+        deleteStaleKeys(p, accountId, desired, eventId);
         promise.resolve(true);
       } catch (Exception error) {
-        promise.reject("E_CALENDAR_WRITE", error.getMessage(), error);
+        promise.reject("E_CALENDAR_WRITE", error.getMessage() != null ? error.getMessage() : "同步系统日历失败", error);
       }
     });
   }
 
-  /** 删除一条我们导出过的日程；系统里已不存在时也当作成功。 */
+  /** 删除一条日程的全部发生。 */
   @ReactMethod
-  public void deleteEvent(double eventId, Promise promise) {
+  public void deleteEvent(double rawAccountId, double rawEventId, Promise promise) {
     WORKER.execute(() -> {
       try {
-        long id = (long) eventId;
-        String base = mappingKey(id);
-        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
-          String key = entry.getKey();
-          if ((key.equals(base) || key.startsWith(base + "@")) && entry.getValue() instanceof Long) {
-            long systemId = (Long) entry.getValue();
-            if (systemId > 0) reactContext.getContentResolver().delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId), null, null);
-            prefs(reactContext).edit().remove(key).commit();
-          }
-        }
+        long accountId = (long) rawAccountId;
+        long eventId = (long) rawEventId;
+        if (accountId <= 0 || accountId != rawAccountId) throw new IllegalArgumentException("无效账号编号");
+        if (eventId <= 0 || eventId != rawEventId) throw new IllegalArgumentException("无效日程编号");
+        deleteStaleKeys(prefs(reactContext), accountId, new LinkedHashSet<>(), eventId);
         promise.resolve(true);
       } catch (Exception error) {
         promise.reject("E_CALENDAR_DELETE", error.getMessage() != null ? error.getMessage() : "删除系统日历日程失败", error);
+      }
+    });
+  }
+
+  /** 关闭同步 / 登出 / 切号 / 撤回同意：删除专用本地日历并清空全部映射。 */
+  @ReactMethod
+  public void deleteCalendar(Promise promise) {
+    WORKER.execute(() -> {
+      try {
+        long calendarId = prefs(reactContext).getLong(KEY_CALENDAR_ID, -1L);
+        if (calendarId > 0) {
+          reactContext.getContentResolver().delete(
+              ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId), null, null);
+        }
+        prefs(reactContext).edit().clear().apply();
+        promise.resolve(true);
+      } catch (Exception error) {
+        promise.reject("E_CALENDAR_CLEAR", error.getMessage() != null ? error.getMessage() : "清理系统日历失败", error);
+      }
+    });
+  }
+
+  /** 诊断用：权限状态 + 专用日历是否存在。 */
+  @ReactMethod
+  public void diagnostics(Promise promise) {
+    try {
+      int read = reactContext.checkSelfPermission(Manifest.permission.READ_CALENDAR);
+      int write = reactContext.checkSelfPermission(Manifest.permission.WRITE_CALENDAR);
+      long calendarId = findDedicatedCalendarId();
+      JSONObject result = new JSONObject();
+      result.put("readGranted", read == android.content.pm.PackageManager.PERMISSION_GRANTED);
+      result.put("writeGranted", write == android.content.pm.PackageManager.PERMISSION_GRANTED);
+      result.put("calendarId", calendarId);
+      promise.resolve(result.toString());
+    } catch (Exception error) {
+      promise.reject("E_CALENDAR_DIAG", error.getMessage() != null ? error.getMessage() : "读取日历状态失败", error);
+    }
+  }
+
+  /** Return only app-owned mapping keys (occurrence keys across accounts). */
+  @ReactMethod
+  public void getMappedKeys(Promise promise) {
+    WORKER.execute(() -> {
+      try {
+        JSONArray keys = new JSONArray();
+        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
+          String key = entry.getKey();
+          if (key.startsWith(PREFIX_ID) && entry.getValue() instanceof String && !((String) entry.getValue()).isEmpty()) {
+            String rest = key.substring(PREFIX_ID.length());
+            int sep = rest.indexOf('_');
+            if (sep > 0) keys.put(rest.substring(sep + 1));
+          }
+        }
+        promise.resolve(keys.toString());
+      } catch (Exception error) {
+        promise.reject("E_CALENDAR_MAPPING", "读取日历映射失败", error);
       }
     });
   }
@@ -191,122 +219,94 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
     });
   }
 
-  /** Return only app-owned mapping keys for upgrading existing sync selections. */
-  @ReactMethod
-  public void getMappedKeys(Promise promise) {
-    WORKER.execute(() -> {
-      try {
-        JSONArray keys = new JSONArray();
-        for (Map.Entry<String, ?> entry : prefs(reactContext).getAll().entrySet()) {
-          if (entry.getKey().startsWith(KEY_EVENT_PREFIX) && entry.getValue() instanceof Long && ((Long) entry.getValue()) > 0) {
-            keys.put(entry.getKey().substring(KEY_EVENT_PREFIX.length()));
-          }
-        }
-        promise.resolve(keys.toString());
-      } catch (Exception error) { promise.reject("E_CALENDAR_MAPPING", "读取日历映射失败", error); }
-    });
+  private void writeEntry(SharedPreferences p, long accountId, String key, JSONObject item, long calendarId) throws Exception {
+    String fingerprint = item.getString("fingerprint");
+    String existingId = p.getString(idKey(accountId, key), "");
+    String existingFp = p.getString(fpKey(accountId, key), "");
+    ContentValues values = buildValues(item, calendarId);
+    long systemId = -1L;
+    if (!existingId.isEmpty() && fingerprint.equals(existingFp)) {
+      // 内容未变化：跳过写入。
+      systemId = parseLongSafe(existingId);
+    } else if (!existingId.isEmpty()) {
+      long parsed = parseLongSafe(existingId);
+      int updated = reactContext.getContentResolver().update(
+          ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, parsed), values, null, null);
+      if (updated > 0) systemId = parsed;
+    }
+    if (systemId <= 0) {
+      Uri uri = reactContext.getContentResolver().insert(CalendarContract.Events.CONTENT_URI, values);
+      if (uri == null) throw new IllegalStateException("系统日历没有接受这条日程");
+      systemId = ContentUris.parseId(uri);
+    }
+    p.edit().putString(idKey(accountId, key), String.valueOf(systemId))
+        .putString(fpKey(accountId, key), fingerprint)
+        .putLong(KEY_CALENDAR_ID, calendarId)
+        .commit();
   }
 
-  /** 关闭同步时清掉所有由时纪流写入的事件。 */
-  @ReactMethod
-  public void clearAll(Promise promise) {
-    WORKER.execute(() -> {
-      try {
-        Map<String, ?> all = prefs(reactContext).getAll();
-        for (Map.Entry<String, ?> entry : all.entrySet()) {
-          if (!entry.getKey().startsWith(KEY_EVENT_PREFIX)) {
-            continue;
-          }
-          Object value = entry.getValue();
-          if (!(value instanceof Long)) {
-            continue;
-          }
-          long systemId = (Long) value;
-          if (systemId > 0) {
-            Uri uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId);
-            reactContext.getContentResolver().delete(uri, null, null);
-          }
-        }
-        prefs(reactContext).edit().clear().apply();
-        promise.resolve(true);
-      } catch (Exception error) {
-        promise.reject("E_CALENDAR_CLEAR", error.getMessage() != null ? error.getMessage() : "清理系统日历失败", error);
+  private void deleteStaleKeys(SharedPreferences p, long accountId, Set<String> desired) {
+    deleteStaleKeys(p, accountId, desired, -1L);
+  }
+
+  private void deleteStaleKeys(SharedPreferences p, long accountId, Set<String> desired, long eventId) {
+    String idPrefix = PREFIX_ID + accountId + "_";
+    String eventPrefix = eventId > 0 ? (idPrefix + eventId + "@") : null;
+    for (Map.Entry<String, ?> entry : p.getAll().entrySet()) {
+      String k = entry.getKey();
+      if (!k.startsWith(idPrefix) || !(entry.getValue() instanceof String)) continue;
+      if (eventPrefix != null && !k.startsWith(eventPrefix)) continue;
+      String key = k.substring(idPrefix.length());
+      if (desired.contains(key)) continue;
+      long systemId = parseLongSafe((String) entry.getValue());
+      if (systemId > 0) {
+        reactContext.getContentResolver().delete(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, systemId), null, null);
       }
-    });
-  }
-
-  /** 诊断用：当前能不能写系统日历。 */
-  @ReactMethod
-  public void diagnostics(Promise promise) {
-    try {
-      int read = reactContext.checkSelfPermission(Manifest.permission.READ_CALENDAR);
-      int write = reactContext.checkSelfPermission(Manifest.permission.WRITE_CALENDAR);
-      long calendarId = resolveCalendarId();
-      JSONObject result = new JSONObject();
-      result.put("readGranted", read == android.content.pm.PackageManager.PERMISSION_GRANTED);
-      result.put("writeGranted", write == android.content.pm.PackageManager.PERMISSION_GRANTED);
-      result.put("calendarId", calendarId);
-      promise.resolve(result.toString());
-    } catch (Exception error) {
-      promise.reject("E_CALENDAR_DIAG", error.getMessage() != null ? error.getMessage() : "读取日历状态失败", error);
+      p.edit().remove(k).remove(fpKey(accountId, key)).commit();
     }
   }
 
-  private long resolveCalendarId() {
+  private long findDedicatedCalendarId() {
     long cached = prefs(reactContext).getLong(KEY_CALENDAR_ID, -1L);
-    if (cached > 0 && calendarExists(cached)) {
-      return cached;
-    }
-    String[] projection = new String[] {
-        CalendarContract.Calendars._ID,
-        CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
-        CalendarContract.Calendars.IS_PRIMARY,
-        CalendarContract.Calendars.VISIBLE,
-    };
-    long fallback = -1L;
-    long visibleFallback = -1L;
-    long primary = -1L;
-    // 不按 VISIBLE 过滤：有的机型把「主日历」标成不可见但依然可写，
-    // 过滤掉会误报「手机里没有可写入的日历」。优先主日历，其次可见的，最后任意可写的。
+    if (cached > 0 && calendarExists(cached)) return cached;
     Cursor cursor = reactContext.getContentResolver().query(
         CalendarContract.Calendars.CONTENT_URI,
-        projection,
-        null,
-        null,
-        null
-    );
+        new String[] { CalendarContract.Calendars._ID },
+        CalendarContract.Calendars.CALENDAR_DISPLAY_NAME + " = ?",
+        new String[] { CALENDAR_NAME },
+        null);
+    long existing = -1L;
     if (cursor != null) {
       try {
-        while (cursor.moveToNext()) {
-          long id = cursor.getLong(0);
-          int access = cursor.getInt(1);
-          boolean isPrimary = cursor.getInt(2) == 1;
-          boolean visible = cursor.getInt(3) == 1;
-          if (access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) {
-            continue;
-          }
-          if (fallback <= 0) {
-            fallback = id;
-          }
-          if (visible && visibleFallback <= 0) {
-            visibleFallback = id;
-          }
-          if (isPrimary) {
-            primary = id;
-            break;
-          }
-        }
+        if (cursor.moveToFirst()) existing = cursor.getLong(0);
       } finally {
         cursor.close();
       }
     }
-    if (primary > 0) {
-      return primary;
+    if (existing > 0) {
+      prefs(reactContext).edit().putLong(KEY_CALENDAR_ID, existing).apply();
     }
-    if (visibleFallback > 0) {
-      return visibleFallback;
-    }
-    return fallback;
+    return existing;
+  }
+
+  private long ensureDedicatedCalendar() {
+    long existing = findDedicatedCalendarId();
+    if (existing > 0) return existing;
+    ContentValues values = new ContentValues();
+    values.put(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT_NAME);
+    values.put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL);
+    values.put(CalendarContract.Calendars.NAME, CALENDAR_NAME);
+    values.put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CALENDAR_NAME);
+    values.put(CalendarContract.Calendars.CALENDAR_COLOR, 0xFF2E7D32);
+    values.put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER);
+    values.put(CalendarContract.Calendars.OWNER_ACCOUNT, ACCOUNT_NAME);
+    values.put(CalendarContract.Calendars.VISIBLE, 1);
+    values.put(CalendarContract.Calendars.SYNC_EVENTS, 1);
+    Uri uri = reactContext.getContentResolver().insert(CalendarContract.Calendars.CONTENT_URI, values);
+    long id = uri == null ? -1L : ContentUris.parseId(uri);
+    if (id > 0) prefs(reactContext).edit().putLong(KEY_CALENDAR_ID, id).apply();
+    return id;
   }
 
   private boolean calendarExists(long calendarId) {
@@ -318,9 +318,7 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
         null,
         null
     );
-    if (cursor == null) {
-      return false;
-    }
+    if (cursor == null) return false;
     try {
       return cursor.moveToFirst();
     } finally {
@@ -331,17 +329,11 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
   private ContentValues buildValues(JSONObject payload, long calendarId) throws Exception {
     long start = payload.getLong("startMillis");
     long end = payload.getLong("endMillis");
-    boolean allDay = payload.optBoolean("allDay", false);
-    String rawRrule = payload.optString("rrule", "");
-    String rrule = rawRrule.trim().isEmpty() ? null : rawRrule;
-    long durationSeconds = Math.max(0L, (end - start) / 1000L);
 
     Set<String> locationParts = new LinkedHashSet<>();
     for (String field : new String[] { "locationName", "locationDetail", "locationAddress" }) {
       String value = payload.optString(field, "").trim();
-      if (!value.isEmpty()) {
-        locationParts.add(value);
-      }
+      if (!value.isEmpty()) locationParts.add(value);
     }
     String location = String.join(" · ", locationParts);
     String note = payload.optString("description", "");
@@ -351,37 +343,21 @@ public class CalendarSyncModule extends ReactContextBaseJavaModule {
     values.put(CalendarContract.Events.CALENDAR_ID, calendarId);
     values.put(CalendarContract.Events.TITLE, payload.getString("title"));
     values.put(CalendarContract.Events.DESCRIPTION, description);
-    // 编辑时地点可能被清空：显式写 null，避免旧地点留在系统日历里。
     if (!location.isEmpty()) {
       values.put(CalendarContract.Events.EVENT_LOCATION, location);
     } else {
       values.putNull(CalendarContract.Events.EVENT_LOCATION);
     }
-    // 全天事件必须按 UTC 零点落库；否则华为 / OPPO 日历可能整体偏一天。
-    String timezone = allDay ? "UTC" : payload.optString("timezone", "Asia/Shanghai");
+    String timezone = payload.optString("timezone", "Asia/Shanghai");
     values.put(CalendarContract.Events.DTSTART, start);
     values.put(CalendarContract.Events.EVENT_TIMEZONE, timezone);
     values.put(CalendarContract.Events.EVENT_END_TIMEZONE, timezone);
-    values.put(CalendarContract.Events.ALL_DAY, allDay ? 1 : 0);
+    values.put(CalendarContract.Events.ALL_DAY, 0);
     values.put(CalendarContract.Events.HAS_ALARM, 0);
     values.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED);
-    if (rrule != null) {
-      // 重复日程用 DURATION 表示每次多久，系统日历不接受 DTEND + RRULE 的组合。
-      values.put(CalendarContract.Events.RRULE, rrule);
-      if (allDay) {
-        long durationDays = Math.max(1L, (end - start) / 86_400_000L);
-        values.put(CalendarContract.Events.DURATION, "P" + durationDays + "D");
-      } else {
-        values.put(CalendarContract.Events.DURATION, "PT" + durationSeconds + "S");
-      }
-      values.putNull(CalendarContract.Events.DTEND);
-    } else {
-      // 从「重复」改回「不重复」时，必须把旧的 RRULE / DURATION 清掉，
-      // 否则系统日历仍然按老规则展开。
-      values.putNull(CalendarContract.Events.RRULE);
-      values.putNull(CalendarContract.Events.DURATION);
-      values.put(CalendarContract.Events.DTEND, end);
-    }
+    values.putNull(CalendarContract.Events.RRULE);
+    values.putNull(CalendarContract.Events.DURATION);
+    values.put(CalendarContract.Events.DTEND, end);
     return values;
   }
 }

@@ -4,14 +4,15 @@ import { RequestGate } from '../../shared/domain/requestGeneration';
 import { validateActionReason } from '../../shared/domain/validation';
 import { usePagedQuery } from '../../shared/hooks/usePagedQuery';
 import type { PlatformAccount, PlatformAccountDetail } from '../../shared/models/api';
-import { ACCOUNT_PAGE_SIZE, changeAccountStatus, getAccountDetail, listAccounts } from './api';
+import { ACCOUNT_PAGE_SIZE, changeAccountStatus, getAccountDetail, listAccounts, type AccountStatusFilter } from './api';
 
 /** Coordinates account queries and mutations; the workspace renders the returned state. */
 export function usePlatformAccounts() {
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('all');
   const { items, total, page, setPage, pageSize, loading, error, setError, reload } = usePagedQuery<PlatformAccount>(
-    (nextPage, size) => listAccounts({ page: nextPage, size, query }),
-    { pageSize: ACCOUNT_PAGE_SIZE },
+    (nextPage, size) => listAccounts({ page: nextPage, size, query, status: statusFilter }),
+    { pageSize: ACCOUNT_PAGE_SIZE, queryKey: statusFilter },
   );
   const [detail, setDetail] = useState<PlatformAccountDetail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,5 +65,5 @@ export function usePlatformAccounts() {
     }
   }
 
-  return { items, page, setPage, pageSize, total, query, setQuery, loading, error, setError, detail, closeDetail, busy, reload, open, setStatus };
+  return { items, page, setPage, pageSize, total, query, setQuery, statusFilter, setStatusFilter, loading, error, setError, detail, closeDetail, busy, reload, open, setStatus };
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AdminApiError, api, setSessionInvalidHandler, setTokenProvider } from '../shared/services/api';
-import { sessionInvalidMessage } from '../shared/domain/session';
-import type { AdminMe, LoginResult } from '../shared/models/api';
+import { AdminApiError, setSessionInvalidHandler, setTokenProvider } from '../../shared/services/api';
+import { sessionInvalidMessage } from '../../shared/domain/session';
+import type { AdminMe } from '../../shared/models/api';
+import { getMe, login as requestLogin, logout as requestLogout } from './api';
 
 const TOKEN_KEY = 'chronoflow-admin-token';
 
@@ -33,7 +34,7 @@ export function useAdminSession() {
     if (!token) { setMe(null); return; }
     let active = true;
     setLoading(true);
-    const profile = api.get<AdminMe>('/admin/me', token);
+    const profile = getMe(token);
     profile.then(result => { if (active && sessionStorage.getItem(TOKEN_KEY) === token) setMe(result); })
       .catch(err => {
         if (!active || sessionStorage.getItem(TOKEN_KEY) !== token) return;
@@ -54,11 +55,10 @@ export function useAdminSession() {
   }
   async function logout() {
     const previousToken = token;
-    const endpoint = '/admin/logout';
     clearSession();
     if (!previousToken) return;
     try {
-      await api.post(endpoint, undefined, previousToken);
+      await requestLogout(previousToken);
     } catch {
       if (!sessionStorage.getItem(TOKEN_KEY)) setError('本地已退出；服务端会话可能在令牌到期前仍有效。');
     }
@@ -69,7 +69,7 @@ export function useAdminSession() {
     loginPending.current = true;
     setLoading(true); setError('');
     try {
-      const result = await api.post<LoginResult>('/admin/login', { username: username.trim(), password }, '');
+      const result = await requestLogin(username.trim(), password);
       sessionStorage.setItem(TOKEN_KEY, result.access_token);
       setPassword(''); setToken(result.access_token);
     } catch (err) { setError(err instanceof Error ? err.message : '登录失败'); }

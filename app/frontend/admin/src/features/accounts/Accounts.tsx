@@ -3,12 +3,13 @@ import { Modal } from '../../shared/components/modal';
 import { EmptyOrError, ErrorBar, Pagination, StatusPill } from '../../shared/components/shell';
 import { actionLabel, formatTime } from '../../shared/domain/presentation';
 import type { PlatformAccount } from '../../shared/models/api';
+import type { AccountStatusFilter } from './api';
 import { usePlatformAccounts } from './usePlatformAccounts';
 
 // ---------------- 个人账户 ----------------
 
 export function Accounts() {
-  const { items, page, setPage, pageSize, total, query, setQuery, loading, error, setError, detail, closeDetail, busy, reload, open, setStatus } = usePlatformAccounts();
+  const { items, page, setPage, pageSize, total, query, setQuery, statusFilter, setStatusFilter, loading, error, setError, detail, closeDetail, busy, reload, open, setStatus } = usePlatformAccounts();
   const { confirm, confirmNode } = useConfirmDialog();
 
   async function toggle(account: PlatformAccount) {
@@ -32,7 +33,15 @@ export function Accounts() {
     <section className="panel">
       <div className="panel-head">
         <div><h2>注册账号</h2></div>
-        <div className="filters"><div className="search-box"><input value={query} onChange={e => setQuery(e.target.value)} aria-label="搜索时纪号、用户 ID 或手机号" placeholder="时纪号 / 手机号 / 用户 ID" onKeyDown={e => e.key === 'Enter' && (page === 1 ? void reload() : setPage(1))} /></div><button className="button ghost" onClick={() => page === 1 ? void reload() : setPage(1)}>搜索</button></div>
+        <div className="filters">
+          <div className="search-box"><input value={query} onChange={e => setQuery(e.target.value)} aria-label="搜索时纪号、用户 ID 或手机号" placeholder="时纪号 / 手机号 / 用户 ID" onKeyDown={e => e.key === 'Enter' && (page === 1 ? void reload() : setPage(1))} /></div>
+          <select className="inline-select" value={statusFilter} onChange={e => { setPage(1); setStatusFilter(e.target.value as AccountStatusFilter); }}>
+            <option value="all">全部状态</option>
+            <option value="active">可登录</option>
+            <option value="disabled">已限制</option>
+          </select>
+          <button className="button ghost" onClick={() => page === 1 ? void reload() : setPage(1)}>搜索</button>
+        </div>
       </div>
       {loading ? <div className="loading">加载中…</div> : <EmptyOrError error={error} empty={items.length === 0} emptyText="没有匹配的账号">
         <div className="table-wrap"><table>

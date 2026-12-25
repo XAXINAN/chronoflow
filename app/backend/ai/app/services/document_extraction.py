@@ -16,6 +16,10 @@ from ..schemas.quick_entry import InputFile
 
 OFFICE_EXTENSIONS = {'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'}
 
+# Single page cap shared by text extraction and page rendering (TR-AI-02): a PDF
+# with more pages than this is rejected up front instead of silently truncating.
+MAX_PDF_PAGES = 30
+
 
 class DocumentExtractionError(Exception):
     """A single uploaded file could not be converted into model content."""
@@ -36,8 +40,8 @@ def document_text(name: str, data: bytes) -> str:
     if suffix == 'pdf':
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted or len(reader.pages) > 30:
-            raise ValueError('暂不支持加密或超过 30 页的 PDF')
+        if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+            raise ValueError(f'暂不支持加密或超过 {MAX_PDF_PAGES} 页的 PDF')
         text = '\n'.join(page.extract_text() or '' for page in reader.pages)
         if len(text) > 100_000:
             raise ValueError('文件文字过长，请缩小范围后重试')
@@ -75,7 +79,10 @@ def office_embedded_images(name: str, data: bytes) -> list[tuple[str, str]]:
             elif raw.startswith(b'RIFF') and raw[8:12] == b'WEBP':
                 mime = 'image/webp'
             else:
-                raise ValueError('文件内包含不支持的图片格式，请转换为 PDF 后重试')
+                # Vector/legacy drawing formats (EMF/WMF/SVG/TIFF) cannot be rendered
+                # by the vision model; skip them and keep the surrounding text instead
+                # of rejecting the whole document (TR-AI-02).
+                continue
             result.append((mime, base64.b64encode(raw).decode('ascii')))
         return result
 
@@ -83,8 +90,8 @@ def office_embedded_images(name: str, data: bytes) -> list[tuple[str, str]]:
 def pdf_text_and_needs_images(data: bytes) -> tuple[str, bool]:
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
-    if reader.is_encrypted or len(reader.pages) > 30:
-        raise ValueError('暂不支持加密或超过 30 页的 PDF')
+    if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+        raise ValueError(f'暂不支持加密或超过 {MAX_PDF_PAGES} 页的 PDF')
     if not reader.pages:
         raise ValueError('PDF 没有页面')
     pages = [page.extract_text() or '' for page in reader.pages]
@@ -120,8 +127,8 @@ def render_pdf_pages(data: bytes) -> list[str]:
     """Render scanned PDFs as images for the vision model; never perform OCR here."""
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
-    if reader.is_encrypted or len(reader.pages) > 10:
-        raise ValueError('暂不支持加密或超过 10 页的扫描 PDF')
+    if reader.is_encrypted or len(reader.pages) > MAX_PDF_PAGES:
+        raise ValueError(f'暂不支持加密或超过 {MAX_PDF_PAGES} 页的 PDF')
     if not reader.pages:
         raise ValueError('PDF 没有页面')
     with tempfile.TemporaryDirectory(prefix='chronoflow-pdf-') as directory:

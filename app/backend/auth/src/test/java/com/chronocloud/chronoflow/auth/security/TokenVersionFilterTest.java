@@ -57,7 +57,24 @@ class TokenVersionFilterTest {
         assertEquals(200, response.getStatus());
     }
 
+    @Test void nonIntegralNegativeBooleanOrStringVersionsAreRejected() throws Exception {
+        for (Object bad : java.util.List.of(1.5, -1L, "1", true)) {
+            when(decoder.decode("valid")).thenReturn(versionClaimToken(bad));
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request(), response, mock(FilterChain.class));
+            assertEquals(401, response.getStatus(), "ver=" + bad);
+            assertEquals("unauthenticated", com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
+                    .readTree(response.getContentAsString()).path("code").asText());
+        }
+        verifyNoInteractions(mapper);
+    }
+
     private static Jwt token(long version) {
+        return Jwt.withTokenValue("valid").header("alg", "HS256").subject("1").claim("ver", version)
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build();
+    }
+
+    private static Jwt versionClaimToken(Object version) {
         return Jwt.withTokenValue("valid").header("alg", "HS256").subject("1").claim("ver", version)
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build();
     }

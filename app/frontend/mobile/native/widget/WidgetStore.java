@@ -5,10 +5,12 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
-/** SharedPreferences-backed widget snapshot and pending completion queue. */
+/** SharedPreferences-backed widget snapshot and account-bound pending completion queue. */
 final class WidgetStore {
     private static final String PREFS = "chronoflow_widget";
     private static final String KEY_SNAPSHOT = "snapshot";
@@ -42,36 +44,94 @@ final class WidgetStore {
         prefs(context).edit().putString(KEY_SNAPSHOT, json).remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
     }
 
+    /** 当前账号（从快照读取）；无快照时返回 0。 */
+    private static int snapshotAccountId(Context context) {
+        JSONObject snapshot = snapshotJson(context);
+        if (snapshot == null) return 0;
+        return snapshot.optInt("accountId", 0);
+    }
+
+    /**
+     * 返回当前账号待同步的待办 id。队列条目已绑定 accountId，换号后不会把上一账号的
+     * 待办用当前令牌补发；无账号信息时按旧行为返回全部。
+     */
     static Set<Integer> pending(Context context) {
+        int accountId = snapshotAccountId(context);
         Set<Integer> ids = new LinkedHashSet<>();
-        try {
-            JSONArray array = new JSONArray(prefs(context).getString(KEY_PENDING, "[]"));
-            for (int i = 0; i < array.length(); i += 1) ids.add(array.getInt(i));
-        } catch (Exception ignored) {
-            // Corrupted queue: treat as empty.
+        for (PendingEntry entry : readPending(context)) {
+            if (accountId <= 0 || entry.accountId == accountId) ids.add(entry.id);
         }
         return ids;
     }
 
     static void addPending(Context context, int id) {
-        Set<Integer> ids = pending(context);
-        ids.add(id);
-        savePending(context, ids);
+        int accountId = snapshotAccountId(context);
+        List<PendingEntry> entries = readPending(context);
+        boolean exists = false;
+        for (PendingEntry entry : entries) {
+            if (entry.id == id && entry.accountId == accountId) {
+                exists = true;
+                break;
+            }
+        }
+        if (!exists) entries.add(new PendingEntry(id, accountId));
+        savePending(context, entries);
     }
 
+    /** 仅移除当前账号（或无账号信息时按 id）的条目，避免误删其他账号的同 id 待办。 */
     static void removePending(Context context, Set<Integer> remove) {
-        Set<Integer> ids = pending(context);
-        ids.removeAll(remove);
-        savePending(context, ids);
+        int accountId = snapshotAccountId(context);
+        List<PendingEntry> kept = new ArrayList<>();
+        for (PendingEntry entry : readPending(context)) {
+            boolean drop = remove.contains(entry.id) && (accountId <= 0 || entry.accountId == accountId);
+            if (!drop) kept.add(entry);
+        }
+        savePending(context, kept);
     }
 
     static void clearPending(Context context) {
         prefs(context).edit().putString(KEY_PENDING, "[]").apply();
     }
 
-    private static void savePending(Context context, Set<Integer> ids) {
+    private static final class PendingEntry {
+        final int id;
+        final int accountId;
+
+        PendingEntry(int id, int accountId) {
+            this.id = id;
+            this.accountId = accountId;
+        }
+    }
+
+    private static List<PendingEntry> readPending(Context context) {
+        List<PendingEntry> entries = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(prefs(context).getString(KEY_PENDING, "[]"));
+            for (int i = 0; i < array.length(); i += 1) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) continue;
+                int id = item.optInt("id", -1);
+                int accountId = item.optInt("accountId", -1);
+                if (id > 0 && accountId >= 0) entries.add(new PendingEntry(id, accountId));
+            }
+        } catch (Exception ignored) {
+            // Corrupted queue: treat as empty.
+        }
+        return entries;
+    }
+
+    private static void savePending(Context context, List<PendingEntry> entries) {
         JSONArray array = new JSONArray();
-        for (Integer id : ids) array.put(id);
+        for (PendingEntry entry : entries) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("id", entry.id);
+                item.put("accountId", entry.accountId);
+                array.put(item);
+            } catch (Exception ignored) {
+                // 单条编码失败不影响其余条目。
+            }
+        }
         prefs(context).edit().putString(KEY_PENDING, array.toString()).apply();
     }
 

@@ -3,14 +3,15 @@ import { danger, iconMuted, inkStrong, surface } from '../shared/styles/theme';
 import appConfig from '../../app.json';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StatusBar as NativeStatusBar, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../shared/services/api';
 import { useUserData } from './useUserData';
 import { useAppNavigation } from './useAppNavigation';
-import { parseDeepLink } from './deepLink';
-import type { DeepLinkTarget } from './deepLink';
+import { pageTransitionDirection } from './navigation';
+import { useDeepLinkNavigation } from './useDeepLinkNavigation';
+import { useRefreshLists } from './useRefreshLists';
 import { useTodoController } from '../features/todos/useTodoController';
 import { TodoComposerModal } from '../features/todos/TodoComposerModal';
 import { useEventController } from '../features/calendar/useEventController';
@@ -18,32 +19,31 @@ import { useSystemCalendar } from '../features/calendar/useSystemCalendar';
 import { useReminderSync } from '../features/calendar/useReminderSync';
 import { useWidgetSync } from '../features/widget/useWidgetSync';
 import { useIncomingShare } from '../features/share/useIncomingShare';
+import { useIncomingShareFlow } from '../features/share/useIncomingShareFlow';
 import { useWidgetInteractions } from '../features/widget/useWidgetInteractions';
 import { useProfileController } from '../features/profile/useProfileController';
 import { ProfileContent } from '../features/profile/ProfileContent';
 import { AppModalHost } from './AppModalHost';
 import { useAppUpdateController } from '../features/updates/useAppUpdateController';
 import { useAppDialog } from '../shared/components/AppDialog';
+import { PageTransition } from '../shared/components/PageTransition';
 import { EventEditorScreen } from '../features/calendar/EventEditorScreen';
 import { StatisticsScreen } from '../features/statistics/StatisticsScreen';
 import { TodoScreen } from '../features/todos/TodoScreen';
 import { CalendarScreen } from '../features/calendar/CalendarScreen';
 import { LoginScreen } from '../features/auth/LoginScreen';
 import type { LegalPage } from '../features/auth/legalPages';
-import { dateFromKey, dateKey } from '../features/calendar/schedule';
 import { accent } from '../shared/styles/theme';
 import { styles } from '../shared/styles/appStyles';
 import { useTaskBar } from '../features/taskbar/useTaskBar';
 import { useMapConsent } from '../features/maps/useMapConsent';
+import { useMapConsentFlow } from '../features/maps/useMapConsentFlow';
 import type { MapEntry } from '../features/maps/mapConsent';
-import type { SharedImage } from '../shared/domain/sharedImage';
 import { useCalendarSearch } from '../features/calendar/useCalendarSearch';
 import { useTokenState } from './useTokenState';
 import { useAppSession } from './useAppSession';
 import { useAccountDeletion } from './useAccountDeletion';
-import { removeSessionToken } from '../shared/services/sessionStorage';
 
-type DraftKind = 'event' | 'todo';
 const APP_VERSION = appConfig.expo.version;
 const APP_VERSION_CODE = appConfig.expo.android.versionCode;
 const TEST_BUILD_TAG = (process.env.EXPO_PUBLIC_TEST_BUILD_TAG || '').trim();
@@ -74,18 +74,24 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const [selected, setSelected] = useState(new Date());
   const [month, setMonth] = useState(new Date());
   const [avatarChoiceOpen, setAvatarChoiceOpen] = useState(false);
-  const [pullRefreshing, setPullRefreshing] = useState(false);
-  const pullInFlight = useRef(false);
 
   const todoController = useTodoController(token, todos, load);
   const { todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoComposerFocused, setTodoMapOpen, addSharedAttachment: addTodoSharedAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, openDraftTodo, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = todoController;
   const eventController = useEventController(token, events, selected, load);
   const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, editor, setEditor, title, setPlaceSearchOpen, mapVisible, setMapVisible, addSharedAttachment: addEventSharedAttachment, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, openEditor, openDraftEditor } = eventController;
-  const { tab, profileSubpage, calendarSubpage, title: routeHeading, showBack, navigateToRoute, navigateTab, openDeepLink, goBack, resetNavigation } = useAppNavigation(
+  const { tab, profileSubpage, calendarSubpage, title: routeHeading, showBack, navigationDirection, navigateToRoute, navigateTab, openDeepLink, goBack, resetNavigation } = useAppNavigation(
     () => { setTodoComposerOpen(false); setTodoBulkSelecting(false); setSelectedTodoIds(new Set()); Keyboard.dismiss(); },
   );
   resetNavigationRef.current = resetNavigation;
-
+  const previousPage = useRef({ tab, profileSubpage, calendarSubpage, editor });
+  const transitionDirectionRef = useRef<'forward' | 'back'>('forward');
+  transitionDirectionRef.current = pageTransitionDirection(
+    previousPage.current,
+    { tab, profileSubpage, calendarSubpage, editor },
+    navigationDirection,
+    transitionDirectionRef.current,
+  );
+  useEffect(() => { previousPage.current = { tab, profileSubpage, calendarSubpage, editor }; });
   const session = useAppSession({
     token, setToken, currentToken, sessionGeneration, load, clear, mapConsent,
     taskBarShutdownRef, resetNavigationRef, onSessionCleared, skipSessionRestore,
@@ -94,89 +100,47 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const updateController = useAppUpdateController({ booting, policyAccepted, ageConfirmed, legalPageOpen: legalPage !== null, version: APP_VERSION, versionCode: APP_VERSION_CODE });
   const [consentPrompt, setConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const [resumeConsentPrompt, setResumeConsentPrompt] = useState<'map' | 'realname' | null>(null);
-  const [mapEntry, setMapEntry] = useState<MapEntry>('calendar-picker');
   const profileController = useProfileController(token, account, setAccount, profileSubpage, handleCredentialChange);
   const { deletePromptVisible, deleteBusy, requestAccountDeletion, setDeletePromptVisible, confirmAccountDeletion } = useAccountDeletion({ token, clearLocalSession, setAgeConfirmed });
   const { searchQuery, setSearchQuery, currentItems, eventSearchResults, todoSearchResults, searchText, visibleEvents } = useCalendarSearch(events, todos, selected);
 
-  const refreshLists = useCallback(async (scope: 'personal' | 'calendar') => {
-    if (!token || pullInFlight.current || userDataFetching) return;
-    pullInFlight.current = true;
-    setPullRefreshing(true);
-    try {
-      await load(token);
-    } catch {
-      Alert.alert('刷新失败', '请检查网络后重试');
-    } finally {
-      pullInFlight.current = false;
-      setPullRefreshing(false);
-    }
-  }, [Alert, token, userDataFetching, load]);
+  const { pullRefreshing, refreshLists } = useRefreshLists({ token, userDataFetching, load });
 
-  function handleIncomingShare(kind: DraftKind, shared: SharedImage) {
-    if (!token) return;
-    navigateToRoute({ tab: kind === 'event' ? '日历' : '待办' });
-    if (kind === 'event') { openDraftEditor(); addEventSharedAttachment(shared); }
-    else { openDraftTodo(); addTodoSharedAttachment(shared); }
-  }
-  useIncomingShare({
+  const shareFlow = useIncomingShareFlow({
     token,
-    onEvent: shared => { void handleIncomingShare('event', shared); },
-    onTodo: shared => { void handleIncomingShare('todo', shared); },
+    navigateToRoute,
+    openEventDraft: openDraftEditor,
+    addEventSharedAttachment,
+    openTodoDraft: openDraftTodo,
+    addTodoSharedAttachment,
+  });
+  useIncomingShare({ token, onEvent: shareFlow.onEvent, onTodo: shareFlow.onTodo });
+
+  useDeepLinkNavigation({
+    token,
+    accountId: account?.id,
+    events,
+    todos,
+    openDeepLink,
+    openEditor,
+    openTodoEditor,
+    setSelected,
+    setMonth,
+    setEditor,
+    setTodoComposerOpen,
+    setTodoBulkSelecting,
+    setSelectedTodoIds,
+    setBulkSelecting,
+    setSelectedEventIds,
   });
 
-  const [pendingDeepLink, setPendingDeepLink] = useState<DeepLinkTarget | null>(null);
-  useEffect(() => {
-    let active = true;
-    const handleUrl = (url: string | null | undefined) => {
-      if (!active) return;
-      const target = parseDeepLink(url);
-      if (target) setPendingDeepLink(target);
-    };
-    void Linking.getInitialURL().then(handleUrl).catch(() => undefined);
-    const subscription = Linking.addEventListener('url', event => handleUrl(event.url));
-    return () => { active = false; subscription.remove(); };
-  }, []);
-  useEffect(() => {
-    if (!pendingDeepLink || !token || account?.id == null) return;
-    const target = pendingDeepLink;
-    const focus = target.focus;
-    setPendingDeepLink(null);
-    const applyDate = (value: string | Date | null) => {
-      const date = value instanceof Date ? value : value ? dateFromKey(value) : null;
-      if (!date || !Number.isFinite(date.getTime())) return;
-      if (typeof value === 'string' && dateKey(date) !== value) return;
-      setSelected(date);
-      setMonth(new Date(date.getFullYear(), date.getMonth(), 1));
-    };
-    applyDate(target.date);
-    setEditor(false);
-    setTodoComposerOpen(false);
-    setTodoBulkSelecting(false);
-    setSelectedTodoIds(new Set());
-    setBulkSelecting(false);
-    setSelectedEventIds(new Set());
-
-    if (focus?.kind === 'event') {
-      if (focus.source === 'personal') {
-        const event = events.find(item => item.id === focus.id);
-        if (event) {
-          applyDate(new Date(event.start_at));
-          openDeepLink({ tab: '日历' });
-          openEditor(event);
-          return;
-        }
-      }
-    } else if (focus?.kind === 'todo') {
-      if (focus.source === 'personal') {
-        const todo = todos.find(item => item.id === focus.id);
-        openDeepLink({ tab: '待办' });
-        if (todo) openTodoEditor(todo);
-        return;
-      }
-    }
-    openDeepLink(target.route);
-  }, [pendingDeepLink, token, account?.id, events, todos, openDeepLink, openEditor, openTodoEditor]);
+  const openMap = useCallback((entry: MapEntry) => {
+    if (entry === 'calendar-picker') setMapVisible(true);
+    else if (entry === 'calendar-search') setPlaceSearchOpen(true);
+    else setTodoMapOpen(true);
+  }, [setMapVisible, setPlaceSearchOpen, setTodoMapOpen]);
+  const mapConsentFlow = useMapConsentFlow({ mapConsent, openMap, requestMapPrompt: () => setConsentPrompt('map') });
+  const { requestMap, acceptMapConsent } = mapConsentFlow;
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -196,34 +160,17 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const isSubpageRoute = !PRIMARY_TABS.includes(tab)
     || Boolean(profileSubpage || calendarSubpage)
     || editor;
-  const routeKey = [tab, profileSubpage ?? '', calendarSubpage ?? '', editor ? '日程编辑' : ''].join('|');
   const allVisibleSelected = visibleEvents.length > 0 && visibleEvents.every(event => selectedEventIds.has(event.id));
   function toggleAllVisibleEvents() {
     if (bulkDeleting || !visibleEvents.length) return;
     setSelectedEventIds(current => { const next = new Set(current); visibleEvents.forEach(event => { if (allVisibleSelected) next.delete(event.id); else next.add(event.id); }); return next; });
   }
 
-  async function requestMap(entry: MapEntry) {
-    const decision = await mapConsent.request(entry);
-    if (decision.action === 'open') {
-      if (entry === 'calendar-picker') setMapVisible(true);
-      else if (entry === 'calendar-search') setPlaceSearchOpen(true);
-      else setTodoMapOpen(true);
-      return;
-    }
-    setMapEntry(entry);
-    setConsentPrompt('map');
-  }
-
   function acceptConsentPrompt() {
     const prompt = consentPrompt;
     setConsentPrompt(null);
     if (prompt === 'map') {
-      void mapConsent.accept().then(() => {
-        if (mapEntry === 'calendar-picker') eventController.setMapVisible(true);
-        else if (mapEntry === 'calendar-search') eventController.setPlaceSearchOpen(true);
-        else todoController.setTodoMapOpen(true);
-      });
+      acceptMapConsent();
     } else if (prompt === 'realname') profileController.setRealNameModal(true);
   }
 
@@ -250,7 +197,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   if (booting) return <SafeAreaView style={styles.center}><ActivityIndicator color={accent} /></SafeAreaView>;
   if (token && loadError && !account) return <SafeAreaView style={styles.center}>
     <Text>暂时无法加载账号数据，请检查网络后重试。</Text>
-    <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { void (async () => { try { await load(token); setLoadError(false); } catch (error) { if (error instanceof ApiError && error.isUnauthorized) { await removeSessionToken(); setToken(null); setLoadError(false); } else setLoadError(true); } })(); }}><Text style={styles.primaryText}>重试</Text></Pressable>
+    <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { void (async () => { try { await load(token); setLoadError(false); } catch (error) { if (error instanceof ApiError && error.isUnauthorized) { await clearLocalSession(); } else setLoadError(true); } })(); }}><Text style={styles.primaryText}>重试</Text></Pressable>
   </SafeAreaView>;
   if (!token) return <LoginScreen policyAccepted={policyAccepted} consentDeclined={consentDeclined}
     phone={phone} code={code} password={password} loginMode={loginMode} setPassword={setPassword} setLoginMode={setLoginMode} codeSending={codeSending} codeCooldown={codeCooldown} codeMessage={codeMessage}
@@ -263,13 +210,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const todoAvoidKeyboard = Platform.OS === 'ios' || (tab === '待办' && todoComposerOpen && todoComposerFocused);
   const statusBarOffset = Platform.OS === 'android' ? Math.max(insets.top, NativeStatusBar.currentHeight ?? 0) : 0;
   const RootSafeAreaView = Platform.OS === 'android' ? View : SafeAreaView;
-  return <RootSafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: statusBarOffset, paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>{tab !== '我的' && !editor && <View style={styles.appHeader}>
-    {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color={iconMuted} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput} />{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color={iconMuted} /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color={themeTokens.textSecondaryMid} /></Pressable></View>}
-    {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
-    {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color={inkStrong} /></Pressable>}
-  </View>}
-    <View style={{ flex: 1 }}>
-    {tab === '日历' ? (editor ? <EventEditorScreen controller={eventController} token={token} load={load} requestMap={requestMap} systemCalendar={systemCalendar} testBuildTag={TEST_BUILD_TAG} statusBarOffset={statusBarOffset} /> : <CalendarScreen events={events} currentItems={currentItems} eventSearchResults={eventSearchResults}
+  const routeKey = [tab, profileSubpage ?? '', calendarSubpage ?? '', editor ? '日程编辑' : ''].join('|');
+  const page = tab === '日历' ? (editor ? <EventEditorScreen controller={eventController} token={token} load={load} requestMap={requestMap} systemCalendar={systemCalendar} testBuildTag={TEST_BUILD_TAG} statusBarOffset={statusBarOffset} /> : <CalendarScreen events={events} currentItems={currentItems} eventSearchResults={eventSearchResults}
       todoSearchResults={todoSearchResults} searchText={searchText} month={month} selected={selected}
       selectedEventIds={selectedEventIds} bulkSelecting={bulkSelecting} bulkDeleting={bulkDeleting}
       setSelected={setSelected} setMonth={setMonth} startEventSelection={startEventSelection}
@@ -298,7 +240,16 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         checkAppUpdate={updateController.checkAppUpdate}
         appUpdateBusy={updateController.appUpdateBusy}
       />
-    </>}
+    </>;
+  const topbar = tab !== '我的' && !editor ? <View style={styles.appHeader}>
+    {tab === '日历' && <View style={styles.topbarSearchRow}><View style={[styles.searchBox, styles.topbarSearchBox]}><MaterialDesignIcons name="magnify" size={20} color={iconMuted} /><TextInput value={searchQuery} onChangeText={setSearchQuery} placeholder="搜索日程和待办" returnKeyType="search" style={styles.searchInput} />{!!searchQuery && <Pressable onPress={() => setSearchQuery('')} hitSlop={8}><MaterialDesignIcons name="close" size={20} color={iconMuted} /></Pressable>}</View><Pressable disabled={bulkSelecting} onPress={() => navigateToRoute({ tab: '统计' })} style={styles.topbarIconButton} accessibilityLabel="数据统计"><ToolbarGlyph name="stats" color={themeTokens.textSecondaryMid} /></Pressable></View>}
+    {tab === '待办' && <View style={styles.todoHeader}><Text style={styles.todoHeaderTitle}>待办</Text></View>}
+    {tab === '统计' && <Pressable onPress={goBack} style={styles.statsBackButton}><MaterialDesignIcons name="chevron-left" size={26} color={inkStrong} /></Pressable>}
+  </View> : null;
+  const pageWithTopbar = <View style={{ flex: 1 }}>{topbar}{page}</View>;
+  return <RootSafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: statusBarOffset, paddingBottom: tab === '待办' && todoComposerOpen && todoKeyboardVisible ? 0 : insets.bottom }]}><StatusBar style="dark" /><KeyboardAvoidingView style={{ flex: 1 }} behavior={todoAvoidKeyboard ? 'padding' : undefined} keyboardVerticalOffset={statusBarOffset}>
+    <View style={{ flex: 1 }}>
+    <PageTransition routeKey={routeKey} direction={transitionDirectionRef.current} screenWidth={screenWidth}>{pageWithTopbar}</PageTransition>
     {userDataFetching && !pullRefreshing && !editor && !todoComposerOpen && <View pointerEvents="none" accessibilityLabel="加载中" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(245,245,245,0.85)' }]}><ActivityIndicator color={accent} /></View>}
     {tab === '待办' && !todoComposerOpen && <Pressable onPress={() => setTodoComposerOpen(true)} accessibilityRole="button" accessibilityLabel="添加待办" style={[styles.todoFab, { bottom: 20 + insets.bottom + (todoKeyboardVisible ? 0 : 68) }]}><MaterialDesignIcons name="plus" size={28} color={surface} /></Pressable>}
     <AppModalHost

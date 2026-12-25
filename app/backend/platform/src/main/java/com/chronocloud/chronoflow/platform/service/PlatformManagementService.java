@@ -11,7 +11,6 @@ import com.chronocloud.chronoflow.platform.model.PlatformResponses.AuditPageResp
 import com.chronocloud.chronoflow.platform.model.PlatformResponses.PageResponse;
 import com.chronocloud.chronoflow.platform.repository.PlatformManagementRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -28,11 +27,6 @@ public class PlatformManagementService {
         this.repository = repository;
         this.mapper = mapper;
         this.adminTokenVersions = adminTokenVersions;
-    }
-
-    public List<AdminResponse> admins(AdminPrincipal admin) {
-        platform(admin);
-        return repository.admins();
     }
 
     public PageResponse<AdminResponse> adminsPage(int page, int size, AdminPrincipal admin) {
@@ -80,11 +74,12 @@ public class PlatformManagementService {
         return new AdminResponse(adminId, row.username(), row.role(), body.disabled());
     }
 
-    public AuditPageResponse auditList(String action, int page, int size, AdminPrincipal admin) {
+    public AuditPageResponse auditList(String action, String targetType, String targetId, int page, int size,
+            AdminPrincipal admin) {
         platform(admin);
         if (page < 1 || size < 1) throw bad("分页参数无效");
         int limit = Math.min(size, 200);
-        return repository.auditList(action, page, limit);
+        return repository.auditList(action, targetType, targetId, page, limit);
     }
 
     private void audit(AdminPrincipal admin, String action, String type, long target, String reason,

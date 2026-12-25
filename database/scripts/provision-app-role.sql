@@ -79,10 +79,11 @@ END $$;
 -- Audit records must not be rewritten or erased by the runtime role.
 GRANT SELECT, INSERT ON TABLE public.audit_logs, public.admin_audits TO chronoflow_app;
 
--- 到期清理通过 SECURITY DEFINER 函数执行：运行角色不能直接更新/删除审计表，
--- 函数自身拒绝短于政策下限的 cutoff。
+-- 到期清理通过 SECURITY DEFINER 函数执行，但只应由部署方的独立维护账号/任务
+-- 调用；业务运行角色 chronoflow_app 不获得该函数的 EXECUTE（审计只增不删，
+-- TR-SEC-06 / PRD 3.10）。函数自身拒绝短于政策下限的 cutoff。
 REVOKE ALL ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) TO chronoflow_app;
+REVOKE EXECUTE ON FUNCTION public.purge_platform_audits_batch(timestamptz, integer) FROM chronoflow_app;
 
 -- Sequence usage for tables the runtime role inserts into (INSERT would fail
 -- otherwise).

@@ -1,13 +1,14 @@
-import { readList } from '../../shared/domain/pagination';
+import { pageQuery, readPage } from '../../shared/domain/pagination';
 import type { CreateAdminRequest, PageResponse, PlatformAdmin, PlatformAdminStatusRequest } from '../../shared/models/api';
 import { api } from '../../shared/services/api';
 
-/** 管理员列表接口一次性返回全部行，不分页。 */
-export const ADMIN_LIST_PAGE_SIZE = Number.MAX_SAFE_INTEGER;
+export const ADMIN_PAGE_SIZE = 50;
 
-export async function listAdmins(): Promise<PageResponse<PlatformAdmin>> {
-  const rows = readList<PlatformAdmin>(await api.get<unknown>('/platform/admins'));
-  return { total: rows.length, items: rows };
+export type AdminListParams = { page: number; size: number };
+
+export async function listAdmins({ page, size }: AdminListParams): Promise<PageResponse<PlatformAdmin>> {
+  const payload = await api.get<unknown>(`/platform/admins?${pageQuery(page, size)}`);
+  return readPage<PlatformAdmin>(payload);
 }
 
 export function createAdmin(request: CreateAdminRequest): Promise<PlatformAdmin> {

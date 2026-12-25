@@ -59,6 +59,11 @@ expect_denied 'UPDATE public.audit_logs SET action=action'
 expect_denied 'DELETE FROM public.audit_logs'
 expect_denied 'CREATE ROLE should_fail_role'
 
+# The audit-purge SECURITY DEFINER function must not be executable by the runtime role.
+"${app[@]}" -c "SELECT has_function_privilege(current_user,'public.purge_platform_audits_batch(timestamptz, integer)','EXECUTE')" | grep -qx 'f' \
+  || fail 'app role has EXECUTE on purge_platform_audits_batch'
+expect_denied "SELECT public.purge_platform_audits_batch(now() - interval '2 years', 1)"
+
 # Existing databases may already have widened grants; provisioning must refuse them.
 "${owner[@]}" -c 'GRANT UPDATE ON public.audit_logs TO chronoflow_app' >/dev/null
 if "${owner[@]}" -v 'app_password=isolated@role:#password' -f /review/scripts/provision-app-role.sql >/dev/null 2>&1; then

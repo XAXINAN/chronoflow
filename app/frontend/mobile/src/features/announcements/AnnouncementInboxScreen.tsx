@@ -42,7 +42,7 @@ export function AnnouncementInboxScreen({ update, versionCode }: Props) {
       const hint = isUpdate && !updateAvailable
         ? (info ? '当前已是最新版本，无需更新。' : '暂时无法确认可更新版本，请稍后刷新。')
         : '';
-      return <View key={item.id} style={[styles.profileCard, { marginBottom: 12 }]}>
+      return <View key={item.id} style={[styles.profileCard, styles.announcementCard, { marginBottom: 12 }]}>
         <View style={[styles.promptEyebrow, item.level === 'critical' && styles.dangerEyebrow]}>
           <Text style={[styles.promptEyebrowText, item.level === 'critical' && styles.dangerText]}>{isUpdate ? '软件更新' : LEVEL_LABEL[item.level]}</Text>
         </View>

@@ -89,6 +89,10 @@ export const profileStyles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 4,
   },
+  announcementCard: {
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+  },
   dangerZone: {
     minHeight: 72,
     paddingHorizontal: 15,

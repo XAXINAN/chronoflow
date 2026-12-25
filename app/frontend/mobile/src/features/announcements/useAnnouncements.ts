@@ -35,10 +35,16 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
     return () => subscription.remove();
   }, [enabled, versionCode]);
 
-  const current = items.find(item => !dismissed.has(item.id)) ?? null;
-  function dismiss() {
-    if (!current?.dismissible) return;
-    setDismissed(previous => new Set(previous).add(current.id));
+  const visible = items.filter(item => !dismissed.has(item.id));
+  function dismiss(id: number) {
+    const target = items.find(item => item.id === id);
+    if (!target?.dismissible) return;
+    setDismissed(previous => {
+      if (previous.has(id)) return previous;
+      const next = new Set(previous);
+      next.add(id);
+      return next;
+    });
   }
-  return { current, dismiss };
+  return { items: visible, dismiss };
 }

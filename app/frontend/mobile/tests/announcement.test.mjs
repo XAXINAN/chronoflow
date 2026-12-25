@@ -14,8 +14,15 @@ try {
   };
   const list = await getAnnouncements(9);
   assert.equal(list[0].title, '重要公告');
+  assert.equal(list[0].kind, 'notice', '旧响应缺少 kind 时应归一化为普通公告');
   assert.equal(String(request.url).includes('/app/announcements?platform=android&version_code=9'), true);
   assert.equal(request.init.headers.has('Authorization'), false, '公告查询不应依赖登录令牌');
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => [{ id: 2, kind: 'software_update', level: 'warning', title: '新版本', body: '请更新', dismissible: true }],
+  });
+  const typed = await getAnnouncements(10);
+  assert.equal(typed[0].kind, 'software_update');
 } finally {
   globalThis.fetch = originalFetch;
 }

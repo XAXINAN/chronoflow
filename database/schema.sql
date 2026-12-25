@@ -1118,6 +1118,7 @@ CREATE TABLE IF NOT EXISTS public.app_announcements (
     title character varying(200) NOT NULL,
     body text NOT NULL,
     level character varying(16) NOT NULL DEFAULT 'info' CHECK (level IN ('info','warning','critical')),
+    kind character varying(32) NOT NULL DEFAULT 'notice' CHECK (kind IN ('notice','software_update')),
     dismissible boolean NOT NULL DEFAULT true,
     action_label character varying(40),
     action_url character varying(1000),

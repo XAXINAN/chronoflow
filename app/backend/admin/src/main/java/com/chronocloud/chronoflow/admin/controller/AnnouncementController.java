@@ -28,12 +28,13 @@ public class AnnouncementController {
             @RequestParam(name = "version_code", defaultValue = "0") int versionCode) {
         if (!"android".equals(platform)) return List.of();
         return jdbc.queryForList("""
-                SELECT id, level, title, body, dismissible, action_label, action_url
+                SELECT id, kind, level, title, body, dismissible, action_label, action_url
                   FROM app_announcements
                  WHERE active = true AND (expires_at IS NULL OR expires_at > now())
                    AND (min_version_code IS NULL OR min_version_code <= ?)
                    AND (max_version_code IS NULL OR max_version_code >= ?)
-                 ORDER BY CASE level WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, id DESC
+                 ORDER BY CASE kind WHEN 'software_update' THEN 0 ELSE 1 END,
+                          CASE level WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, id DESC
                  LIMIT 5
                 """, versionCode, versionCode);
     }
@@ -42,7 +43,7 @@ public class AnnouncementController {
     public List<Map<String, Object>> list(@AuthenticationPrincipal AdminPrincipal admin) {
         requireAnnouncementManager(admin);
         return jdbc.queryForList("""
-                SELECT id, level, title, body, dismissible, action_label, action_url,
+                SELECT id, kind, level, title, body, dismissible, action_label, action_url,
                        min_version_code, max_version_code, active, created_at
                   FROM app_announcements ORDER BY id DESC LIMIT 100
                 """);
@@ -54,10 +55,16 @@ public class AnnouncementController {
         requireAnnouncementManager(admin);
         String title = text(body.get("title"), 200, true);
         String text = text(body.get("body"), 4000, true);
+        String kind = text(body.get("kind"), 32, false);
+        if (kind.isEmpty()) kind = "notice";
+        if (!List.of("notice", "software_update").contains(kind)) throw ApiException.unprocessable("公告类型无效");
         String level = text(body.get("level"), 16, false);
         if (!List.of("info", "warning", "critical").contains(level)) throw ApiException.unprocessable("公告级别无效");
         String actionLabel = text(body.get("action_label"), 40, false);
         String actionUrl = text(body.get("action_url"), 1000, false);
+        if ("software_update".equals(kind) && (!actionLabel.isEmpty() || !actionUrl.isEmpty())) {
+            throw ApiException.unprocessable("软件更新公告不需要外链动作");
+        }
         if (!actionUrl.isEmpty() && !actionUrl.startsWith("https://chronocloud.top/")) {
             throw ApiException.unprocessable("公告链接只允许官方 HTTPS 地址");
         }
@@ -65,10 +72,10 @@ public class AnnouncementController {
         Integer max = number(body.get("max_version_code"));
         boolean dismissible = body.get("dismissible") == null || Boolean.TRUE.equals(body.get("dismissible"));
         Long id = jdbc.queryForObject("""
-                INSERT INTO app_announcements(title, body, level, dismissible, action_label, action_url,
+                INSERT INTO app_announcements(kind, title, body, level, dismissible, action_label, action_url,
                                               min_version_code, max_version_code)
-                VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?) RETURNING id
-                """, Long.class, title, text, level, dismissible, actionLabel, actionUrl, min, max);
+                VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?) RETURNING id
+                """, Long.class, kind, title, text, level, dismissible, actionLabel, actionUrl, min, max);
         audit(admin, "announcement.create", id);
         return Map.of("id", id);
     }

@@ -42,4 +42,27 @@ class AnnouncementControllerTest {
         assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
         verifyNoInteractions(jdbc);
     }
+
+    @Test
+    void unknownAnnouncementKindIsRejected() {
+        var jdbc = mock(JdbcTemplate.class);
+        var controller = new AnnouncementController(jdbc);
+        var admin = new AdminPrincipal(1, "super_admin", "root");
+        var error = assertThrows(ApiException.class, () -> controller.create(admin,
+                Map.of("kind", "other", "title", "公告", "body", "正文", "level", "info")));
+        assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void softwareUpdateAnnouncementDoesNotAcceptExternalAction() {
+        var jdbc = mock(JdbcTemplate.class);
+        var controller = new AnnouncementController(jdbc);
+        var admin = new AdminPrincipal(1, "super_admin", "root");
+        var error = assertThrows(ApiException.class, () -> controller.create(admin,
+                Map.of("kind", "software_update", "title", "新版本", "body", "更新说明", "level", "info",
+                        "action_label", "下载", "action_url", "https://chronocloud.top/downloads/")));
+        assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
+        verifyNoInteractions(jdbc);
+    }
 }

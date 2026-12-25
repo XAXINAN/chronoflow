@@ -4,11 +4,13 @@ import { useAppDialog } from '../../shared/components/AppDialog';
 import type { DialogApi } from '../../shared/components/AppDialog';
 import type { EventItem, TodoItem } from '../../shared/models/api';
 import {
+  addSystemCalendarSelection,
+  backfillSystemCalendar,
   clearSystemCalendarEvents,
-  reconcileSystemCalendar,
   requestSystemCalendarPermission,
   setSystemCalendarAccount,
   setSystemCalendarEnabled,
+  systemCalendarDiagnostics,
   systemCalendarAvailable,
   systemCalendarEnabled,
 } from './systemCalendar';
@@ -21,10 +23,10 @@ export type SystemCalendarController = {
 };
 
 /**
- * 系统日历同步的界面状态（专用本地日历「时纪流」模式）。
+ * 系统日历同步的界面状态（旧版原生 CalendarSyncModule 模式）。
  *
- * 开关保存在本机；开启时申请日历权限并对账时间窗内的个人日程，关闭或退出登录、
- * 切换账号时删除专用日历。单次最多 800 条，超出截断并提示。
+ * 开关保存在本机；开启时申请日历权限并回填时间窗内的日程与待办，
+ * 新建/修改/删除由各业务入口直接写入原生模块；关闭或退出登录时移除由时纪流写入的条目。
  */
 export function useSystemCalendar(
   events: EventItem[],
@@ -37,7 +39,7 @@ export function useSystemCalendar(
   const [ready, setReady] = useState(false);
   const lastAutoAccount = useRef<string | null>(null);
   const previousAccount = useRef<number | null>(null);
-  const toggling = useRef(false);
+  const adding = useRef(false);
   const available = systemCalendarAvailable();
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function useSystemCalendar(
     return () => setSystemCalendarAccount(null);
   }, [accountId]);
 
-  // 退出或切换账号时删除上一个账号写入的专用日历。
+  // 退出或切换账号时移除上一个账号写入系统日历的条目。
   useEffect(() => {
     if (previousAccount.current != null && previousAccount.current !== accountId) {
       void clearSystemCalendarEvents().catch(() => {});
@@ -62,22 +64,18 @@ export function useSystemCalendar(
     return () => { active = false; };
   }, []);
 
-  // 登录后 / 切换账号后恢复：之前已开启过同步时，把新会话的数据重新对账一次。
+  // 登录后 / 切换账号后恢复：之前已开启过同步时，把新会话的数据重新回填一次。
   useEffect(() => {
     if (accountId == null) { lastAutoAccount.current = null; return; }
     if (!ready || !enabled || !available) return;
     const key = String(accountId);
     if (lastAutoAccount.current === key) return;
     lastAutoAccount.current = key;
-    void reconcileSystemCalendar(events).then(result => {
-      if (result.truncated) {
-        Alert.alert('同步已截断', `单次最多同步 800 条，已同步 ${result.exported} 条，其余未写入系统日历。`);
-      }
-    }).catch(() => {
-      // 允许后续数据刷新重试。
+    void backfillSystemCalendar(events, todos).catch(() => {
+      // Allow a later data refresh to retry failed migration or backfill.
       if (lastAutoAccount.current === key) lastAutoAccount.current = null;
     });
-  }, [ready, enabled, accountId, available, events]);
+  }, [ready, enabled, accountId, available, events, todos]);
 
   useEffect(() => {
     if (!enabled) {
@@ -85,10 +83,11 @@ export function useSystemCalendar(
     }
   }, [enabled]);
 
-  const addSelected = useCallback(async (_events: EventItem[], _todos: TodoItem[], override?: DialogApi): Promise<boolean> => {
+  const addSelected = useCallback(async (selectedEvents: EventItem[], selectedTodos: TodoItem[], override?: DialogApi): Promise<boolean> => {
     const dialog = override ?? Alert;
-    if (toggling.current || accountId == null || !available) return false;
-    toggling.current = true;
+    if (adding.current || accountId == null || !available) return false;
+    if (!selectedEvents.length && !selectedTodos.length) { dialog.alert('请选择日程或待办'); return false; }
+    adding.current = true;
     setBusy(true);
     try {
       if (!(await requestSystemCalendarPermission())) {
@@ -98,24 +97,28 @@ export function useSystemCalendar(
         ]);
         return false;
       }
+      const diagnostics = await systemCalendarDiagnostics();
+      if (!diagnostics?.writeGranted) throw new Error('没有获得系统日历权限');
+      if (!diagnostics.calendarId || diagnostics.calendarId <= 0) throw new Error('手机里没有可写入的日历账户');
+      await addSystemCalendarSelection(accountId, { events: selectedEvents.map(item => item.id), todos: selectedTodos.map(item => item.id) });
       await setSystemCalendarEnabled(true);
       setEnabled(true);
       lastAutoAccount.current = String(accountId);
-      const result = await reconcileSystemCalendar(events);
-      if (result.truncated) {
-        dialog.alert('已同步到系统日历', `单次最多同步 800 条，已同步 ${result.exported} 条，其余未写入。`);
-      } else {
-        dialog.alert('已同步到系统日历');
+      const result = await backfillSystemCalendar(selectedEvents, selectedTodos);
+      if (result.failed) {
+        dialog.alert('部分内容未能添加', `已添加 ${result.exported} 项，${result.failed} 项添加失败，请重试。`);
+        return false;
       }
+      dialog.alert('已添加到系统日历');
       return true;
     } catch (error) {
-      dialog.alert('同步失败', error instanceof Error ? error.message : '请稍后重试');
+      dialog.alert('添加失败', error instanceof Error ? error.message : '请稍后重试');
       return false;
     } finally {
-      toggling.current = false;
+      adding.current = false;
       setBusy(false);
     }
-  }, [Alert, accountId, available, events]);
+  }, [Alert, accountId, available]);
 
   return { available, enabled, busy, addSelected };
 }

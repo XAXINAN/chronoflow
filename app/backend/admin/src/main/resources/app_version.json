@@ -3,8 +3,8 @@
   "version": "0.0.1",
   "version_code": 1,
   "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.1.apk",
-  "sha256": "b0ddbb1f52d1f8cbd15bdb00cfcbe50958089a9ce947ae51bbda677e0fbaffd6",
-  "size_bytes": 105774941,
-  "notes": "初始版本：包含公告内应用内更新、实时按住说话语音识别和任务条后台保活快速指引。",
+  "sha256": "5345933f799ddc09fb1e62533cbb7b003f1a86457d6048738c22baee1cd78c3f",
+  "size_bytes": 105788161,
+  "notes": "初始版本：包含公告内应用内更新、实时按住说话语音识别、任务条后台保活快速指引，以及可勾选导入项的系统日历同步。",
   "deltas": []
 }

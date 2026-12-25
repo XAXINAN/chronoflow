@@ -162,7 +162,7 @@ async def stream_voice(websocket: WebSocket):
         while True:
             done, _ = await asyncio.wait({client_task, upstream_task}, return_when=asyncio.FIRST_COMPLETED)
             if upstream_task in done:
-                await upstream_task.result()
+                upstream_task.result()
                 break
             action = client_task.result()
             if action == 'cancel':
@@ -171,7 +171,6 @@ async def stream_voice(websocket: WebSocket):
                 await asyncio.wait_for(asyncio.shield(upstream_task), timeout=settings.asr_timeout_seconds)
             except asyncio.TimeoutError as exc:
                 raise VoiceTranscriptionError() from exc
-            await upstream_task.result()
             break
     except WebSocketDisconnect:
         pass
@@ -180,7 +179,7 @@ async def stream_voice(websocket: WebSocket):
     except VoiceTranscriptionError:
         await _error(websocket, 'upstream_error', '语音识别失败，请稍后重试')
     except Exception as error:
-        logger.warning('Voice stream failed: %s', type(error).__name__)
+        logger.exception('Voice stream failed')
         await _error(websocket, 'upstream_error', '语音识别失败，请稍后重试')
     finally:
         for task in (client_task, upstream_task):

@@ -26,7 +26,8 @@ class FakeClient:
         self.sent.append(data)
 
     async def close(self, code=1000):
-        self.closed = code
+        if self.closed is None:
+            self.closed = code
 
 
 class FakeUpstream:
@@ -72,7 +73,7 @@ class VoiceStreamTests(unittest.IsolatedAsyncioTestCase):
         upstream = FakeUpstream()
         with patch.object(voice_stream, '_authenticate_stream', return_value=AuthenticatedUser(1)),              patch.object(voice_stream.settings, 'dashscope_api_key', 'test-key'),              patch.object(voice_stream.websockets, 'connect', side_effect=lambda *a, **k: FakeConnect(upstream)) as connect:
             await voice_stream.stream_voice(client)
-        self.assertEqual(client.sent[0]['type'], 'ready')
+        self.assertEqual([item['type'] for item in client.sent], ['ready', 'partial', 'final'])
         self.assertEqual(client.sent[1], {'type': 'partial', 'text': '明天下午开会'})
         self.assertEqual(client.sent[2], {'type': 'final', 'text': '明天下午开会'})
         self.assertIn(b'pcm', upstream.sent)

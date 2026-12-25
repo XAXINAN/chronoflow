@@ -7,24 +7,36 @@ import { reopenAnnouncementsByKind } from './announcementSelection';
 export function useAnnouncements(enabled: boolean, versionCode: number) {
   const [items, setItems] = useState<AppAnnouncement[]>([]);
   const [dismissed, setDismissed] = useState<Set<number>>(() => new Set());
-  const loaded = useRef(false);
-  const loading = useRef(false);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const loadedRef = useRef(false);
+  const loadingRef = useRef(false);
 
   async function refresh() {
-    if (!enabled || loading.current) return;
-    loading.current = true;
+    if (!enabled || loadingRef.current) return;
+    loadingRef.current = true;
+    setLoading(true);
+    setError('');
     try {
       const data = await getAnnouncements(versionCode);
       if (Array.isArray(data)) {
         setItems(data);
-        loaded.current = true;
+        loadedRef.current = true;
+        setLoaded(true);
+      } else {
+        setError('公告加载失败，请稍后重试');
       }
-    } catch { /* 公告失败不影响正常启动与登录 */ }
-    finally { loading.current = false; }
+    } catch {
+      setError('公告加载失败，请稍后重试');
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    if (!enabled || loaded.current) return;
+    if (!enabled || loadedRef.current) return;
     void refresh();
   }, [enabled, versionCode]);
 
@@ -53,5 +65,5 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
   function hasKind(kind: AnnouncementKind) {
     return items.some(item => item.kind === kind);
   }
-  return { items: visible, dismiss, reopenKind, hasKind };
+  return { items: visible, dismiss, reopenKind, hasKind, loading, loaded, error, refresh };
 }

@@ -22,8 +22,11 @@ import { WidgetSettingsScreen } from '../widget/WidgetSettingsScreen';
 import { ChronoflowNumberPage, InfoRow, NavRow, NicknamePage, PersonalProfilePage, RealNamePage } from './ProfilePages';
 import { MemberPage } from './MemberPage';
 import type { useProfileController } from './useProfileController';
+import { AnnouncementInboxScreen } from '../announcements/AnnouncementInboxScreen';
+import type { useAppUpdateController } from '../updates/useAppUpdateController';
 
 const APP_VERSION = appConfig.expo.version;
+const APP_VERSION_CODE = appConfig.expo.android.versionCode;
 
 type Props = {
   page: ProfileSubpage | null;
@@ -46,6 +49,7 @@ type Props = {
   sessionToken: string;
   checkAppUpdate: () => Promise<void> | void;
   appUpdateBusy: boolean;
+  updateController: ReturnType<typeof useAppUpdateController>;
 };
 
 /** 「我的」标签下的全部子页面，页面状态与请求由 useProfileController 提供。 */
@@ -70,6 +74,7 @@ export function ProfileContent({
   sessionToken,
   checkAppUpdate,
   appUpdateBusy,
+  updateController,
 }: Props) {
   const Alert = useAppDialog();
   const profileScrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
@@ -115,10 +120,12 @@ export function ProfileContent({
         </View>
       </Pressable>
       <View style={styles.settingsActionGroupSingle}>
+        <NavRow icon="bullhorn-outline" label="公告" onPress={() => navigateProfileSubpage('公告')} />
         <NavRow icon="crown-outline" label="会员" onPress={() => navigateProfileSubpage('会员')} />
         <NavRow icon="cog-outline" label="设置" onPress={() => navigateProfileSubpage('设置')} last />
       </View>
       </>}
+      {profileSubpage === '公告' && <AnnouncementInboxScreen update={updateController} versionCode={APP_VERSION_CODE} />}
       {profileSubpage === '会员' && <MemberPage />}
       {profileSubpage === '设置' && <>
         <Text style={styles.profileSectionTitle}>账号</Text>

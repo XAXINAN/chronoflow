@@ -242,6 +242,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
         sessionToken={sessionToken}
         checkAppUpdate={() => { void updateController.checkAppUpdate(); }}
         appUpdateBusy={updateController.appUpdateBusy}
+        updateController={updateController}
       />
     </>;
   const topbar = tab !== '我的' && !editor ? <View style={styles.appHeader}>

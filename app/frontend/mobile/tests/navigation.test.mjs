@@ -94,3 +94,11 @@ systemCalendarFlow = navigate(systemCalendarFlow, { tab: '我的', profileSubpag
 assert.equal(routeTitle(systemCalendarFlow.current), '系统日历同步');
 assert.equal(back(systemCalendarFlow).current.profileSubpage, '设置');
 assert.equal(canNavigate(inProfile.current, { tab: '我的', profileSubpage: '系统日历' }), false);
+
+// 公告是「我的」主页直接进入的根入口页，进入后可逐级返回。
+let announcementFlow = navigate(inProfile, { tab: '我的', profileSubpage: '公告' });
+assert.equal(announcementFlow.current.profileSubpage, '公告');
+assert.equal(routeTitle(announcementFlow.current), '公告');
+assert.equal(back(announcementFlow).current.profileSubpage, null);
+assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '公告' }), false, '公告只能从我的主页进入');
+

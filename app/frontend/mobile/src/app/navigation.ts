@@ -17,7 +17,7 @@ export type { AppRoute, AppTab, CalendarSubpage, NavigationState, ProfileSubpage
 export const DEFAULT_TAB: AppTab = '日历';
 export const TAB_LABELS: Record<AppTab, string> = { 日历: '日历', 待办: '待办', 我的: '我的', 统计: '统计' };
 export const PROFILE_SUBPAGE_LABELS: Record<ProfileSubpage, string> = {
-  会员: '会员', 账号密码: '修改密码', 设置: '设置', 帮助: '帮助', 系统日历: '系统日历同步', 桌面组件: '桌面小组件', 任务条: '悬浮窗与通知', 个人资料: '个人资料',
+  公告: '公告', 会员: '会员', 账号密码: '修改密码', 设置: '设置', 帮助: '帮助', 系统日历: '系统日历同步', 桌面组件: '桌面小组件', 任务条: '悬浮窗与通知', 个人资料: '个人资料',
   昵称修改: '昵称修改', 时纪号修改: '时纪号修改', 手机号修改: '手机号修改', 邮箱绑定: '邮箱绑定', 实名认证: '实名认证',
   关于: '关于', 个人信息清单: '个人信息清单', 第三方共享清单: '第三方共享清单',
 };
@@ -30,7 +30,7 @@ const PROFILE_SUBPAGE_PARENT: Partial<Record<ProfileSubpage, ProfileSubpage[]>> 
   昵称修改: ['个人资料'], 时纪号修改: ['个人资料'], 手机号修改: ['个人资料'], 邮箱绑定: ['个人资料'], 实名认证: ['个人资料'],
   个人信息清单: ['设置'], 第三方共享清单: ['设置'], 关于: ['设置'], 账号密码: ['设置'], 帮助: ['设置'], 系统日历: ['设置'], 桌面组件: ['设置'], 任务条: ['设置'],
 };
-const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '会员', '个人资料'];
+const PROFILE_ROOT_PAGES: ProfileSubpage[] = ['设置', '公告', '会员', '个人资料'];
 
 export const initialRoute: AppRoute = { tab: DEFAULT_TAB, profileSubpage: null, calendarSubpage: null };
 export const initialNavigation: NavigationState = { current: initialRoute, history: [], direction: 'forward' };

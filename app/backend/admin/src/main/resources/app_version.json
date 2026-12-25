@@ -1,25 +1,10 @@
 {
   "platform": "android",
-  "version": "0.0.3",
-  "version_code": 3,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.3.apk",
-  "sha256": "a8b07aff1bbb449cf209d7c59d426528d9664dafefab4132379840b27a68ab3e",
-  "size_bytes": 105774945,
-  "notes": "恢复任务条后台保活快速指引：按机型显示自启动和后台设置步骤，并可直接打开本机设置；修复任务条点击展开时的水平位移。",
-  "deltas": [
-    {
-      "from_version_code": 1,
-      "base_sha256": "03950695f39df8cc0a52c86d22b79c081fb20076e90a7c562b1d9fd4fa87465d",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.3-from-v0.0.1.cfdelta",
-      "sha256": "927d9aa86985cad1ddef1a4d70f2efdeddd272b692ad10e887451bf2f84300ef",
-      "size_bytes": 13278894
-    },
-    {
-      "from_version_code": 2,
-      "base_sha256": "5f1438b0c769e797e387d584996b325c85278cde5fa436760465c94da4ca6520",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.3-from-v0.0.2.cfdelta",
-      "sha256": "db70b903fa9f023661690274441e752b7d17502f04616ea616387454aeb15e2b",
-      "size_bytes": 13229786
-    }
-  ]
+  "version": "0.0.1",
+  "version_code": 1,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.1.apk",
+  "sha256": "b0ddbb1f52d1f8cbd15bdb00cfcbe50958089a9ce947ae51bbda677e0fbaffd6",
+  "size_bytes": 105774941,
+  "notes": "初始版本：包含公告内应用内更新、实时按住说话语音识别和任务条后台保活快速指引。",
+  "deltas": []
 }

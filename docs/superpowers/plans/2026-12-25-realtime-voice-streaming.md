@@ -12,4 +12,4 @@
 - [ ] Task 2: Enable nginx WebSocket upgrade for `/api/ai/` and verify handshake.
 - [ ] Task 3: Add Android AudioRecord React Native module (`ChronoflowVoiceStream`) via prebuild plugin; emit 100ms PCM chunks and volume.
 - [ ] Task 4: Add JS streaming session/hook and QuickEntry hold-to-talk UI with live provisional transcript, slide-up cancel, max60s and error recovery; add pure tests.
-- [ ] Task 5: Build 0.0.2/versionCode2, deploy backend/AI/nginx/pages, publish announcement, verify live, install emulator, push GitHub.
+- [ ] Task 5: Build 0.0.1/versionCode1, deploy backend/AI/nginx/pages, publish announcement, verify live, install emulator, push GitHub.

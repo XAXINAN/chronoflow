@@ -11,7 +11,7 @@ const modalHost = readFileSync(path.join(root, 'src/app/AppModalHost.tsx'), 'utf
 const controller = readFileSync(path.join(root, 'src/features/updates/useAppUpdateController.ts'), 'utf8');
 
 assert.match(appContent, /import \{ AppUpdateDialog \} from '\.\.\/features\/updates\/AppUpdateDialog';/);
-assert.match(appContent, /const updateOverlay = <AppUpdateDialog update=\{updateController\} \/>;/);
+assert.match(appContent, /const updateOverlay = <AppUpdateDialog update=\{updateController\} enabled=/);
 assert.ok((appContent.match(/\{updateOverlay\}/g) ?? []).length >= 4, '加载中、加载失败、未登录和主页面都必须挂载更新弹窗');
 assert.doesNotMatch(modalHost, /SoftwareUpdate/, '更新弹窗不能再只挂在登录后的 AppModalHost 里');
 

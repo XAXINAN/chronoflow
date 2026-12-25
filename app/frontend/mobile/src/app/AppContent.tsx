@@ -100,7 +100,7 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   const { booting, permissionsBusy, loadError, setLoadError, policyAccepted, consentDeclined, ageConfirmed, setAgeConfirmed, legalPage, setLegalPage, phone, code, password, loginMode, setPassword, setLoginMode, setPhone, setCode, setError, setCodeMessage, requestCode, signIn, busy, codeSending, codeCooldown, codeMessage, error, toggleAgeConfirmation, clearLocalSession, handleCredentialChange, logout, declinePrivacyConsent, acceptPrivacyConsent } = session;
   const updateController = useAppUpdateController({ booting, policyAccepted, ageConfirmed, legalPageOpen: legalPage !== null, version: APP_VERSION, versionCode: APP_VERSION_CODE });
   // 更新弹窗必须覆盖加载页/错误页/登录页，不能只挂在登录后的 AppModalHost。
-  const updateOverlay = <AppUpdateDialog update={updateController} />;
+  const updateOverlay = <AppUpdateDialog update={updateController} enabled={!booting && policyAccepted && ageConfirmed && legalPage === null} versionCode={APP_VERSION_CODE} />;
   const [consentPrompt, setConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const [resumeConsentPrompt, setResumeConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const profileController = useProfileController(token, account, setAccount, profileSubpage, handleCredentialChange);

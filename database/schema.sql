@@ -1112,6 +1112,21 @@ COMMENT ON TABLE public.user_token_versions IS '用户令牌版本计数器；�
 COMMENT ON TABLE public.admin_token_versions IS '管理员令牌版本计数器；停用管理员后递增。';
 COMMENT ON TABLE public.revoked_user_tokens IS '已撤销的 JWT 哈希及到期时间；不保存账户版本计数器。';
 
+-- App announcements shown in the public in-app dialog (includes login/loading screens).
+CREATE TABLE IF NOT EXISTS public.app_announcements (
+    id bigserial PRIMARY KEY,
+    title character varying(200) NOT NULL,
+    body text NOT NULL,
+    level character varying(16) NOT NULL DEFAULT 'info' CHECK (level IN ('info','warning','critical')),
+    dismissible boolean NOT NULL DEFAULT true,
+    action_label character varying(40),
+    action_url character varying(1000),
+    min_version_code integer,
+    max_version_code integer,
+    active boolean NOT NULL DEFAULT true,
+    created_at timestamp with time zone NOT NULL DEFAULT now(),
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
 -- User-owned rows cascade from users; object keys are still queued by the application first.
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_user_id_fkey;
 ALTER TABLE public.events ADD CONSTRAINT events_user_id_fkey

@@ -7,6 +7,7 @@ import { roleLabel } from '../shared/domain/presentation';
 import { Admins } from '../features/administrators/Admins';
 import { Accounts } from '../features/accounts/Accounts';
 import { Audit } from '../features/audit/Audit';
+import { Announcements } from '../features/announcements/Announcements';
 
 type SectionDefinition = { id: PlatformSection; label: string; icon: ReactNode };
 
@@ -14,6 +15,7 @@ const SECTIONS: readonly SectionDefinition[] = [
   { id: 'accounts', label: '个人账户', icon: <Users size={18} /> },
   { id: 'admins', label: '管理员管理', icon: <ShieldCheck size={18} /> },
   { id: 'audit', label: '审计记录', icon: <ScrollText size={18} /> },
+  { id: 'announcements', label: '应用公告', icon: <ScrollText size={18} /> },
 ];
 
 export function PlatformWorkspace({ me, onLogout }: { me: AdminMe; onLogout: () => void }) {
@@ -38,6 +40,7 @@ export function PlatformWorkspace({ me, onLogout }: { me: AdminMe; onLogout: () 
       {active.id === 'accounts' && <Accounts />}
       {active.id === 'admins' && <Admins me={me} />}
       {active.id === 'audit' && <Audit />}
+      {active.id === 'announcements' && <Announcements />}
     </WorkspaceShell>
   );
 }

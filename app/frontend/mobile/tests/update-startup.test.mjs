@@ -1,0 +1,23 @@
+// 启动更新检查回归：未登录、加载中、加载失败时也必须能看到更新弹窗；
+// 自动检查失败不能把“已检查”标志永久锁死，回到前台要能重试。
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const appContent = readFileSync(path.join(root, 'src/app/AppContent.tsx'), 'utf8');
+const modalHost = readFileSync(path.join(root, 'src/app/AppModalHost.tsx'), 'utf8');
+const controller = readFileSync(path.join(root, 'src/features/updates/useAppUpdateController.ts'), 'utf8');
+
+assert.match(appContent, /import \{ AppUpdateDialog \} from '\.\.\/features\/updates\/AppUpdateDialog';/);
+assert.match(appContent, /const updateOverlay = <AppUpdateDialog update=\{updateController\} \/>;/);
+assert.ok((appContent.match(/\{updateOverlay\}/g) ?? []).length >= 4, '加载中、加载失败、未登录和主页面都必须挂载更新弹窗');
+assert.doesNotMatch(modalHost, /SoftwareUpdate/, '更新弹窗不能再只挂在登录后的 AppModalHost 里');
+
+assert.match(controller, /startupUpdateChecked\.current = true;\s*void checkAppUpdate\(true\)\.then\(ok => \{ if \(!ok\) startupUpdateChecked\.current = false; \}\);/);
+assert.match(controller, /AppState\.addEventListener\('change', state => \{[\s\S]*?runStartupUpdateCheck\(\);/);
+assert.match(controller, /async function checkAppUpdate\(automatic = false\): Promise<boolean>/);
+assert.match(controller, /if \(appUpdateBusy\) return false;/);
+
+console.log('startup update check tests passed');

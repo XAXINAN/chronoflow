@@ -23,11 +23,24 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const autoInstallWhenReady = useRef(false);
   const installPermissionRetryUsed = useRef(false);
 
-  useEffect(() => {
+  function runStartupUpdateCheck() {
     if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || appUpdateBusy || startupUpdateChecked.current || !updateSupported) return;
     startupUpdateChecked.current = true;
-    void checkAppUpdate(true);
-  }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
+    void checkAppUpdate(true).then(ok => { if (!ok) startupUpdateChecked.current = false; });
+  }
+
+  useEffect(() => {
+    runStartupUpdateCheck();
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
+
+  // 自动检查失败（例如启动时离线）后，回到前台再试一次。
+  useEffect(() => {
+    if (!updateSupported) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') runStartupUpdateCheck();
+    });
+    return () => subscription.remove();
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
 
   const isDownloading = downloadStatus.state === 'downloading';
   // 在原生状态轮询前，先展示实际将传输的量：差量只有在本机 APK 摘要与 base_sha256 一致时才计入。
@@ -74,14 +87,14 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     void installAppUpdate();
   }, [downloadStatus, updateInfo]);
 
-  async function checkAppUpdate(automatic = false) {
-    if (appUpdateBusy) return;
+  async function checkAppUpdate(automatic = false): Promise<boolean> {
+    if (appUpdateBusy) return false;
     if (!updateSupported) {
       if (!automatic) {
         if (Platform.OS === 'ios') Alert.alert('请前往 App Store 更新', 'iOS 版本由 App Store 负责更新。');
         else Alert.alert('请通过应用商店更新', '当前安装包由应用商店负责更新，请前往应用商店获取新版本。');
       }
-      return;
+      return false;
     }
     setAppUpdateBusy(true);
     try {
@@ -92,9 +105,10 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       // 只展示属于该版本的下载状态：版本已更替时旧安装包不再显示"立即安装"。
       setDownloadStatus(boundDownloadStatus(current, info));
       setUpdateInfo(info);
-      if (info.version_code <= versionCode) { if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`); return; }
+      if (info.version_code <= versionCode) { if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`); return true; }
       setUpdateVisible(true);
-    } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); }
+      return true;
+    } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); return false; }
     finally { setAppUpdateBusy(false); }
   }
   async function downloadAppUpdate() {

@@ -8,10 +8,6 @@ import { LegalPageModal } from '../features/auth/LegalPageModal';
 import type { LegalPage } from '../features/auth/legalPages';
 import type { useProfileController } from '../features/profile/useProfileController';
 import { RealNameDialogs } from '../features/profile/RealNameDialogs';
-import { SoftwareUpdate } from '../features/updates/SoftwareUpdate';
-import { pauseUpdate } from '../features/updates/softwareUpdateModule';
-import { boundDownloadStatus } from '../features/updates/updateBinding';
-import type { useAppUpdateController } from '../features/updates/useAppUpdateController';
 
 type Props = {
   legalPage: LegalPage | null;
@@ -27,12 +23,11 @@ type Props = {
   avatarChoiceOpen: boolean;
   onCloseAvatarChoice: () => void;
   profileController: ReturnType<typeof useProfileController>;
-  update: ReturnType<typeof useAppUpdateController>;
   screenWidth: number;
   statusBarOffset: number;
 };
 
-/** 所有应用级弹层的统一宿主：法律文本、授权说明、注销确认、头像选择、更新与实名认证。 */
+/** 所有应用级弹层的统一宿主：法律文本、授权说明、注销确认、头像选择与实名认证。 */
 export function AppModalHost({
   legalPage,
   onCloseLegal,
@@ -47,11 +42,9 @@ export function AppModalHost({
   avatarChoiceOpen,
   onCloseAvatarChoice,
   profileController,
-  update,
   screenWidth,
   statusBarOffset,
 }: Props) {
-  const { updateInfo, downloadStatus, updateVisible, setUpdateVisible, plannedDownloadBytes, downloadAppUpdate, installAppUpdate } = update;
   return <>
     <Modal visible={avatarChoiceOpen} transparent animationType="fade" onRequestClose={() => onCloseAvatarChoice()}>
       <View style={styles.promptBackdrop}>
@@ -82,7 +75,6 @@ export function AppModalHost({
       </View></View>
     </Modal>
     <LegalPageModal page={legalPage} onClose={onCloseLegal} />
-    <SoftwareUpdate visible={updateVisible} info={updateInfo} status={boundDownloadStatus(downloadStatus, updateInfo)} plannedBytes={plannedDownloadBytes} onClose={() => setUpdateVisible(false)} onStart={() => void downloadAppUpdate()} onPause={() => void pauseUpdate()} onInstall={() => void installAppUpdate()} />
     <RealNameDialogs state={profileController} screenWidth={screenWidth} statusBarOffset={statusBarOffset} />
   </>;
 }

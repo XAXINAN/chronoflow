@@ -75,4 +75,30 @@ class PasswordLoginTest {
         assertThrows(ApiException.class, () -> service.passwordLogin(body, "127.0.0.1"));
         verifyNoInteractions(passwords, mapper);
     }
-}
+
+    @Test
+    void acceptsLegacyPolicyVersionForOlderClientsUntilTheyUpdate() {
+        var mapper = mock(AuthMapper.class);
+        var encoder = mock(JwtEncoder.class);
+        var versions = mock(UserTokenVersions.class);
+        var contacts = mock(com.chronocloud.chronoflow.common.security.ContactData.class);
+        var passwords = mock(PersonalPasswordService.class);
+        when(contacts.phoneIndex(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(contacts.decryptPhone(anyLong(), anyString())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(passwords.authenticateUser(anyString(), anyString(), anyString()))
+                .thenReturn(new PersonalPasswordService.AuthenticatedUser(42, 7));
+        when(mapper.phone(42)).thenReturn("13800138000");
+        when(versions.invalidateAll(42)).thenReturn(8L);
+        when(mapper.findByPhone("13800138000")).thenReturn(new AuthMapper.UserRow(42, "13800138000", false));
+        var service = new AuthService(mapper, encoder, mock(VerificationChallengeService.class),
+                mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
+                versions, contacts, passwords);
+        var token = mock(Jwt.class);
+        when(token.getTokenValue()).thenReturn("signed-token");
+        when(encoder.encode(any())).thenReturn(token);
+        // 0.0.6/0.0.7 installed before 0.0.8 only know policy 1.0; allow them in so
+        // the built-in updater can prompt them to install the fixed client.
+        var body = new PasswordLoginRequest("13800138000", "long-password", true, "1.0");
+        assertEquals("signed-token", service.passwordLogin(body, "127.0.0.1").access_token());
+        verify(mapper).updateConsentIfNewer(eq(42L), eq("1.0"), any());
+    }}

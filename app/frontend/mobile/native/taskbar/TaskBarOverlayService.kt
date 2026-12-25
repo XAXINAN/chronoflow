@@ -146,6 +146,15 @@ class TaskBarOverlayService : Service() {
 
         internal fun isRunning(): Boolean = active != null
 
+        /** 判断本 App 是否真的有前台可见 Activity；前台服务本身不算前台。 */
+        internal fun isAppInForeground(context: Context): Boolean {
+            val manager = context.getSystemService(ActivityManager::class.java) ?: return false
+            val own = manager.runningAppProcesses
+                ?.firstOrNull { it.processName == context.packageName }
+                ?: return false
+            return own.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        }
+
         internal fun refresh(context: Context) {
             val service = active ?: return
             Handler(Looper.getMainLooper()).post {
@@ -572,13 +581,10 @@ class TaskBarOverlayService : Service() {
         // 顶部胶囊/细条独占一个悬浮窗，且尺寸恒定不变（只原地替换内容）：
         // 展开/收起/切组时这个窗口不会 resize，因此不会触发系统的窗口位移动画，
         // 也不会出现「先移除旧窗再加新窗」造成的闪烁或双胶囊残影。
-        val compact = presentation == Presentation.COMPACT
-        val barWidth = if (compact) {
-            compactBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2)
-        } else {
-            collapsedBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2)
-        }
-        val barHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, if (compact) COMPACT_TOUCH_TARGET_HEIGHT_DP else FULL_TOUCH_TARGET_HEIGHT_DP)
+        // 细条和完整胶囊共用同一个悬浮窗尺寸，切换时窗口不做 resize / 位移。
+        val barWidth = collapsedBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2)
+        // 细条与完整胶囊共用窗口高度和顶部锚点，切换时只改变内部可见宽度，避免纵向重排造成抖动。
+        val barHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_TOUCH_TARGET_HEIGHT_DP)
         val barParams = windowParams().apply {
             width = barWidth
             height = barHeight
@@ -853,7 +859,7 @@ class TaskBarOverlayService : Service() {
                 buildCompactBar(snapshot),
                 LinearLayout.LayoutParams(
                     compactBarWidth() + TaskBarDrawing.dp(this@TaskBarOverlayService, HORIZONTAL_TOUCH_PADDING_DP * 2),
-                    TaskBarDrawing.dp(this@TaskBarOverlayService, COMPACT_TOUCH_TARGET_HEIGHT_DP),
+                    TaskBarDrawing.dp(this@TaskBarOverlayService, FULL_TOUCH_TARGET_HEIGHT_DP),
                 ).apply { gravity = rootBarGravity() },
             )
             return root

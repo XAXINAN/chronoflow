@@ -1,11 +1,14 @@
 package com.chronocloud.chronoflow.taskbar
 
 import android.app.AppOpsManager
+import android.app.KeyguardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
@@ -15,6 +18,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
 import org.json.JSONArray
+import java.util.Locale
 
 /** JS 与悬浮窗之间唯一的桥。模块不缓存业务数据，快照统一落在 TaskBarStore。 */
 class TaskBarModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
@@ -83,6 +87,57 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
     }
 
     @ReactMethod
+    fun isIgnoringBatteryOptimizations(promise: Promise) {
+        val power = context.getSystemService(PowerManager::class.java)
+        promise.resolve(power?.isIgnoringBatteryOptimizations(context.packageName) ?: false)
+    }
+
+    @ReactMethod
+    fun requestIgnoreBatteryOptimizations(promise: Promise) {
+        try {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val activity = context.currentActivity
+            if (activity != null) activity.startActivity(intent) else context.startActivity(intent)
+            promise.resolve(true)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}"),
+                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                val activity = context.currentActivity
+                if (activity != null) activity.startActivity(fallback) else context.startActivity(fallback)
+                promise.resolve(true)
+            } catch (error: Exception) {
+                promise.reject("E_TASKBAR_BATTERY", error.message ?: "无法打开电池优化设置", error)
+            }
+        }
+    }
+
+    /** 优先打开本机厂商的自启动/后台管理页，找不到时回退到应用详情和电池优化列表。 */
+    @ReactMethod
+    fun openBackgroundSettings(promise: Promise) {
+        val activity = context.currentActivity
+        val intents = buildList {
+            addAll(vendorBackgroundSettingIntents())
+            add(Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}"),
+            ))
+            add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        for (intent in intents) {
+            if (startSettingsIntent(intent, activity)) {
+                promise.resolve(true)
+                return
+            }
+        }
+        promise.reject("E_TASKBAR_BACKGROUND_SETTINGS", "无法打开本机后台设置，请手动进入系统设置。")
+    }
+
+    @ReactMethod
     fun getDisplayModes(promise: Promise) {
         try {
             val current = Arguments.createMap().apply {
@@ -124,7 +179,7 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
             if (TaskBarOverlayService.isRunning()) {
                 TaskBarOverlayService.refresh(context)
                 promise.resolve(true)
-            } else if (TaskBarOverlayService.start(context)) {
+            } else if (TaskBarOverlayService.start(context, fromBackground = !TaskBarOverlayService.isAppInForeground(context))) {
                 resolveWhenStarted(promise, START_WAIT_ATTEMPTS)
             } else {
                 promise.reject("E_TASKBAR_START", "系统拒绝了任务条后台服务，请检查自启动和后台运行权限。")
@@ -153,7 +208,13 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
                 promise.resolve(false)
                 return
             }
-            if (TaskBarOverlayService.start(context)) {
+            if (TaskBarOverlayService.isRunning()) {
+                TaskBarOverlayService.refresh(context)
+                promise.resolve(true)
+                return
+            }
+            val fromBackground = !TaskBarOverlayService.isAppInForeground(context)
+            if (TaskBarOverlayService.start(context, fromBackground)) {
                 resolveWhenStarted(promise, START_WAIT_ATTEMPTS)
             } else {
                 promise.reject("E_TASKBAR_START", "系统拒绝了任务条后台服务，请检查自启动和后台运行权限。")
@@ -230,6 +291,8 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
 
     @ReactMethod
     fun diagnostics(promise: Promise) {
+        val power = context.getSystemService(PowerManager::class.java)
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
         val payload = Arguments.createMap().apply {
             putString("module", NAME)
             putBoolean("wanted", TaskBarStore.isWanted(context))
@@ -241,6 +304,10 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
             putBoolean("running", TaskBarOverlayService.isRunning())
             putBoolean("overlayPermission", Settings.canDrawOverlays(context))
             putBoolean("usageAccess", hasUsageAccess())
+            putBoolean("batteryOptimizationIgnored", power?.isIgnoringBatteryOptimizations(context.packageName) ?: false)
+            putBoolean("screenInteractive", power?.isInteractive ?: false)
+            putBoolean("keyguardLocked", keyguard?.isKeyguardLocked ?: false)
+            putBoolean("appForeground", TaskBarOverlayService.isAppInForeground(context))
             putBoolean("lockScreenHideTitles", TaskBarStore.isLockScreenHideTitles(context))
             putInt("pendingCompletions", TaskBarStore.pending(context).length())
             putString("manufacturer", Build.MANUFACTURER ?: "")
@@ -284,6 +351,74 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
         }
         return mode == AppOpsManager.MODE_ALLOWED
     }
+
+    private fun startSettingsIntent(intent: Intent, activity: android.app.Activity?): Boolean {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (activity != null) activity.startActivity(intent) else context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun vendorBackgroundSettingIntents(): List<Intent> {
+        val maker = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase(Locale.ROOT)
+        val appLabel = try {
+            context.applicationInfo.loadLabel(context.packageManager).toString()
+        } catch (_: Throwable) {
+            "时纪流"
+        }
+        return when {
+            maker.contains("huawei") || maker.contains("honor") || maker.contains("hihonor") -> listOf(
+                component("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                component("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"),
+                component("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+                component("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                component("com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity"),
+            )
+            maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco") || maker.contains("blackshark") -> listOf(
+                component("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+                component("com.miui.securitycenter", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity").apply {
+                    putExtra("package_name", context.packageName)
+                    putExtra("package_label", appLabel)
+                },
+            )
+            maker.contains("oppo") || maker.contains("oneplus") || maker.contains("realme") || maker.contains("oplus") -> listOf(
+                component("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
+                component("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+                component("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+                component("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+                component("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+            )
+            maker.contains("vivo") || maker.contains("iqoo") -> listOf(
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+                component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                component("com.vivo.abe", "com.vivo.abe.ui.powermanagement.PowerManagerActivity"),
+            )
+            maker.contains("samsung") -> listOf(
+                component("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+                component("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+                component("com.samsung.android.sm_cn", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+            )
+            maker.contains("meizu") -> listOf(
+                component("com.meizu.safe", "com.meizu.safe.permission.PermissionMainActivity"),
+                component("com.meizu.safe", "com.meizu.safe.security.SuperAppActivity"),
+            )
+            maker.contains("lenovo") -> listOf(
+                component("com.lenovo.security", "com.lenovo.security.powercenter.PowerCenterMainActivity"),
+            )
+            maker.contains("asus") -> listOf(
+                component("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
+                component("com.asus.mobilemanager", "com.asus.mobilemanager.MainActivity"),
+            )
+            else -> emptyList()
+        }
+    }
+
+    private fun component(packageName: String, className: String): Intent =
+        Intent().setComponent(ComponentName(packageName, className))
 
     companion object {
         const val NAME = "ChronoflowTaskBar"

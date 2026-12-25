@@ -169,6 +169,7 @@ export function ProfileContent({
         overlayPermission={taskBar.overlayPermission}
         usageAccess={taskBar.usageAccess}
         notificationsAllowed={taskBar.notificationsAllowed}
+        batteryOptimizationIgnored={taskBar.batteryOptimizationIgnored}
         lockScreenHideTitles={taskBar.lockScreenHideTitles}
         pendingCount={taskBar.pendingCount}
         onToggleDesktop={taskBar.setDesktopEnabled}
@@ -176,6 +177,9 @@ export function ProfileContent({
         onRequestOverlay={taskBar.requestOverlayPermission}
         onRequestUsage={taskBar.requestUsagePermission}
         onRequestNotification={taskBar.requestNotificationPermission}
+        onRequestBatteryOptimization={taskBar.requestBatteryOptimizationSetting}
+        onOpenBackgroundSettings={taskBar.requestBackgroundSettings}
+        onOpenHelp={() => navigateProfileSubpage('帮助')}
         onRestart={taskBar.restart}
         onToggleLockScreenPrivacy={taskBar.setLockScreenPrivacy}
         onRetryPending={taskBar.retryPendingCompletions}

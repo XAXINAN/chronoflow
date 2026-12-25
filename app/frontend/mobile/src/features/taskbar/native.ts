@@ -39,6 +39,18 @@ export async function requestTaskBarUsageAccess() {
   return native ? native.requestUsageAccess() : false;
 }
 
+export async function isTaskBarIgnoringBatteryOptimizations() {
+  return native ? native.isIgnoringBatteryOptimizations() : false;
+}
+
+export async function requestTaskBarIgnoreBatteryOptimizations() {
+  return native ? native.requestIgnoreBatteryOptimizations() : false;
+}
+
+export async function openTaskBarBackgroundSettings() {
+  return native ? native.openBackgroundSettings() : false;
+}
+
 export async function getTaskBarDisplayModes(): Promise<TaskBarDisplayModes> {
   if (!native) return parseTaskBarDisplayModes(null);
   return parseTaskBarDisplayModes(await native.getDisplayModes());

@@ -17,8 +17,11 @@ import {
   getTaskBarDisplayModes,
   getTaskBarLockScreenPrivacy,
   hasTaskBarUsageAccess,
+  isTaskBarIgnoringBatteryOptimizations,
   isTaskBarOverlayRunning,
+  openTaskBarBackgroundSettings,
   readPendingTaskBarCompletions,
+  requestTaskBarIgnoreBatteryOptimizations,
   requestTaskBarOverlayPermission,
   requestTaskBarUsageAccess,
   setTaskBarDisplayModes,
@@ -75,6 +78,7 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
   const [overlayPermission, setOverlayPermission] = useState(false);
   const [usageAccess, setUsageAccess] = useState(false);
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
+  const [batteryOptimizationIgnored, setBatteryOptimizationIgnored] = useState(false);
   const [running, setRunning] = useState(false);
   const [lockScreenHideTitles, setLockScreenHideTitles] = useState(false);
   const [pendingItems, setPendingItems] = useState<PendingTaskBarCompletion[]>([]);
@@ -116,19 +120,22 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
       setOverlayPermission(false);
       setUsageAccess(false);
       setNotificationsAllowed(false);
+      setBatteryOptimizationIgnored(false);
       setLockScreenHideTitles(false);
       return;
     }
-    const [overlay, usage, notification, isRunning, hideTitles] = await Promise.all([
+    const [overlay, usage, notification, batteryIgnored, isRunning, hideTitles] = await Promise.all([
       canDrawTaskBarOverlay(),
       hasTaskBarUsageAccess(),
       notificationPermission(false),
+      isTaskBarIgnoringBatteryOptimizations(),
       isTaskBarOverlayRunning(),
       getTaskBarLockScreenPrivacy().catch(() => false),
     ]);
     setOverlayPermission(overlay);
     setUsageAccess(usage);
     setNotificationsAllowed(notification);
+    setBatteryOptimizationIgnored(batteryIgnored);
     setRunning(isRunning);
     setLockScreenHideTitles(hideTitles);
   }, []);
@@ -149,6 +156,18 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
     const requested = await requestTaskBarUsageAccess();
     if (requested) setUsageAccess(await hasTaskBarUsageAccess());
     return requested;
+  }, []);
+
+  const requestBatteryOptimizationSetting = useCallback(async () => {
+    const requested = await requestTaskBarIgnoreBatteryOptimizations();
+    if (requested && taskBarNativeAvailable) {
+      setBatteryOptimizationIgnored(await isTaskBarIgnoringBatteryOptimizations().catch(() => false));
+    }
+    return requested;
+  }, []);
+
+  const requestBackgroundSettings = useCallback(async () => {
+    return openTaskBarBackgroundSettings();
   }, []);
 
   const sync = useCallback(async () => {
@@ -509,6 +528,7 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
     overlayPermission,
     usageAccess,
     notificationsAllowed,
+    batteryOptimizationIgnored,
     lockScreenHideTitles,
     itemCount: summary.total,
     summary,
@@ -522,6 +542,8 @@ export function useTaskBar({ token, userId, events, todos, reload }: Options) {
     requestOverlayPermission,
     requestUsagePermission,
     requestNotificationPermission,
+    requestBatteryOptimizationSetting,
+    requestBackgroundSettings,
     refreshPermissions,
     restart: restartTaskBar,
   };

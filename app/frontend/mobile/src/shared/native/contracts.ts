@@ -59,6 +59,9 @@ export interface TaskBarNativeModule {
   requestOverlayPermission(): Promise<boolean>;
   hasUsageAccess(): Promise<boolean>;
   requestUsageAccess(): Promise<boolean>;
+  isIgnoringBatteryOptimizations(): Promise<boolean>;
+  requestIgnoreBatteryOptimizations(): Promise<boolean>;
+  openBackgroundSettings(): Promise<boolean>;
   getDisplayModes(): Promise<unknown>;
   setDisplayModes(desktopEnabled: boolean, statusEnabled: boolean, userInitiated: boolean): Promise<boolean>;
   startOverlay(userInitiated: boolean): Promise<boolean>;

@@ -66,6 +66,7 @@ export function useTaskBarFeedback(context: Context) {
           overlayPermission: context.overlayPermission,
           notificationPermission: context.notificationsAllowed,
           usageAccess: context.usageAccess,
+          batteryOptimizationIgnored: diag.batteryOptimizationIgnored === true,
           itemCount: context.itemCount,
         },
       };

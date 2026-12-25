@@ -19,6 +19,9 @@ assert.match(controller, /startupUpdateChecked\.current = true;\s*void checkAppU
 assert.match(controller, /if \(state === 'active'\) runStartupUpdateCheck\(true\);/);
 assert.match(controller, /function runStartupUpdateCheck\(force = false\)/);
 assert.match(controller, /async function checkAppUpdate\(automatic = false\): Promise<boolean>/);
-assert.match(controller, /if \(appUpdateBusy\) return false;/);
+assert.match(controller, /if \(checkingRef\.current\) return false;/);
+assert.match(controller, /checkingRef\.current/, '版本检查必须有独立的在途锁');
+assert.doesNotMatch(controller, /\[booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy\]/, '检查失败不能再因 appUpdateBusy 变化触发自动重试循环');
+
 
 console.log('startup update check tests passed');

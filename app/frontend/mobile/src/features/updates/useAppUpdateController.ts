@@ -20,11 +20,12 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const [updateChecked, setUpdateChecked] = useState(!updateSupported);
   const [installedBaseSha256, setInstalledBaseSha256] = useState<string | null>(null);
   const startupUpdateChecked = useRef(false);
+  const checkingRef = useRef(false);
   const autoInstallWhenReady = useRef(false);
   const installPermissionRetryUsed = useRef(false);
 
   function runStartupUpdateCheck(force = false) {
-    if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || appUpdateBusy || !updateSupported) return;
+    if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || checkingRef.current || !updateSupported) return;
     if (!force && startupUpdateChecked.current) return;
     startupUpdateChecked.current = true;
     void checkAppUpdate(true).then(ok => { if (!ok) startupUpdateChecked.current = false; });
@@ -32,7 +33,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
 
   useEffect(() => {
     runStartupUpdateCheck();
-  }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
 
   // 每次回到前台都重新检查版本，保证刚发布的更新公告能获得最新元数据。
   useEffect(() => {
@@ -41,7 +42,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       if (state === 'active') runStartupUpdateCheck(true);
     });
     return () => subscription.remove();
-  }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
 
   const isDownloading = downloadStatus.state === 'downloading';
   // 在原生状态轮询前，先展示实际将传输的量：差量只有在本机 APK 摘要与 base_sha256 一致时才计入。
@@ -82,7 +83,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   }, [downloadStatus, updateInfo]);
 
   async function checkAppUpdate(automatic = false): Promise<boolean> {
-    if (appUpdateBusy) return false;
+    if (checkingRef.current) return false;
     if (!updateSupported) {
       setUpdateChecked(true);
       if (!automatic) {
@@ -91,6 +92,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       }
       return false;
     }
+    checkingRef.current = true;
     setUpdateChecked(false);
     setAppUpdateBusy(true);
     try {
@@ -105,7 +107,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       if (!automatic) setManualUpdateCheckSerial(value => value + 1);
       return true;
     } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); return false; }
-    finally { setAppUpdateBusy(false); setUpdateChecked(true); }
+    finally { checkingRef.current = false; setAppUpdateBusy(false); setUpdateChecked(true); }
   }
   async function downloadAppUpdate() {
     if (!updateInfo) return;

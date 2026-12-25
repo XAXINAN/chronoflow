@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { getAnnouncements } from './announcementService';
-import type { AppAnnouncement } from './announcementService';
+import type { AnnouncementKind, AppAnnouncement } from './announcementService';
+import { reopenAnnouncementsByKind } from './announcementSelection';
 
 export function useAnnouncements(enabled: boolean, versionCode: number) {
   const [items, setItems] = useState<AppAnnouncement[]>([]);
@@ -46,5 +47,11 @@ export function useAnnouncements(enabled: boolean, versionCode: number) {
       return next;
     });
   }
-  return { items: visible, dismiss };
+  function reopenKind(kind: AnnouncementKind) {
+    setDismissed(previous => reopenAnnouncementsByKind(previous, items, kind));
+  }
+  function hasKind(kind: AnnouncementKind) {
+    return items.some(item => item.kind === kind);
+  }
+  return { items: visible, dismiss, reopenKind, hasKind };
 }

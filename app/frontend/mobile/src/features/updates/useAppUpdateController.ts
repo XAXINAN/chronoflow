@@ -16,30 +16,32 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<UpdateStatus>(emptyUpdateStatus);
   const [appUpdateBusy, setAppUpdateBusy] = useState(false);
+  const [manualUpdateCheckSerial, setManualUpdateCheckSerial] = useState(0);
   const [updateChecked, setUpdateChecked] = useState(!updateSupported);
   const [installedBaseSha256, setInstalledBaseSha256] = useState<string | null>(null);
   const startupUpdateChecked = useRef(false);
   const autoInstallWhenReady = useRef(false);
   const installPermissionRetryUsed = useRef(false);
 
-  function runStartupUpdateCheck() {
-    if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || appUpdateBusy || startupUpdateChecked.current || !updateSupported) return;
+  function runStartupUpdateCheck(force = false) {
+    if (booting || !policyAccepted || !ageConfirmed || legalPageOpen || appUpdateBusy || !updateSupported) return;
+    if (!force && startupUpdateChecked.current) return;
     startupUpdateChecked.current = true;
     void checkAppUpdate(true).then(ok => { if (!ok) startupUpdateChecked.current = false; });
   }
 
   useEffect(() => {
     runStartupUpdateCheck();
-  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
 
-  // 自动检查失败（例如启动时离线）后，回到前台再试一次。
+  // 每次回到前台都重新检查版本，保证刚发布的更新公告能获得最新元数据。
   useEffect(() => {
     if (!updateSupported) return;
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') runStartupUpdateCheck();
+      if (state === 'active') runStartupUpdateCheck(true);
     });
     return () => subscription.remove();
-  }, [booting, policyAccepted, ageConfirmed, legalPageOpen]);
+  }, [booting, policyAccepted, ageConfirmed, legalPageOpen, appUpdateBusy]);
 
   const isDownloading = downloadStatus.state === 'downloading';
   // 在原生状态轮询前，先展示实际将传输的量：差量只有在本机 APK 摘要与 base_sha256 一致时才计入。
@@ -89,6 +91,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       }
       return false;
     }
+    setUpdateChecked(false);
     setAppUpdateBusy(true);
     try {
       const info = await getUpdateInfo();
@@ -99,6 +102,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       setDownloadStatus(boundDownloadStatus(current, info));
       setUpdateInfo(info);
       if (info.version_code <= versionCode) { if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`); return true; }
+      if (!automatic) setManualUpdateCheckSerial(value => value + 1);
       return true;
     } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); return false; }
     finally { setAppUpdateBusy(false); setUpdateChecked(true); }
@@ -138,7 +142,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
           autoInstallWhenReady.current = true;
         } else {
           autoInstallWhenReady.current = false;
-          Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再点击“立即安装”。');
+          Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再在更新公告中点击“立即安装”。');
         }
       }
     } catch (error) {
@@ -147,5 +151,5 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     }
   }
 
-  return { updateInfo, downloadStatus, updateChecked, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+  return { updateInfo, downloadStatus, updateChecked, manualUpdateCheckSerial, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
 }

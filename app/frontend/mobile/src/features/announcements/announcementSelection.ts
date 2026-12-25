@@ -1,4 +1,4 @@
-import type { AppAnnouncement } from './announcementService';
+import type { AnnouncementKind, AppAnnouncement } from './announcementService';
 
 export type AnnouncementSelection =
   | { status: 'ready'; announcement: AppAnnouncement }
@@ -19,4 +19,16 @@ export function selectAnnouncement(
     }
   }
   return { status: 'none' };
+}
+
+export function reopenAnnouncementsByKind(
+  dismissed: ReadonlySet<number>,
+  items: AppAnnouncement[],
+  kind: AnnouncementKind,
+): Set<number> {
+  const next = new Set(dismissed);
+  for (const item of items) {
+    if (item.kind === kind) next.delete(item.id);
+  }
+  return next;
 }

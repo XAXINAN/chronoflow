@@ -16,7 +16,8 @@ assert.ok((appContent.match(/\{announcementOverlay\}/g) ?? []).length >= 4, '加
 assert.doesNotMatch(modalHost, /SoftwareUpdate|AppAnnouncementHost/, '公告宿主不能再只挂在登录后的 AppModalHost 里');
 
 assert.match(controller, /startupUpdateChecked\.current = true;\s*void checkAppUpdate\(true\)\.then\(ok => \{ if \(!ok\) startupUpdateChecked\.current = false; \}\);/);
-assert.match(controller, /AppState\.addEventListener\('change', state => \{[\s\S]*?runStartupUpdateCheck\(\);/);
+assert.match(controller, /if \(state === 'active'\) runStartupUpdateCheck\(true\);/);
+assert.match(controller, /function runStartupUpdateCheck\(force = false\)/);
 assert.match(controller, /async function checkAppUpdate\(automatic = false\): Promise<boolean>/);
 assert.match(controller, /if \(appUpdateBusy\) return false;/);
 

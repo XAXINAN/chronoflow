@@ -1129,6 +1129,24 @@ CREATE TABLE IF NOT EXISTS public.app_announcements (
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now()
 );
+-- Existing databases created before announcement kinds existed.
+ALTER TABLE public.app_announcements
+    ADD COLUMN IF NOT EXISTS kind character varying(32) NOT NULL DEFAULT 'notice';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+          FROM pg_constraint
+         WHERE conrelid = 'public.app_announcements'::regclass
+           AND conname = 'app_announcements_kind_check'
+    ) THEN
+        ALTER TABLE public.app_announcements
+            ADD CONSTRAINT app_announcements_kind_check
+            CHECK (kind IN ('notice', 'software_update'));
+    END IF;
+END $$;
+
 -- User-owned rows cascade from users; object keys are still queued by the application first.
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_user_id_fkey;
 ALTER TABLE public.events ADD CONSTRAINT events_user_id_fkey

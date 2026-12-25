@@ -87,6 +87,18 @@ test('软件更新公告的下载、暂停、安装都走应用内更新控制�
   assert.equal(calls.dismiss, 1);
 
   act(() => { renderer.update(React.createElement(AnnouncementModal, {
+    announcement: updateAnnouncement, update: update(status('paused')), onDismiss: () => { calls.dismiss += 1; },
+  })); });
+  act(() => button(renderer, '继续下载').props.onPress());
+  assert.equal(calls.start, 2);
+
+  act(() => { renderer.update(React.createElement(AnnouncementModal, {
+    announcement: updateAnnouncement, update: update(status('failed')), onDismiss: () => { calls.dismiss += 1; },
+  })); });
+  act(() => button(renderer, '重新下载').props.onPress());
+  assert.equal(calls.start, 3);
+
+  act(() => { renderer.update(React.createElement(AnnouncementModal, {
     announcement: updateAnnouncement, update: update(status('complete')), onDismiss: () => { calls.dismiss += 1; },
   })); });
   act(() => button(renderer, '立即安装').props.onPress());

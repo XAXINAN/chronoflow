@@ -40,7 +40,7 @@ public class AnnouncementController {
 
     @GetMapping("/admin/announcements")
     public List<Map<String, Object>> list(@AuthenticationPrincipal AdminPrincipal admin) {
-        requireSuperAdmin(admin);
+        requireAnnouncementManager(admin);
         return jdbc.queryForList("""
                 SELECT id, level, title, body, dismissible, action_label, action_url,
                        min_version_code, max_version_code, active, created_at
@@ -51,7 +51,7 @@ public class AnnouncementController {
     @PostMapping("/admin/announcements")
     public Map<String, Object> create(@AuthenticationPrincipal AdminPrincipal admin,
             @RequestBody Map<String, Object> body) {
-        requireSuperAdmin(admin);
+        requireAnnouncementManager(admin);
         String title = text(body.get("title"), 200, true);
         String text = text(body.get("body"), 4000, true);
         String level = text(body.get("level"), 16, false);
@@ -76,7 +76,7 @@ public class AnnouncementController {
     @PatchMapping("/admin/announcements/{id}")
     public Map<String, Object> setActive(@AuthenticationPrincipal AdminPrincipal admin,
             @PathVariable long id, @RequestBody Map<String, Object> body) {
-        requireSuperAdmin(admin);
+        requireAnnouncementManager(admin);
         boolean active = Boolean.TRUE.equals(body.get("active"));
         int updated = jdbc.update("UPDATE app_announcements SET active = ?, updated_at = now() WHERE id = ?", active, id);
         if (updated == 0) throw ApiException.notFound("公告不存在");
@@ -91,8 +91,8 @@ public class AnnouncementController {
                 """, admin.id(), action, Long.toString(id));
     }
 
-    private static void requireSuperAdmin(AdminPrincipal admin) {
-        if (admin == null || !"super_admin".equals(admin.role())) throw ApiException.forbidden("无权限");
+    private static void requireAnnouncementManager(AdminPrincipal admin) {
+        if (admin == null || !java.util.Set.of("super_admin", "platform_admin").contains(admin.role())) throw ApiException.forbidden("无权限");
     }
 
     private static String text(Object value, int max, boolean required) {

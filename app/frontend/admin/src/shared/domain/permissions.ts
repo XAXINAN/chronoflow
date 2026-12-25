@@ -11,7 +11,7 @@ export type PlatformAction = 'platform.admins.disable';
 
 const ROLE_CAPABILITIES: Readonly<Record<AdminRole, readonly PlatformCapability[]>> = {
   super_admin: ['platform.accounts', 'platform.admins', 'platform.audit', 'platform.announcements'],
-  platform_admin: [],
+  platform_admin: ['platform.announcements'],
 };
 
 const SECTION_CAPABILITIES: Readonly<Record<PlatformSection, PlatformCapability>> = {

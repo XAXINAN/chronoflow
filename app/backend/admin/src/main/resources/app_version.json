@@ -1,67 +1,74 @@
 {
   "platform": "android",
-  "version": "0.0.10",
-  "version_code": 11,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10.apk",
-  "sha256": "1e9f0cd3273500c89fa3f8bb083397085573eb6005e553635cc1d0aa2ca437d6",
-  "size_bytes": 105749449,
-  "notes": "统一公告与软件更新入口：软件更新改为公告的一种，可在公告中直接下载、暂停和安装；新增「我的 - 公告」查看历史公告。",
+  "version": "0.0.11",
+  "version_code": 12,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11.apk",
+  "sha256": "c030f853c74891955176a540beea61d8bc1d03f816ad4f3692dbebb141610dc5",
+  "size_bytes": 105750413,
+  "notes": "软件更新完全并入应用公告：公告内直接下载、暂停、继续和安装，不再有独立软件内更新弹窗；可在「我的 - 公告」查看公告。",
   "deltas": [
     {
       "from_version_code": 3,
       "base_sha256": "f71c8ef6ddb878fbf85d13a326ef804dda1199ccc0645c0c0d305f8667fa0063",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.2.cfdelta",
-      "sha256": "0eb59c447ca2fb7ae27e54c3e510c062387e9bb8e205989d25e7a420758c6c65",
-      "size_bytes": 18263029
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.2.cfdelta",
+      "sha256": "709cc05b5cc7769be66caa3cb72b96d397b0b909f28035db7ef32d94cb99b7e2",
+      "size_bytes": 18263993
     },
     {
       "from_version_code": 4,
       "base_sha256": "aab0f99829a352dc8143c27f7f99bcdf1ffa1612b1b351c2eb2e419676aa16ec",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.3.cfdelta",
-      "sha256": "393564a21e5b6b12e27a262b1df8a1dc475ef1d6f0c17466ea95018d8f17ee8f",
-      "size_bytes": 18213916
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.3.cfdelta",
+      "sha256": "2cdb61233987e94fc351669424398c060a204f268bf775c3c82b44cf62e998da",
+      "size_bytes": 18214880
     },
     {
       "from_version_code": 5,
       "base_sha256": "f3424e8540ca959a31988740479f6217dce5db1f4f8afb96d884ee7b78c1ae76",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.4.cfdelta",
-      "sha256": "2af9350dc599648ead15f5dc3a0ed6b194fb74452e51b98d3595aa75ea70db1c",
-      "size_bytes": 18197550
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.4.cfdelta",
+      "sha256": "e0b78849061cefb03b6fc5cbd57d53f84dbd637e571a74f3f11b9d1f1c9e396d",
+      "size_bytes": 18198514
     },
     {
       "from_version_code": 6,
       "base_sha256": "d59f74fe63e0301da4c742e5f2c1bd1367b3e84ad1ef5c2f08f51f2b4dc5c075",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.5.cfdelta",
-      "sha256": "ea386ed55facc171506214088836be81b2523df43c8b0d0585b9b5b42f9f50f3",
-      "size_bytes": 18197550
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.5.cfdelta",
+      "sha256": "cdeacbe775c7d1f4c6c1613a009c2b9c6286d34f69644cfacaf9cf440bf1b5a0",
+      "size_bytes": 18198514
     },
     {
       "from_version_code": 7,
       "base_sha256": "21214d6ee29a7b4f154f4cc948ce14bcaf2cef064ef4200c0ee11460b7ec455f",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.6.cfdelta",
-      "sha256": "193327d9f3fe32b1b716c41c3d332fbe987ef6b642e5646d0340593073d0ffae",
-      "size_bytes": 18197550
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.6.cfdelta",
+      "sha256": "9fa0787356fbd92de6ede6356883b9386ec44d127421de5d4a5c5f0a50e30bb6",
+      "size_bytes": 18198514
     },
     {
       "from_version_code": 8,
       "base_sha256": "fddc547b84155e1f7f2d6770774ebe037617060927581216fc2cafb3aafeed3f",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.7.cfdelta",
-      "sha256": "4094e9b8aef11bd27448289303da90f36fff532447a84fc54ade7f7e27aff8de",
-      "size_bytes": 10290332
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.7.cfdelta",
+      "sha256": "fba88d2207cfdd94e707fbb73bcdc9ed6da5484ff9671c49174fd2eab5582a8b",
+      "size_bytes": 10307667
     },
     {
       "from_version_code": 9,
       "base_sha256": "cb3da54479cf01ee30df13113050ce751b9b5b620527e97e77ba32fead6c491e",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.8.cfdelta",
-      "sha256": "e4650a391692e06dbd6f5d7df678ade3245e22a67d1795fc5544f4427e25ba09",
-      "size_bytes": 10306698
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.8.cfdelta",
+      "sha256": "7184d340fa34497576e3004d71c7900d0dc7921e8c52a53787eaea2933459605",
+      "size_bytes": 10291296
     },
     {
       "from_version_code": 10,
       "base_sha256": "3e6e279bd27396eb3b3dfb4be34351b5b41cf5bc54d1b0caf050849ec4c603c3",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.10-from-v0.0.9.cfdelta",
-      "sha256": "d6a0ea69779c84862164f0fdd95f24ff0bdcd80ba18b1dd4a554826707c32f82",
-      "size_bytes": 5935531
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.9.cfdelta",
+      "sha256": "e10d925290e965beaad6b6632ddcf71580cbd7357d66ceaf1aa6ef8adb338076",
+      "size_bytes": 5936495
+    },
+    {
+      "from_version_code": 11,
+      "base_sha256": "1e9f0cd3273500c89fa3f8bb083397085573eb6005e553635cc1d0aa2ca437d6",
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.11-from-v0.0.10.cfdelta",
+      "sha256": "a4d050e7832704ee3bd0c48b8852a3f56043c8cf022c66415f92e6480909c901",
+      "size_bytes": 5887392
     }
   ]
 }

@@ -15,11 +15,10 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   const Alert = useAppDialog();
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [downloadStatus, setDownloadStatus] = useState<UpdateStatus>(emptyUpdateStatus);
-  const [updateVisible, setUpdateVisible] = useState(false);
   const [appUpdateBusy, setAppUpdateBusy] = useState(false);
+  const [updateChecked, setUpdateChecked] = useState(!updateSupported);
   const [installedBaseSha256, setInstalledBaseSha256] = useState<string | null>(null);
   const startupUpdateChecked = useRef(false);
-  const downloadStartedHere = useRef(false);
   const autoInstallWhenReady = useRef(false);
   const installPermissionRetryUsed = useRef(false);
 
@@ -55,10 +54,6 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
         if (!active) return;
         const bound = boundDownloadStatus(status, updateInfo);
         setDownloadStatus(bound);
-        if (downloadStartedHere.current && canInstall(bound, updateInfo)) {
-          // An auto-install will open the system installer right away; don't flash a completion screen.
-          setUpdateVisible(!(autoInstallWhenReady.current && AppState.currentState === 'active'));
-        }
       }).catch(() => { /* 轮询失败不打断下载，下一次继续 */ });
     };
     const timer = setInterval(refresh, POLLING_INTERVAL_MS);
@@ -73,9 +68,6 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       void updateStatus().then(status => {
         const bound = boundDownloadStatus(status, updateInfo);
         setDownloadStatus(bound);
-        if (downloadStartedHere.current && canInstall(bound, updateInfo)) {
-          setUpdateVisible(!(autoInstallWhenReady.current && AppState.currentState === 'active'));
-        }
       }).catch(() => {});
     });
     return () => subscription.remove();
@@ -90,6 +82,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
   async function checkAppUpdate(automatic = false): Promise<boolean> {
     if (appUpdateBusy) return false;
     if (!updateSupported) {
+      setUpdateChecked(true);
       if (!automatic) {
         if (Platform.OS === 'ios') Alert.alert('请前往 App Store 更新', 'iOS 版本由 App Store 负责更新。');
         else Alert.alert('请通过应用商店更新', '当前安装包由应用商店负责更新，请前往应用商店获取新版本。');
@@ -106,16 +99,15 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       setDownloadStatus(boundDownloadStatus(current, info));
       setUpdateInfo(info);
       if (info.version_code <= versionCode) { if (!automatic) Alert.alert('已是最新版本', `当前版本 ${version}。`); return true; }
-      setUpdateVisible(true);
       return true;
     } catch { if (!automatic) Alert.alert('检查失败', '请检查网络连接后重试。'); return false; }
-    finally { setAppUpdateBusy(false); }
+    finally { setAppUpdateBusy(false); setUpdateChecked(true); }
   }
   async function downloadAppUpdate() {
     if (!updateInfo) return;
     try {
       installPermissionRetryUsed.current = false;
-      downloadStartedHere.current = true; autoInstallWhenReady.current = true;
+      autoInstallWhenReady.current = true;
       await startUpdate(updateInfo, versionCode, installedBaseSha256);
       setDownloadStatus({
         ...emptyUpdateStatus,
@@ -126,7 +118,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
         hash: updateInfo.sha256,
       });
     } catch (error) {
-      autoInstallWhenReady.current = false; downloadStartedHere.current = false; installPermissionRetryUsed.current = false; setUpdateVisible(false);
+      autoInstallWhenReady.current = false; installPermissionRetryUsed.current = false;
       Alert.alert('无法开始下载', error instanceof Error ? error.message : '请稍后重试。');
     }
   }
@@ -134,12 +126,10 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     // 安装边界再校验一次：下载状态必须与当前版本元数据完全一致。
     if (!updateInfo || !canInstall(downloadStatus, updateInfo)) {
       autoInstallWhenReady.current = false;
-      setUpdateVisible(false);
       Alert.alert('需要重新下载', '已下载的安装包与当前版本不一致，请重新检查更新并下载。');
       return;
     }
     try {
-      setUpdateVisible(false);
       const result = await installUpdate(updateInfo);
       if (result === 'permission') {
         if (!installPermissionRetryUsed.current) {
@@ -153,10 +143,9 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
       }
     } catch (error) {
       autoInstallWhenReady.current = false;
-      setUpdateVisible(false);
       Alert.alert('无法安装', error instanceof Error ? error.message : '请重新下载更新。');
     }
   }
 
-  return { updateInfo, downloadStatus, updateVisible, setUpdateVisible, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
+  return { updateInfo, downloadStatus, updateChecked, appUpdateBusy, plannedDownloadBytes, checkAppUpdate, downloadAppUpdate, installAppUpdate };
 }

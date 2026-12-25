@@ -119,24 +119,25 @@ export function PageTransition({ routeKey, direction, screenWidth, children, sty
     outputRange: [resting.previousDim, start.previousDim],
   }), [progress, resting.previousDim, start.previousDim]);
 
-  // 静止：单层正常流（关键，见文件头注释）。
-  if (!active) {
-    return <View style={[styles.clip, style]}>
-      <Animated.View style={[styles.staticLayer, { transform: [{ translateX: currentTranslateX }] }]}>
-        {children}
-      </Animated.View>
-    </View>;
-  }
-
-  // 动画中：双层绝对定位。
-  return <View style={[styles.clip, style]} pointerEvents="none">
-    {previous && <Animated.View
+  // 当前页与旧页快照使用固定 key：转场只改变布局样式，不能在动画结束时
+  // 调换两者的位置并重新挂载当前页。转场中只禁止触摸旧快照，当前页仍可点击。
+  return <View style={[styles.clip, style]}>
+    {active && previous && <Animated.View
+      key="previous"
+      pointerEvents="none"
       style={[styles.layer, { transform: [{ translateX: previousTranslateX }] }]}
     >
       {previous.node}
       <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: previousDim }]} />
     </Animated.View>}
-    <Animated.View style={[styles.layer, styles.top, { transform: [{ translateX: currentTranslateX }] }]}>
+    <Animated.View
+      key="current"
+      style={[
+        active ? styles.layer : styles.staticLayer,
+        active && styles.top,
+        { transform: [{ translateX: currentTranslateX }] },
+      ]}
+    >
       {children}
     </Animated.View>
   </View>;

@@ -1124,6 +1124,7 @@ CREATE TABLE IF NOT EXISTS public.app_announcements (
     min_version_code integer,
     max_version_code integer,
     active boolean NOT NULL DEFAULT true,
+    expires_at timestamp with time zone,
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     updated_at timestamp with time zone NOT NULL DEFAULT now()
 );

@@ -1,8 +1,12 @@
 import { api } from '../../shared/services/api';
 
+export type AnnouncementKind = 'notice' | 'software_update';
+export type AnnouncementLevel = 'info' | 'warning' | 'critical';
+
 export type AdminAnnouncement = {
   id: number;
-  level: 'info' | 'warning' | 'critical';
+  kind: AnnouncementKind;
+  level: AnnouncementLevel;
   title: string;
   body: string;
   dismissible: boolean;
@@ -14,15 +18,18 @@ export type AdminAnnouncement = {
   created_at: string;
 };
 
+export type CreateAnnouncementInput = {
+  kind: AnnouncementKind;
+  title: string; body: string; level: AnnouncementLevel;
+  dismissible: boolean; action_label: string; action_url: string;
+  min_version_code: number | null; max_version_code: number | null;
+};
+
 export function listAnnouncements(): Promise<AdminAnnouncement[]> {
   return api.get<AdminAnnouncement[]>('/admin/announcements');
 }
 
-export async function createAnnouncement(input: {
-  title: string; body: string; level: AdminAnnouncement['level'];
-  dismissible: boolean; action_label?: string; action_url?: string;
-  min_version_code?: number | null; max_version_code?: number | null;
-}): Promise<{ id: number }> {
+export async function createAnnouncement(input: CreateAnnouncementInput): Promise<{ id: number }> {
   return api.post<{ id: number }>('/admin/announcements', input);
 }
 

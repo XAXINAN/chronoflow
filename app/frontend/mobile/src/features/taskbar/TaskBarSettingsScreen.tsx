@@ -185,12 +185,7 @@ export function TaskBarSettingsScreen(props: Props) {
         label="使用情况访问"
         granted={props.usageAccess}
         onPress={() => handlePermission(props.usageAccess, props.onRequestUsage)}
-        last
       />
-    </View>
-
-    <Text style={styles.sectionTitle}>后台保活</Text>
-    <View style={styles.card}>
       <PermissionRow
         label="电池优化"
         granted={props.batteryOptimizationIgnored}
@@ -207,16 +202,6 @@ export function TaskBarSettingsScreen(props: Props) {
           {index + 1}. {step}
         </Text>)}
       </View>
-      <Pressable
-        onPress={handleBackgroundSettings}
-        style={({ pressed }) => [styles.settingsButton, pressed && styles.settingsButtonPressed]}
-        accessibilityRole="button"
-        accessibilityLabel="打开本机自启动和后台设置"
-      >
-        <MaterialDesignIcons name="cog-transfer-outline" size={17} color={ink} />
-        <Text style={styles.settingsButtonText}>打开本机自启动 / 后台设置</Text>
-      </Pressable>
-      <Text style={styles.caption}>不同品牌入口不同。找不到时回退到应用详情或电池优化列表。</Text>
     </View>
 
     <Text style={styles.sectionTitle}>锁屏与隐私</Text>

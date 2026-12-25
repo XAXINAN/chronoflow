@@ -1147,6 +1147,15 @@ BEGIN
     END IF;
 END $$;
 
+-- Admin-controlled release availability. A disabled version gets a forced in-app update announcement.
+CREATE TABLE IF NOT EXISTS public.app_release_versions (
+    version_code integer PRIMARY KEY CHECK (version_code > 0),
+    version character varying(32) NOT NULL,
+    disabled boolean NOT NULL DEFAULT false,
+    disabled_at timestamp with time zone,
+    updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 -- User-owned rows cascade from users; object keys are still queued by the application first.
 ALTER TABLE public.events DROP CONSTRAINT IF EXISTS events_user_id_fkey;
 ALTER TABLE public.events ADD CONSTRAINT events_user_id_fkey

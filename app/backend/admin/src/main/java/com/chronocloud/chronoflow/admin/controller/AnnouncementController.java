@@ -4,6 +4,8 @@ import com.chronocloud.chronoflow.auth.security.AdminPrincipal;
 import com.chronocloud.chronoflow.common.error.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AnnouncementController {
     private static final int FIRST_SOFTWARE_UPDATE_VERSION = 11;
+    private static final int FIRST_FORCED_UPDATE_VERSION = 12;
     private static final ObjectMapper JSON = new ObjectMapper();
     private final JdbcTemplate jdbc;
 
@@ -31,7 +34,7 @@ public class AnnouncementController {
     public List<Map<String, Object>> active(@RequestParam(defaultValue = "android") String platform,
             @RequestParam(name = "version_code", defaultValue = "0") int versionCode) {
         if (!"android".equals(platform)) return List.of();
-        List<Map<String, Object>> rows = jdbc.queryForList("""
+        List<Map<String, Object>> rows = new ArrayList<>(jdbc.queryForList("""
                 SELECT id, kind, level, title, body, dismissible, action_label, action_url
                   FROM app_announcements
                  WHERE active = true AND (expires_at IS NULL OR expires_at > now())
@@ -40,15 +43,39 @@ public class AnnouncementController {
                  ORDER BY CASE kind WHEN 'software_update' THEN 0 ELSE 1 END,
                           CASE level WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, id DESC
                  LIMIT 5
-                """, versionCode, versionCode);
+                """, versionCode, versionCode));
         Map<String, Object> update = null;
+        List<Map<String, Object>> version = jdbc.queryForList(
+                "SELECT version_code FROM app_release_versions WHERE version_code = ? AND disabled = true", versionCode);
+        if (!version.isEmpty()) {
+            update = currentUpdateMetadata();
+            Object latestCode = update.get("version_code");
+            if (latestCode instanceof Number code && code.intValue() > versionCode) {
+                rows.add(0, forcedAnnouncement(versionCode, update));
+            }
+        }
         for (Map<String, Object> row : rows) {
-            if ("software_update".equals(row.get("kind"))) {
+            if ("software_update".equals(row.get("kind")) && !row.containsKey("update")) {
                 if (update == null) update = currentUpdateMetadata();
                 if (!update.isEmpty()) row.put("update", update);
             }
         }
         return rows;
+    }
+
+    static Map<String, Object> forcedAnnouncement(int versionCode, Map<String, Object> update) {
+        Map<String, Object> forced = new LinkedHashMap<>();
+        forced.put("id", -versionCode);
+        forced.put("kind", "software_update");
+        forced.put("level", "critical");
+        forced.put("title", "当前版本已停用");
+        forced.put("body", "当前版本已停用，请立即更新到 " + update.get("version") + "。");
+        forced.put("dismissible", false);
+        forced.put("action_label", null);
+        forced.put("action_url", null);
+        forced.put("forced", true);
+        forced.put("update", update);
+        return forced;
     }
 
     @SuppressWarnings("unchecked")
@@ -59,6 +86,11 @@ public class AnnouncementController {
         } catch (Exception exception) {
             return Map.of();
         }
+    }
+
+    private static int latestVersionCode() {
+        Object code = currentUpdateMetadata().get("version_code");
+        return code instanceof Number number ? number.intValue() : 0;
     }
 
     @GetMapping("/admin/announcements")
@@ -101,7 +133,7 @@ public class AnnouncementController {
                                               min_version_code, max_version_code)
                 VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?) RETURNING id
                 """, Long.class, kind, title, text, level, dismissible, actionLabel, actionUrl, min, max);
-        audit(admin, "announcement.create", id);
+        audit(admin, "announcement.create", "announcement", Long.toString(id));
         return Map.of("id", id);
     }
 
@@ -112,15 +144,56 @@ public class AnnouncementController {
         boolean active = Boolean.TRUE.equals(body.get("active"));
         int updated = jdbc.update("UPDATE app_announcements SET active = ?, updated_at = now() WHERE id = ?", active, id);
         if (updated == 0) throw ApiException.notFound("公告不存在");
-        audit(admin, active ? "announcement.activate" : "announcement.deactivate", id);
+        audit(admin, active ? "announcement.activate" : "announcement.deactivate", "announcement", Long.toString(id));
         return Map.of("id", id, "active", active);
     }
 
-    private void audit(AdminPrincipal admin, String action, long id) {
+    @GetMapping("/admin/app-versions")
+    public List<Map<String, Object>> listAppVersions(@AuthenticationPrincipal AdminPrincipal admin) {
+        requireAnnouncementManager(admin);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT version_code, version, disabled, disabled_at, updated_at
+                  FROM app_release_versions ORDER BY version_code DESC
+                """);
+        int latest = latestVersionCode();
+        for (Map<String, Object> row : rows) {
+            int code = ((Number) row.get("version_code")).intValue();
+            row.put("latest", code == latest);
+            row.put("supported", code >= FIRST_FORCED_UPDATE_VERSION && code < latest);
+        }
+        return rows;
+    }
+
+    @PatchMapping("/admin/app-versions/{versionCode}")
+    public Map<String, Object> setVersionDisabled(@AuthenticationPrincipal AdminPrincipal admin,
+            @PathVariable int versionCode, @RequestBody Map<String, Object> body) {
+        requireAnnouncementManager(admin);
+        boolean disabled = Boolean.TRUE.equals(body.get("disabled"));
+        int latest = latestVersionCode();
+        if (disabled && versionCode >= latest) {
+            throw ApiException.unprocessable("当前最新版本不能停用，请先发布更新的版本");
+        }
+        if (disabled && versionCode < FIRST_FORCED_UPDATE_VERSION) {
+            throw ApiException.unprocessable("该版本不支持强制更新，仅 versionCode 12 及以上版本可停用");
+        }
+        List<Map<String, Object>> found = jdbc.queryForList(
+                "SELECT version_code FROM app_release_versions WHERE version_code = ?", versionCode);
+        if (found.isEmpty()) throw ApiException.notFound("版本不存在");
+        jdbc.update("""
+                UPDATE app_release_versions
+                   SET disabled = ?, disabled_at = CASE WHEN ? THEN COALESCE(disabled_at, now()) ELSE NULL END,
+                       updated_at = now()
+                 WHERE version_code = ?
+                """, disabled, disabled, versionCode);
+        audit(admin, disabled ? "app_version.disable" : "app_version.enable", "app_version", Integer.toString(versionCode));
+        return Map.of("version_code", versionCode, "disabled", disabled);
+    }
+
+    private void audit(AdminPrincipal admin, String action, String targetType, String targetId) {
         jdbc.update("""
                 INSERT INTO audit_logs(id, actor_admin_id, actor_kind, action, target_type, target_id, result)
-                VALUES (nextval('audit_logs_id_seq'), ?, 'admin', ?, 'announcement', ?, 'success')
-                """, admin.id(), action, Long.toString(id));
+                VALUES (nextval('audit_logs_id_seq'), ?, 'admin', ?, ?, ?, 'success')
+                """, admin.id(), action, targetType, targetId);
     }
 
     private static void requireAnnouncementManager(AdminPrincipal admin) {

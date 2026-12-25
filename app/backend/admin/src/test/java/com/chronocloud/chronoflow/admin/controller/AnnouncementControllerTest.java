@@ -96,4 +96,26 @@ class AnnouncementControllerTest {
         assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
         verifyNoInteractions(jdbc);
     }
+
+    @Test
+    void disabledVersionGetsNonDismissibleForcedUpdate() {
+        var update = Map.<String, Object>of("version", "0.0.12", "version_code", 13);
+        var forced = AnnouncementController.forcedAnnouncement(12, update);
+        assertEquals(-12, ((Number) forced.get("id")).intValue());
+        assertEquals("software_update", forced.get("kind"));
+        assertEquals("critical", forced.get("level"));
+        assertEquals(false, forced.get("dismissible"));
+        assertEquals(true, forced.get("forced"));
+        assertEquals(update, forced.get("update"));
+    }
+
+    @Test
+    void latestVersionCannotBeDisabled() {
+        var jdbc = mock(JdbcTemplate.class);
+        var controller = new AnnouncementController(jdbc);
+        var admin = new AdminPrincipal(1, "super_admin", "root");
+        var error = assertThrows(ApiException.class, () -> controller.setVersionDisabled(admin, 13, Map.of("disabled", true)));
+        assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
+        verifyNoInteractions(jdbc);
+    }
 }

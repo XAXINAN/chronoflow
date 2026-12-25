@@ -36,3 +36,22 @@ export async function createAnnouncement(input: CreateAnnouncementInput): Promis
 export async function setAnnouncementActive(id: number, active: boolean): Promise<void> {
   await api.patch<unknown>(`/admin/announcements/${id}`, { active });
 }
+
+
+export type AdminAppVersion = {
+  version_code: number;
+  version: string;
+  disabled: boolean;
+  disabled_at: string | null;
+  updated_at: string;
+  latest: boolean;
+  supported: boolean;
+};
+
+export function listAppVersions(): Promise<AdminAppVersion[]> {
+  return api.get<AdminAppVersion[]>('/admin/app-versions');
+}
+
+export async function setAppVersionDisabled(versionCode: number, disabled: boolean): Promise<void> {
+  await api.patch<unknown>(`/admin/app-versions/${versionCode}`, { disabled });
+}

@@ -204,14 +204,14 @@ class BusinessApiIntegrationTest {
         assertTrue(json(policyTooLong).path("detail").isArray());
         assertEquals("legal_policy_version", json(policyTooLong).path("detail").get(0).path("loc").get(1).asText());
         assertEquals(422, post("/auth/verify", Map.of(
-                "phone", phone, "code", "123456", "legal_policy_version", "1.1")).getStatusCode().value());
+                "phone", phone, "code", "123456", "legal_policy_version", "1.0")).getStatusCode().value());
         assertEquals(400, post("/auth/verify", Map.of(
                 "phone", phone, "code", "123456", "age_confirmed", false,
-                "legal_policy_version", "1.1")).getStatusCode().value());
+                "legal_policy_version", "1.0")).getStatusCode().value());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM verification_challenges", Integer.class));
 
         ResponseEntity<String> response = post("/auth/verify", Map.of(
-                "phone", phone, "code", "123456", "age_confirmed", true, "legal_policy_version", "1.1"));
+                "phone", phone, "code", "123456", "age_confirmed", true, "legal_policy_version", "1.0"));
         assertEquals(200, response.getStatusCode().value(), response.getBody());
         JsonNode payload = json(response);
         String generatedNumber = jdbc.queryForObject("SELECT chronoflow_number FROM users WHERE phone_index=?", String.class, contacts.phoneIndex(phone));
@@ -244,7 +244,7 @@ class BusinessApiIntegrationTest {
         assertEquals(200, get("/auth/me", first).getStatusCode().value());
 
         var passwordLogin = post("/auth/password", Map.of("phone", phone, "password", password,
-                "age_confirmed", true, "legal_policy_version", "1.1"));
+                "age_confirmed", true, "legal_policy_version", "1.0"));
         assertEquals(200, passwordLogin.getStatusCode().value(), passwordLogin.getBody());
         String second = json(passwordLogin).path("access_token").asText();
         var replaced = get("/auth/me", first);
@@ -253,7 +253,7 @@ class BusinessApiIntegrationTest {
         assertEquals(200, get("/auth/me", second).getStatusCode().value());
 
         assertEquals(401, post("/auth/password", Map.of("phone", phone, "password", "wrong-password",
-                "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value());
+                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
         assertEquals(200, get("/auth/me", second).getStatusCode().value());
         issueCode(phone, "654321", Instant.now().plusSeconds(300));
         var thirdLogin = post("/auth/verify", verifyBody(phone, "654321"));
@@ -273,7 +273,7 @@ class BusinessApiIntegrationTest {
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var sms = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/verify", verifyBody(phone, "123456")); });
             var passwordAttempt = executor.submit(() -> { ready.countDown(); start.await(); return post("/auth/password", Map.of(
-                    "phone", phone, "password", password, "age_confirmed", true, "legal_policy_version", "1.1")); });
+                    "phone", phone, "password", password, "age_confirmed", true, "legal_policy_version", "1.0")); });
             assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
             start.countDown();
             var first = sms.get(20, java.util.concurrent.TimeUnit.SECONDS);
@@ -1388,7 +1388,7 @@ class BusinessApiIntegrationTest {
     }
 
     private Map<String, Object> verifyBody(String phone, String code) {
-        return Map.of("phone", phone, "code", code, "age_confirmed", true, "legal_policy_version", "1.1");
+        return Map.of("phone", phone, "code", code, "age_confirmed", true, "legal_policy_version", "1.0");
     }
 
 

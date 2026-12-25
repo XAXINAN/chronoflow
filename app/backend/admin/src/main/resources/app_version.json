@@ -1,81 +1,10 @@
 {
   "platform": "android",
-  "version": "0.0.12",
-  "version_code": 13,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12.apk",
-  "sha256": "674318a7a0792a08134ee9efcef18ea4aed8e3b3e1b6c496b82d3232c6758352",
-  "size_bytes": 105750469,
-  "notes": "优化「我的 - 公告」卡片内边距，阅读更舒适；软件更新仍在公告内直接下载、暂停、继续和安装。",
-  "deltas": [
-    {
-      "from_version_code": 3,
-      "base_sha256": "f71c8ef6ddb878fbf85d13a326ef804dda1199ccc0645c0c0d305f8667fa0063",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.2.cfdelta",
-      "sha256": "e5f0137f1f373d5d502bdeac10699ac1eeb79716b586678559aba12bb84c657a",
-      "size_bytes": 18264049
-    },
-    {
-      "from_version_code": 4,
-      "base_sha256": "aab0f99829a352dc8143c27f7f99bcdf1ffa1612b1b351c2eb2e419676aa16ec",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.3.cfdelta",
-      "sha256": "40b179ecad169f2745810fe780c310cfccda232969d180b6cec725d1417dcffc",
-      "size_bytes": 18214936
-    },
-    {
-      "from_version_code": 5,
-      "base_sha256": "f3424e8540ca959a31988740479f6217dce5db1f4f8afb96d884ee7b78c1ae76",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.4.cfdelta",
-      "sha256": "d936eccd1a692c3a2cc34a1f09688eab10ec4dee1061a15dfa9dcb1d75e449f7",
-      "size_bytes": 18198570
-    },
-    {
-      "from_version_code": 6,
-      "base_sha256": "d59f74fe63e0301da4c742e5f2c1bd1367b3e84ad1ef5c2f08f51f2b4dc5c075",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.5.cfdelta",
-      "sha256": "2fa9220c863b66e4b3f75cb35285f729683b539e1c24ef3aa70c40dced389283",
-      "size_bytes": 18198570
-    },
-    {
-      "from_version_code": 7,
-      "base_sha256": "21214d6ee29a7b4f154f4cc948ce14bcaf2cef064ef4200c0ee11460b7ec455f",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.6.cfdelta",
-      "sha256": "8937a66c9f144a87b40ab97b30a661ae8c0006376da06889f80e5aeb59288dc5",
-      "size_bytes": 18198570
-    },
-    {
-      "from_version_code": 8,
-      "base_sha256": "fddc547b84155e1f7f2d6770774ebe037617060927581216fc2cafb3aafeed3f",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.7.cfdelta",
-      "sha256": "0492dbb21e3ba8c67f2035c8b03224038a71dcc3cd2843da9916277d6c87202a",
-      "size_bytes": 10324089
-    },
-    {
-      "from_version_code": 9,
-      "base_sha256": "cb3da54479cf01ee30df13113050ce751b9b5b620527e97e77ba32fead6c491e",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.8.cfdelta",
-      "sha256": "2cefeedf9c41bc9aa3920c20748911c7c784c0e5a8deb53d9e9ce865930c8a32",
-      "size_bytes": 10274981
-    },
-    {
-      "from_version_code": 10,
-      "base_sha256": "3e6e279bd27396eb3b3dfb4be34351b5b41cf5bc54d1b0caf050849ec4c603c3",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.9.cfdelta",
-      "sha256": "3b1c54496a80ca7b66ef1ae4e7ca9cf2205dad958079549c405b48c96bb4efc5",
-      "size_bytes": 5920185
-    },
-    {
-      "from_version_code": 11,
-      "base_sha256": "1e9f0cd3273500c89fa3f8bb083397085573eb6005e553635cc1d0aa2ca437d6",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.10.cfdelta",
-      "sha256": "f07ae602c273808adccec63ec66842879ba2f7541d021ab9f114325827421de7",
-      "size_bytes": 5936561
-    },
-    {
-      "from_version_code": 12,
-      "base_sha256": "c030f853c74891955176a540beea61d8bc1d03f816ad4f3692dbebb141610dc5",
-      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.12-from-v0.0.11.cfdelta",
-      "sha256": "065feaf50356e3480df5d2e029a124b9fd29d575dec5d294f4c3755f78b1fb4f",
-      "size_bytes": 5756495
-    }
-  ]
+  "version": "0.0.1",
+  "version_code": 1,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.1.apk",
+  "sha256": "03950695f39df8cc0a52c86d22b79c081fb20076e90a7c562b1d9fd4fa87465d",
+  "size_bytes": 105750453,
+  "notes": "初始版本：应用版本号重置为 0.0.1，软件更新继续只通过应用公告提供应用内下载、暂停、继续和安装。",
+  "deltas": []
 }

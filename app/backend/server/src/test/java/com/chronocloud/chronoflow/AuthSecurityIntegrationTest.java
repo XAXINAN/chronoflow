@@ -136,7 +136,7 @@ class AuthSecurityIntegrationTest {
 
         for (int i = 0; i < 5; i++) {
             int status = post("/auth/password", Map.of("phone", phone, "password", "wrong-password",
-                    "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value();
+                    "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value();
             assertTrue(status == 401 || status == 429, "attempt " + i + " -> " + status);
         }
 
@@ -153,7 +153,7 @@ class AuthSecurityIntegrationTest {
 
         // The 6th attempt, now with the correct password, is still rejected while locked.
         assertEquals(429, post("/auth/password", Map.of("phone", phone, "password", password,
-                "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value());
+                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
     }
 
     @Test
@@ -168,7 +168,7 @@ class AuthSecurityIntegrationTest {
 
         // The code is still unconsumed and the current version is accepted.
         assertEquals(200, post("/auth/verify", Map.of("phone", phone, "code", "123456",
-                "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value());
+                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
     }
 
     @Test

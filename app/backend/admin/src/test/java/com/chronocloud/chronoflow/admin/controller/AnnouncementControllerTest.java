@@ -92,16 +92,16 @@ class AnnouncementControllerTest {
         var admin = new AdminPrincipal(1, "super_admin", "root");
         var error = assertThrows(ApiException.class, () -> controller.create(admin,
                 Map.of("kind", "software_update", "title", "新版本", "body", "更新说明", "level", "info",
-                        "min_version_code", 9, "max_version_code", 11)));
+                        "min_version_code", 0, "max_version_code", 1)));
         assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
         verifyNoInteractions(jdbc);
     }
 
     @Test
     void disabledVersionGetsNonDismissibleForcedUpdate() {
-        var update = Map.<String, Object>of("version", "0.0.12", "version_code", 13);
-        var forced = AnnouncementController.forcedAnnouncement(12, update);
-        assertEquals(-12, ((Number) forced.get("id")).intValue());
+        var update = Map.<String, Object>of("version", "0.0.1", "version_code", 1);
+        var forced = AnnouncementController.forcedAnnouncement(1, update);
+        assertEquals(-1, ((Number) forced.get("id")).intValue());
         assertEquals("software_update", forced.get("kind"));
         assertEquals("critical", forced.get("level"));
         assertEquals(false, forced.get("dismissible"));
@@ -114,7 +114,7 @@ class AnnouncementControllerTest {
         var jdbc = mock(JdbcTemplate.class);
         var controller = new AnnouncementController(jdbc);
         var admin = new AdminPrincipal(1, "super_admin", "root");
-        var error = assertThrows(ApiException.class, () -> controller.setVersionDisabled(admin, 13, Map.of("disabled", true)));
+        var error = assertThrows(ApiException.class, () -> controller.setVersionDisabled(admin, 1, Map.of("disabled", true)));
         assertEquals(ApiException.Kind.UNPROCESSABLE, error.kind());
         verifyNoInteractions(jdbc);
     }

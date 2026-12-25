@@ -17,7 +17,7 @@
 - 公开公告保持版本范围、过期时间、启用状态过滤，排序为 `software_update` 在前，其后 `critical`、`warning`、`info`，同级 `id DESC`。
 - 软件更新公告的主操作必须调用现有应用内更新控制器，不得打开外部浏览器。
 - 不修改 Android 原生下载、差量合成、签名、安装代码。
-- 版本号升级为 `0.0.10` / `versionCode 11`；保留官网直装包的应用内更新器。
+- 版本号升级为 `0.0.1` / `versionCode 1`；保留官网直装包的应用内更新器。
 - 写测试后再改生产代码；不提交未跟踪的 `COMPLIANCE-AUDIT-2026-12-24.md`。
 
 ## Review Focus
@@ -259,11 +259,11 @@ idle → `下载更新` + `预计下载 12.0 MB（差量更新）`；downloading
 
 **Interfaces:**
 - Consumes: Tasks 1–5。
-- 发布版本：`0.0.10` / `versionCode 11`。
+- 发布版本：`0.0.1` / `versionCode 1`。
 
 - [ ] **Step 1: 更新版本与文档**
 
-`app.json` 的 `version` 改 `0.0.10`、`versionCode` 改 `11`。在 `docs/技术设计分析.md` 的应用内更新段落补充：更新由 `software_update` 公告触发并显示在同一公告弹窗内，`/app/version` 仅作技术元数据。
+`app.json` 的 `version` 改 `0.0.1`、`versionCode` 改 `11`。在 `docs/技术设计分析.md` 的应用内更新段落补充：更新由 `software_update` 公告触发并显示在同一公告弹窗内，`/app/version` 仅作技术元数据。
 
 - [ ] **Step 2: 全量验证**
 
@@ -271,11 +271,11 @@ idle → `下载更新` + `预计下载 12.0 MB（差量更新）`；downloading
 
 - [ ] **Step 3: 构建与上线**
 
-先备份生产数据库并执行 `ALTER TABLE app_announcements ADD COLUMN IF NOT EXISTS kind varchar(32) NOT NULL DEFAULT 'notice';` 与带名称的 CHECK 约束（先判断是否已存在）。构建并部署新版 server 镜像、管理后台静态资源；以 `CHRONOFLOW_STORE_BUILD=0` 构建签名 Android APK，生成 0.0.10 完整包和旧版本差量包并上传；更新 `app_version.json` 与官网下载页。最后通过管理端发布一条 `kind=software_update`、`max_version_code=10` 的更新公告。
+先备份生产数据库并执行 `ALTER TABLE app_announcements ADD COLUMN IF NOT EXISTS kind varchar(32) NOT NULL DEFAULT 'notice';` 与带名称的 CHECK 约束（先判断是否已存在）。构建并部署新版 server 镜像、管理后台静态资源；以 `CHRONOFLOW_STORE_BUILD=0` 构建签名 Android APK，生成 0.0.1 完整包和旧版本差量包并上传；更新 `app_version.json` 与官网下载页。最后通过管理端发布一条 `kind=software_update`、`max_version_code=10` 的更新公告。
 
 - [ ] **Step 4: 上线验证**
 
-确认 `/api/app/version` 为 0.0.10/11；`/api/app/announcements?platform=android&version_code=10` 返回 `kind=software_update`，`version_code=11` 不再返回它；APK 下载 URL 的哈希/大小/签名正确；`/api/health`、`/api/ready` 和三个容器 healthy；GitHub `main` 已推送。
+确认 `/api/app/version` 为 0.0.1/11；`/api/app/announcements?platform=android&version_code=10` 返回 `kind=software_update`，`version_code=11` 不再返回它；APK 下载 URL 的哈希/大小/签名正确；`/api/health`、`/api/ready` 和三个容器 healthy；GitHub `main` 已推送。
 
 - [ ] **Step 5: 提交**
 

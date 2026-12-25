@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Public app announcements (no login required); admins publish and switch them off. */
 @RestController
 public class AnnouncementController {
-    private static final int FIRST_SOFTWARE_UPDATE_VERSION = 11;
-    private static final int FIRST_FORCED_UPDATE_VERSION = 12;
+    private static final int FIRST_SOFTWARE_UPDATE_VERSION = 1;
+    private static final int FIRST_FORCED_UPDATE_VERSION = 1;
     private static final ObjectMapper JSON = new ObjectMapper();
     private final JdbcTemplate jdbc;
 
@@ -125,7 +125,7 @@ public class AnnouncementController {
         Integer min = number(body.get("min_version_code"));
         Integer max = number(body.get("max_version_code"));
         if ("software_update".equals(kind) && (min == null || min < FIRST_SOFTWARE_UPDATE_VERSION)) {
-            throw ApiException.unprocessable("软件更新公告仅支持 versionCode 11 及以上版本");
+            throw ApiException.unprocessable("软件更新公告仅支持 versionCode 1 及以上版本");
         }
         boolean dismissible = body.get("dismissible") == null || Boolean.TRUE.equals(body.get("dismissible"));
         Long id = jdbc.queryForObject("""
@@ -174,7 +174,7 @@ public class AnnouncementController {
             throw ApiException.unprocessable("当前最新版本不能停用，请先发布更新的版本");
         }
         if (disabled && versionCode < FIRST_FORCED_UPDATE_VERSION) {
-            throw ApiException.unprocessable("该版本不支持强制更新，仅 versionCode 12 及以上版本可停用");
+            throw ApiException.unprocessable("该版本不支持强制更新，仅 versionCode 1 及以上版本可停用");
         }
         List<Map<String, Object>> found = jdbc.queryForList(
                 "SELECT version_code FROM app_release_versions WHERE version_code = ?", versionCode);

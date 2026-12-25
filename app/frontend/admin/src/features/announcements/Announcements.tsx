@@ -10,7 +10,7 @@ export function Announcements() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const updateRangeInvalid = form.kind === 'software_update' && (!form.min_version_code || Number(form.min_version_code) < 11);
+  const updateRangeInvalid = form.kind === 'software_update' && (!form.min_version_code || Number(form.min_version_code) < 1);
 
   async function reload() {
     try { setItems(await listAnnouncements()); setError(''); }
@@ -39,11 +39,11 @@ export function Announcements() {
     <section className="panel"><div className="panel-head"><h2>发布公告</h2></div>
       <label>公告类型<select value={form.kind} onChange={e => {
         const kind = e.target.value as AnnouncementForm['kind'];
-        setForm(previous => ({ ...previous, kind, min_version_code: kind === 'software_update' && Number(previous.min_version_code || 0) < 11 ? '11' : previous.min_version_code }));
+        setForm(previous => ({ ...previous, kind, min_version_code: kind === 'software_update' && Number(previous.min_version_code || 0) < 1 ? '1' : previous.min_version_code }));
       }}>
         <option value="notice">普通公告</option><option value="software_update">软件更新</option>
       </select></label>
-      {form.kind === 'software_update' && <p className="subtle">用户在公告内直接下载并安装更新，不需要填写外链。只支持 versionCode 11 及以上客户端，最低版本号须不低于 11。</p>}
+      {form.kind === 'software_update' && <p className="subtle">用户在公告内直接下载并安装更新，不需要填写外链。只支持 versionCode 1 及以上客户端，最低版本号须不低于 1。</p>}
       <label>标题<input value={form.title} maxLength={200} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
       <label>正文<textarea value={form.body} maxLength={4000} rows={5} onChange={e => setForm({ ...form, body: e.target.value })} /></label>
       <label>级别<select value={form.level} onChange={e => setForm({ ...form, level: e.target.value as AnnouncementForm['level'] })}>
@@ -53,7 +53,7 @@ export function Announcements() {
         <label>动作按钮文字<input value={form.action_label} maxLength={40} onChange={e => setForm({ ...form, action_label: e.target.value })} /></label>
         <label>官方链接<input value={form.action_url} placeholder="https://chronocloud.top/..." onChange={e => setForm({ ...form, action_url: e.target.value })} /></label>
       </>}
-      <label>{form.kind === 'software_update' ? '最低版本号（至少 11）' : '最低版本号（可空）'}<input value={form.min_version_code} onChange={e => setForm({ ...form, min_version_code: e.target.value })} /></label>
+      <label>{form.kind === 'software_update' ? '最低版本号（至少 1）' : '最低版本号（可空）'}<input value={form.min_version_code} onChange={e => setForm({ ...form, min_version_code: e.target.value })} /></label>
       <label>最高版本号（可空）<input value={form.max_version_code} onChange={e => setForm({ ...form, max_version_code: e.target.value })} /></label>
       <label><input type="checkbox" checked={form.dismissible} onChange={e => setForm({ ...form, dismissible: e.target.checked })} /> 允许稍后关闭</label>
       <button className="button primary" disabled={busy || !form.title.trim() || !form.body.trim() || updateRangeInvalid} onClick={() => void publish()}>发布公告</button>

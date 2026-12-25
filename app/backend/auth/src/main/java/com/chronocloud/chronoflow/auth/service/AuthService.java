@@ -52,7 +52,7 @@ public class AuthService {
     private final PersonalPasswordService passwords;
     @Value("${APP_ENV:development}") private String appEnv;
     @Value("${DEV_OTP:}") private String devOtp;
-    @Value("${chronoflow.legal-policy-version:1.1}") private String legalPolicyVersion = "1.1";
+    @Value("${chronoflow.legal-policy-version:1.0}") private String legalPolicyVersion = "1.0";
 
     public AuthService(AuthMapper mapper, JwtEncoder encoder, VerificationChallengeService challenges,
             SmsDeliveryService sms, EmailDeliveryService emailDelivery, SmsOutboxService outbox,

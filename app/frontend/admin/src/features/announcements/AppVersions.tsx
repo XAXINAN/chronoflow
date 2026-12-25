@@ -29,7 +29,7 @@ export function AppVersions() {
     <section className="panel">
       <div className="panel-head"><h2>版本分发控制</h2></div>
       <p className="subtle">停用后，该版本用户会立即收到不可关闭的软件更新公告，必须更新到当前最新版；该版本也不再作为更新目标分发。后台可随时恢复启用。</p>
-      <p className="subtle">当前最新版本不可停用；仅 versionCode 12 及以上的历史版本支持强制更新。</p>
+      <p className="subtle">当前最新版本不可停用；仅 versionCode 1 及以上的历史版本支持强制更新。</p>
       {items.length === 0 ? <p className="subtle">暂无版本记录</p> : <div className="table-wrap"><table>
         <thead><tr><th>版本</th><th>versionCode</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>{items.map(item => <tr key={item.version_code}>

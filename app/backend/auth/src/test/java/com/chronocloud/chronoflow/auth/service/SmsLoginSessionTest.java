@@ -32,7 +32,7 @@ class SmsLoginSessionTest {
         var service = new AuthService(mapper, encoder, challenges, mock(SmsDeliveryService.class),
                 mock(EmailDeliveryService.class), mock(SmsOutboxService.class), versions, contacts,
                 mock(PersonalPasswordService.class));
-        assertEquals("signed-token", service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.1")).access_token());
+        assertEquals("signed-token", service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.0")).access_token());
         var claim = ArgumentCaptor.forClass(JwtEncoderParameters.class);
         verify(encoder).encode(claim.capture());
         assertEquals(9L, ((Number) claim.getValue().getClaims().getClaim("ver")).longValue());
@@ -46,7 +46,7 @@ class SmsLoginSessionTest {
         var service = new AuthService(mock(AuthMapper.class), mock(JwtEncoder.class), challenges,
                 mock(SmsDeliveryService.class), mock(EmailDeliveryService.class), mock(SmsOutboxService.class),
                 versions, mock(ContactData.class), mock(PersonalPasswordService.class));
-        assertThrows(ApiException.class, () -> service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.1")));
+        assertThrows(ApiException.class, () -> service.verify(new OtpVerifyRequest("13800138000", "123456", true, "1.0")));
         verifyNoInteractions(versions);
     }
 }

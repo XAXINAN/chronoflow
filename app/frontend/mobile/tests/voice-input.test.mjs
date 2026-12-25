@@ -10,6 +10,11 @@ assert.equal(recordingFormat('file:///cache/recording.m4a'), 'm4a');
 assert.equal(recordingFormat('file:///cache/recording.MP3?x=1'), 'mp3');
 assert.equal(recordingFormat('file:///cache/unknown.3gp'), 'm4a');
 
+const { voiceStreamUrl } = await import('../src/features/quickEntry/voiceStreamProtocol.ts');
+assert.equal(voiceStreamUrl('https://chronocloud.top/api'), 'wss://chronocloud.top/api/ai/voice/stream');
+assert.equal(voiceStreamUrl('http://10.0.2.2:8081/api/'), 'ws://10.0.2.2:8081/api/ai/voice/stream');
+assert.throws(() => voiceStreamUrl('api'));
+
 const { requestVoiceTranscription } = await import('../src/features/quickEntry/quickEntryService.ts');
 
 const originalFetch = globalThis.fetch;

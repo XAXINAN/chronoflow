@@ -10,9 +10,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(path.join(root, 'app.json'), 'utf8'));
 const localPlugins = config.expo.plugins.map(entry => Array.isArray(entry) ? entry[0] : entry)
   .filter(entry => typeof entry === 'string' && entry.startsWith('./plugins/'));
-assert.equal(localPlugins.length, 7);
+assert.equal(localPlugins.length, 8);
 assert.equal(localPlugins.includes('./plugins/withTaskBarNotification'), true);
 assert.equal(localPlugins.includes('./plugins/withChronoflowCalendar.cjs'), true);
+assert.equal(localPlugins.includes('./plugins/withChronoflowVoice.cjs'), true);
 for (const reference of localPlugins) {
   assert.equal(typeof resolveConfigPluginFunction(root, reference), 'function');
 }

@@ -1,10 +1,18 @@
 {
   "platform": "android",
-  "version": "0.0.1",
-  "version_code": 1,
-  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.1.apk",
-  "sha256": "03950695f39df8cc0a52c86d22b79c081fb20076e90a7c562b1d9fd4fa87465d",
-  "size_bytes": 105750453,
-  "notes": "初始版本：应用版本号重置为 0.0.1，软件更新继续只通过应用公告提供应用内下载、暂停、继续和安装。",
-  "deltas": []
+  "version": "0.0.2",
+  "version_code": 2,
+  "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.2.apk",
+  "sha256": "5f1438b0c769e797e387d584996b325c85278cde5fa436760465c94da4ca6520",
+  "size_bytes": 105759929,
+  "notes": "新增实时语音识别：在快速录入中按住说话，文字实时显示；松手完成，上滑取消。",
+  "deltas": [
+    {
+      "from_version_code": 1,
+      "base_sha256": "03950695f39df8cc0a52c86d22b79c081fb20076e90a7c562b1d9fd4fa87465d",
+      "download_url": "https://chronocloud.top/downloads/ChronoFlow-Android-v0.0.2-from-v0.0.1.cfdelta",
+      "sha256": "2ff9a4c0de554dc04b4c837b62108dabcba639e2a6353e021cd4f309616f865a",
+      "size_bytes": 13263878
+    }
+  ]
 }

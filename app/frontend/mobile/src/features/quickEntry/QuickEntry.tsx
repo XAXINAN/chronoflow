@@ -1,16 +1,16 @@
 import * as themeTokens from '../../shared/styles/theme';
 import { danger, inkStrong, surface } from '../../shared/styles/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Keyboard, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Keyboard, Modal, PanResponder, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
-import { AudioModule, RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { toLocalOffsetString } from '../../shared/domain/schedule';
 import { ATTACHMENT_MAX_COUNT, attachmentDraftKey, attachmentIconName, createPendingAttachment, isPendingAttachment } from '../../shared/domain/attachments';
 import type { DraftAttachment, PendingAttachment } from '../../shared/domain/attachments';
 import { ApiError } from '../../shared/services/api';
-import { requestQuickEntry, requestVoiceTranscription, saveEventBatch } from './quickEntryService';
-import { appendVoiceTranscript, MAX_VOICE_RECORDING_SECONDS, recordingFormat, VOICE_AUDIO_LIMIT_BYTES } from './voice';
+import { requestQuickEntry, saveEventBatch } from './quickEntryService';
+import { appendVoiceTranscript } from './voice';
+import { useRealtimeVoice } from './useRealtimeVoice';
 import { BatchEventEditor } from '../calendar/BatchEventEditor';
 import { AppDialogBridge, AppDialogProvider, useAppDialog } from '../../shared/components/AppDialog';
 import type { DialogApi } from '../../shared/components/AppDialog';
@@ -51,71 +51,55 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
   const pendingBatch = useRef<{ request_id: string; events: BatchEvent[]; copyIds: number[] } | null>(null);
   const [batchLocked, setBatchLocked] = useState(false);
   const batchInFlight = useRef(false);
-  const [voicePhase, setVoicePhase] = useState<'idle' | 'recording' | 'transcribing'>('idle');
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 200);
-  const voiceAbort = useRef<AbortController | null>(null);
   const alive = useRef(true);
   const abort = useRef<AbortController | null>(null);
-  // 设备语音识别依赖 Google/系统语音服务，部分国内设备没有该服务。
-  // 改为本地录音后上传服务端转写；录音和上传期间禁用其他操作。
+  const voice = useRealtimeVoice({
+    token,
+    onFinal: transcript => { setDrafts([]); setText(current => appendVoiceTranscript(current, transcript)); },
+    onError: message => Alert.alert('语音识别失败', message),
+  });
+  const [cancelArmed, setCancelArmed] = useState(false);
+  const cancelArmedRef = useRef(false);
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const voiceBusy = voice.phase !== 'idle';
+  const voiceControlsRef = useRef({ disabled: true });
+  voiceControlsRef.current.disabled = working || busy || batchLocked || voiceBusy;
+  const voiceResponder = useRef<ReturnType<typeof PanResponder.create> | null>(null);
+  if (voiceResponder.current === null) {
+    voiceResponder.current = PanResponder.create({
+      onStartShouldSetPanResponder: () => !voiceControlsRef.current.disabled,
+      onMoveShouldSetPanResponder: () => false,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        cancelArmedRef.current = false;
+        setCancelArmed(false);
+        void voiceRef.current.start();
+      },
+      onPanResponderMove: (_event, gesture) => {
+        const next = gesture.dy < -80;
+        if (next !== cancelArmedRef.current) { cancelArmedRef.current = next; setCancelArmed(next); }
+      },
+      onPanResponderRelease: () => {
+        const cancel = cancelArmedRef.current;
+        cancelArmedRef.current = false; setCancelArmed(false);
+        voiceRef.current.finish(cancel);
+      },
+      onPanResponderTerminate: () => {
+        cancelArmedRef.current = false; setCancelArmed(false);
+        voiceRef.current.finish(true);
+      },
+    });
+  }
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       abort.current?.abort();
-      voiceAbort.current?.abort();
-      if (recorder.isRecording) void recorder.stop().catch(() => {});
       if (token && !pendingBatch.current) for (const draft of draftRef.current) for (const item of draft.attachments ?? []) void deleteUnboundAttachment(token, item.id).catch(() => {});
     };
-  }, [token, recorder]);
+  }, [token]);
   const recognitionAttachments = quickEntryAttachments<DraftAttachment>(attachments, files);
-  const voiceBusy = voicePhase !== 'idle';
-  useEffect(() => {
-    if (voicePhase === 'recording' && recorderState.durationMillis >= MAX_VOICE_RECORDING_SECONDS * 1000) void stopVoice();
-  }, [voicePhase, recorderState.durationMillis]);
-  async function toggleVoice() {
-    if (voicePhase === 'recording') { await stopVoice(); return; }
-    if (voicePhase !== 'idle' || working || busy || batchLocked) return;
-    if (!token) { Alert.alert('请先登录', '登录后才能使用语音识别。'); return; }
-    try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!alive.current) return;
-      if (!permission.granted) { Alert.alert('无法使用语音', '请在系统设置中允许麦克风权限，也可以直接输入文字。'); return; }
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      if (alive.current) setVoicePhase('recording');
-    } catch {
-      if (alive.current) { setVoicePhase('idle'); Alert.alert('无法开始录音', '请检查麦克风是否可用后重试，也可以直接输入文字。'); }
-    }
-  }
-  async function stopVoice() {
-    if (voicePhase !== 'recording') return;
-    setVoicePhase('transcribing');
-    try {
-      await recorder.stop();
-      const uri = recorder.uri;
-      if (!uri) throw new Error('录音失败，请重试');
-      const file = new File(uri);
-      if (file.size === 0) throw new Error('没有录到声音，请重试');
-      if (file.size !== null && file.size > VOICE_AUDIO_LIMIT_BYTES) throw new Error('录音过长，请缩短后重试');
-      const base64 = await file.base64();
-      if (!alive.current || !token) return;
-      const controller = new AbortController();
-      voiceAbort.current = controller;
-      const result = await requestVoiceTranscription(token, base64, recordingFormat(uri), controller.signal);
-      if (!alive.current) return;
-      const transcript = result.text.trim();
-      if (!transcript) { Alert.alert('没有听清语音', '请靠近麦克风后重试，也可以直接输入文字。'); return; }
-      setDrafts([]);
-      setText(current => appendVoiceTranscript(current, transcript));
-    } catch (error) {
-      if (alive.current) Alert.alert('语音识别失败', error instanceof Error ? error.message : '请稍后重试，也可以直接输入文字。');
-    } finally {
-      voiceAbort.current = null;
-      if (alive.current) setVoicePhase('idle');
-    }
-  }
   async function choose(source: 'image' | 'file' | 'camera') {
     if (working || busy || pendingBatch.current || voiceBusy) return;
     const remaining = ATTACHMENT_MAX_COUNT - attachments.length - files.filter(file => file.id === undefined).length;
@@ -278,9 +262,10 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
     }
   }
   const edited = editingIndex === null ? null : drafts[editingIndex];
+  const displayedText = voice.transcript ? appendVoiceTranscript(text, voice.transcript) : text;
   return <View style={s.card}>
     <View style={s.editor}>
-      <TextInput value={text} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !voiceBusy && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
+      <TextInput value={displayedText} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !voiceBusy && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
       {recognitionAttachments.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.attachmentCards}>{recognitionAttachments.map(item => {
         const uri = isPendingAttachment(item) ? item.uri : files.find(file => file.id === item.id)?.picked.uri ?? item.url;
         return <View key={attachmentDraftKey(item)} style={s.attachmentCard}>
@@ -290,10 +275,20 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
         </View>;
       })}</ScrollView>}
       <View style={s.toolbar}><View style={s.actions}>
-        <Pressable onPress={() => void toggleVoice()} disabled={working || busy || batchLocked || voicePhase === 'transcribing'} style={s.action} accessibilityRole="button" accessibilityLabel={voicePhase === 'recording' ? '停止语音输入' : '语音输入'}><MaterialDesignIcons name={voicePhase === 'recording' ? 'stop-circle-outline' : 'microphone-outline'} size={17} color={voicePhase === 'recording' ? themeTokens.dangerMuted : themeTokens.textDarkMuted} /><Text style={[s.actionText, voicePhase === 'recording' && s.recording]}>{voicePhase === 'recording' ? '停止' : voicePhase === 'transcribing' ? '识别中…' : '语音输入'}</Text></Pressable>
+        <View {...(voiceResponder.current?.panHandlers ?? {})} style={[s.action, voice.phase === 'recording' && s.recordingAction, voiceControlsRef.current.disabled && s.disabled]} accessible accessibilityRole="button" accessibilityLabel="按住语音输入，实时转文字">
+          <MaterialDesignIcons name={voice.phase === 'recording' ? 'microphone' : 'microphone-outline'} size={17} color={voice.phase === 'recording' ? themeTokens.dangerMuted : themeTokens.textDarkMuted} />
+          <Text style={[s.actionText, voice.phase === 'recording' && s.recording]}>{voice.phase === 'connecting' ? '连接中…' : voice.phase === 'recording' ? (cancelArmed ? '松开取消' : '松开发送') : voice.phase === 'finishing' ? '识别中…' : '按住说话'}</Text>
+        </View>
         <Pressable onPress={() => setImageChoiceOpen(true)} disabled={working || busy || batchLocked || voiceBusy} style={s.action} accessibilityRole="button" accessibilityLabel="拍照识别"><MaterialDesignIcons name="camera-outline" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>拍照</Text></Pressable>
         <Pressable onPress={() => void choose('file')} disabled={working || busy || batchLocked || voiceBusy} style={s.action} accessibilityRole="button" accessibilityLabel="添加文件"><MaterialDesignIcons name="paperclip" size={17} color={themeTokens.textDarkMuted} /><Text style={s.actionText}>文件</Text></Pressable>
       </View><Pressable onPress={() => void recognize()} disabled={working || busy || voiceBusy || batchLocked} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || voiceBusy || batchLocked) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
+      {voiceBusy && <View style={s.voiceStatus}>
+        <View style={s.voiceStatusRow}>
+          <Text style={[s.voiceStatusText, cancelArmed && s.recording]}>{voice.phase === 'connecting' ? '正在连接实时语音…' : voice.phase === 'finishing' ? '正在确认识别结果…' : cancelArmed ? '松开取消，滑回继续' : '正在听，实时转文字 · 松开发送'}</Text>
+          <View style={s.voiceMeter} accessibilityLabel="语音音量">{[0, 1, 2, 3, 4].map(bar => <View key={bar} style={[s.voiceBar, { height: 4 + Math.round(voice.level * 18 * (bar % 2 === 0 ? 1 : 0.66)) }]} />)}</View>
+        </View>
+        {voice.transcript ? <Text style={s.voiceLiveHint}>识别中，松手后即可确认文字</Text> : null}
+      </View>}
     </View>
     {kind === 'todo' && drafts.map((draft, index) => {
       const fields = [['名称', draft.title], ['时间', draft.time], ['备注', draft.notes], ['地点', draft.place_name], ['详细地址', draft.address]].filter(([, value]) => !!value);
@@ -351,7 +346,7 @@ const s = StyleSheet.create({
   input: { minHeight: 82, paddingTop: 12, paddingBottom: 8, fontSize: 15, lineHeight: 22, color: inkStrong },
   attachmentCards: { gap: 8, paddingVertical: 8 }, attachmentCard: { width: 88, borderRadius: 9, backgroundColor: themeTokens.surfaceMutedAlt2, alignItems: 'center', padding: 8 }, attachmentCardImage: { width: 56, height: 56, borderRadius: 6, backgroundColor: themeTokens.borderSoftAlt2 }, attachmentCardIcon: { width: 56, height: 56, borderRadius: 6, backgroundColor: themeTokens.borderSoftAlt2, alignItems: 'center', justifyContent: 'center' }, attachmentCardName: { width: '100%', color: themeTokens.textDarkMuted, fontSize: 11, marginTop: 5, textAlign: 'center' }, attachmentCardRemove: { position: 'absolute', top: 2, right: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: surface, alignItems: 'center', justifyContent: 'center' },
   toolbar: { paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  action: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32, paddingHorizontal: 6, backgroundColor: themeTokens.surfaceMutedAlt, borderRadius: 4 }, actionText: { color: themeTokens.textDarkMuted, fontSize: 12, fontWeight: '600' }, recording: { color: themeTokens.dangerMuted },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 32, paddingHorizontal: 6, backgroundColor: themeTokens.surfaceMutedAlt, borderRadius: 4 }, recordingAction: { backgroundColor: themeTokens.surfaceMutedAlt2 }, actionText: { color: themeTokens.textDarkMuted, fontSize: 12, fontWeight: '600' }, recording: { color: themeTokens.dangerMuted }, voiceStatus: { paddingHorizontal: 10, paddingVertical: 8, marginBottom: 8, backgroundColor: themeTokens.surfaceMutedAlt, borderRadius: 8 }, voiceStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, voiceStatusText: { flex: 1, fontSize: 12, fontWeight: '600', color: themeTokens.textDarkMuted }, voiceMeter: { height: 24, flexDirection: 'row', alignItems: 'flex-end', gap: 3 }, voiceBar: { width: 3, borderRadius: 2, backgroundColor: themeTokens.dangerBright2 }, voiceLiveHint: { marginTop: 5, fontSize: 11, color: themeTokens.textSecondarySoft },
   recognize: { backgroundColor: themeTokens.dangerBright2, borderRadius: 5, paddingHorizontal: 17, minHeight: 32, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' }, recognizeText: { color: surface, fontSize: 14, fontWeight: '700' }, disabled: { opacity: 0.5 }, pressed: { opacity: 0.8 },
   preview: { marginTop: 14, backgroundColor: surface, borderRadius: 15, padding: 14 }, previewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }, previewTitle: { color: themeTokens.ink, fontSize: 14, fontWeight: '700' }, previewBadge: { color: themeTokens.textLabelMuted, fontSize: 11 },
   previewRow: { flexDirection: 'row', paddingTop: 9, gap: 10 }, previewLabel: { color: themeTokens.textTertiaryGray, fontSize: 12, width: 48 }, previewValue: { flex: 1, color: themeTokens.inkSoft, fontSize: 13, lineHeight: 19 }, empty: { color: themeTokens.textTertiaryGray, fontSize: 13, paddingVertical: 9 }, notice: { color: themeTokens.textSecondaryMid, fontSize: 12, lineHeight: 18, marginTop: 8 },

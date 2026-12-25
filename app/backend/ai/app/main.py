@@ -5,7 +5,7 @@ from starlette.datastructures import MutableHeaders
 
 from .config import settings
 from .dependencies import ApiAuthError, auth_error_handler
-from .routers import quick_entry, system, voice
+from .routers import quick_entry, system, voice, voice_stream
 
 
 class AiNoStoreMiddleware:
@@ -49,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(system.router)
     app.include_router(quick_entry.router)
     app.include_router(voice.router)
+    app.include_router(voice_stream.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],

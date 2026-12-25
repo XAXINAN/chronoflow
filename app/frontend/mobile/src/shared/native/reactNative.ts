@@ -1,6 +1,7 @@
 import { DeviceEventEmitter, NativeModules, Platform } from 'react-native';
 import { resolveNativeModule } from './contracts';
-import type { NativeModuleMap } from './contracts';
+import type { NativeModuleMap, VoiceStreamChunk } from './contracts';
+import { VOICE_STREAM_CHUNK_EVENT, VOICE_STREAM_ERROR_EVENT, parseVoiceStreamChunk } from './contracts';
 
 /**
  * 全 App 唯一的 NativeModules / DeviceEventEmitter 访问点。
@@ -24,5 +25,22 @@ export function getNativeModule<K extends keyof NativeModuleMap>(name: K): Nativ
 /** 订阅原生广播事件；调用方负责在卸载时调用返回的取消函数。 */
 export function subscribeNativeEvent(event: string, listener: () => void): () => void {
   const subscription = DeviceEventEmitter.addListener(event, listener);
+  return () => subscription.remove();
+}
+
+/** 订阅实时语音 PCM 块；损坏的事件直接忽略。 */
+export function subscribeVoiceStreamChunk(listener: (chunk: VoiceStreamChunk) => void): () => void {
+  const subscription = DeviceEventEmitter.addListener(VOICE_STREAM_CHUNK_EVENT, (value: unknown) => {
+    const chunk = parseVoiceStreamChunk(value);
+    if (chunk) listener(chunk);
+  });
+  return () => subscription.remove();
+}
+
+export function subscribeVoiceStreamError(listener: (message: string) => void): () => void {
+  const subscription = DeviceEventEmitter.addListener(VOICE_STREAM_ERROR_EVENT, (value: unknown) => {
+    const message = value && typeof value === 'object' ? (value as Record<string, unknown>).message : undefined;
+    listener(typeof message === 'string' && message ? message : '录音失败，请重试');
+  });
   return () => subscription.remove();
 }

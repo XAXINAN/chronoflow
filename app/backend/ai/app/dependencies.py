@@ -59,15 +59,9 @@ def _token_version(payload: dict) -> int:
 bearer_scheme = HTTPBearer(auto_error=False, bearerFormat="JWT")
 
 
-def user_from_token(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(db_session),
-) -> AuthenticatedUser:
-    if credentials is None:
-        raise ApiAuthError(401, "Missing bearer token", "unauthenticated")
+def authenticate_token(token: str, db: Session) -> AuthenticatedUser:
     repository = IdentityRepository(db)
     try:
-        token = credentials.credentials
         payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
         if payload.get("type") not in (None, "user"):
             raise ValueError("wrong token type")
@@ -98,3 +92,12 @@ def user_from_token(
     if token_version < current_version:
         raise SessionInvalidError()
     return AuthenticatedUser(id=user_id)
+
+
+def user_from_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(db_session),
+) -> AuthenticatedUser:
+    if credentials is None:
+        raise ApiAuthError(401, "Missing bearer token", "unauthenticated")
+    return authenticate_token(credentials.credentials, db)

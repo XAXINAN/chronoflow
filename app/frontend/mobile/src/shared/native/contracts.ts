@@ -8,6 +8,25 @@
 
 export const NATIVE_CONTRACT_VERSION = 1;
 
+export interface VoiceStreamNativeModule {
+  start(): Promise<{ sampleRate: number; chunkMillis: number }>;
+  stop(): Promise<void>;
+  cancel(): Promise<void>;
+}
+
+export type VoiceStreamChunk = { data: string; level: number };
+export const VOICE_STREAM_CHUNK_EVENT = 'ChronoflowVoiceStreamChunk';
+export const VOICE_STREAM_ERROR_EVENT = 'ChronoflowVoiceStreamError';
+
+export function parseVoiceStreamChunk(value: unknown): VoiceStreamChunk | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.data !== 'string' || !record.data) return null;
+  const level = typeof record.level === 'number' && Number.isFinite(record.level) ? Math.max(0, Math.min(1, record.level)) : 0;
+  return { data: record.data, level };
+}
+
+
 export type PendingTaskBarCompletion = {
   key: string;
   kind: 'event' | 'todo';
@@ -216,6 +235,7 @@ export type NativeModuleMap = {
   ChronoflowWidget: WidgetNativeModule;
   ChronoflowShare: ShareNativeModule;
   ChronoflowUpdater: UpdaterNativeModule;
+  ChronoflowVoiceStream: VoiceStreamNativeModule;
 };
 
 /** 从 NativeModules 容器中取模块；非对象值（占位 null 等）按不存在处理。 */

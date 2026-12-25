@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,7 +28,9 @@ try {
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dialog = readFileSync(path.join(root, 'src/features/updates/AppUpdateDialog.tsx'), 'utf8');
+const dialog = readFileSync(path.join(root, 'src/features/announcements/AppAnnouncementHost.tsx'), 'utf8');
 assert.match(dialog, /AnnouncementModal/, '统一根弹窗必须能展示普通公告');
 assert.match(dialog, /useAnnouncements/, '统一根弹窗必须查询免登录公告');
+assert.equal(existsSync(path.join(root, 'src/features/updates/AppUpdateDialog.tsx')), false, '独立更新弹窗已删除');
+assert.equal(existsSync(path.join(root, 'src/features/updates/SoftwareUpdate.tsx')), false, '独立软件更新弹窗已删除');
 console.log('announcement tests passed');

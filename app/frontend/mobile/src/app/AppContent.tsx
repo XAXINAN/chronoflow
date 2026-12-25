@@ -25,7 +25,7 @@ import { useProfileController } from '../features/profile/useProfileController';
 import { ProfileContent } from '../features/profile/ProfileContent';
 import { AppModalHost } from './AppModalHost';
 import { useAppUpdateController } from '../features/updates/useAppUpdateController';
-import { AppUpdateDialog } from '../features/updates/AppUpdateDialog';
+import { AppAnnouncementHost } from '../features/announcements/AppAnnouncementHost';
 import { useAppDialog } from '../shared/components/AppDialog';
 import { PageTransition } from '../shared/components/PageTransition';
 import { EventEditorScreen } from '../features/calendar/EventEditorScreen';
@@ -99,8 +99,8 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
   });
   const { booting, permissionsBusy, loadError, setLoadError, policyAccepted, consentDeclined, ageConfirmed, setAgeConfirmed, legalPage, setLegalPage, phone, code, password, loginMode, setPassword, setLoginMode, setPhone, setCode, setError, setCodeMessage, requestCode, signIn, busy, codeSending, codeCooldown, codeMessage, error, toggleAgeConfirmation, clearLocalSession, handleCredentialChange, logout, declinePrivacyConsent, acceptPrivacyConsent } = session;
   const updateController = useAppUpdateController({ booting, policyAccepted, ageConfirmed, legalPageOpen: legalPage !== null, version: APP_VERSION, versionCode: APP_VERSION_CODE });
-  // 更新弹窗必须覆盖加载页/错误页/登录页，不能只挂在登录后的 AppModalHost。
-  const updateOverlay = <AppUpdateDialog update={updateController} enabled={!booting && policyAccepted && ageConfirmed && legalPage === null} versionCode={APP_VERSION_CODE} />;
+  // 公告宿主必须覆盖加载页/错误页/登录页，不能只挂在登录后的 AppModalHost。
+  const announcementOverlay = <AppAnnouncementHost update={updateController} enabled={!booting && policyAccepted && ageConfirmed && legalPage === null} versionCode={APP_VERSION_CODE} />;
   const [consentPrompt, setConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const [resumeConsentPrompt, setResumeConsentPrompt] = useState<'map' | 'realname' | null>(null);
   const profileController = useProfileController(token, account, setAccount, profileSubpage, handleCredentialChange);
@@ -197,18 +197,18 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     }
   }
 
-  if (booting) return <><SafeAreaView style={styles.center}><ActivityIndicator color={accent} /></SafeAreaView>{updateOverlay}</>;
+  if (booting) return <><SafeAreaView style={styles.center}><ActivityIndicator color={accent} /></SafeAreaView>{announcementOverlay}</>;
   if (token && loadError && !account) return <><SafeAreaView style={styles.center}>
     <Text>暂时无法加载账号数据，请检查网络后重试。</Text>
     <Pressable style={[styles.primary, { marginTop: 16 }]} onPress={() => { void (async () => { try { await load(token); setLoadError(false); } catch (error) { if (error instanceof ApiError && error.isUnauthorized) { await clearLocalSession(); } else setLoadError(true); } })(); }}><Text style={styles.primaryText}>重试</Text></Pressable>
-  </SafeAreaView>{updateOverlay}</>;
+  </SafeAreaView>{announcementOverlay}</>;
   if (!token) return <><LoginScreen policyAccepted={policyAccepted} consentDeclined={consentDeclined}
     phone={phone} code={code} password={password} loginMode={loginMode} setPassword={setPassword} setLoginMode={setLoginMode} codeSending={codeSending} codeCooldown={codeCooldown} codeMessage={codeMessage}
     error={error} ageConfirmed={ageConfirmed} busy={busy} permissionsBusy={permissionsBusy}
     legalPage={legalPage}
     setPhone={setPhone} setCode={setCode} setError={setError} setCodeMessage={setCodeMessage} setLegalPage={setLegalPage}
     requestCode={requestCode} signIn={signIn} toggleAgeConfirmation={toggleAgeConfirmation}
-    declinePrivacyConsent={declinePrivacyConsent} acceptPrivacyConsent={acceptPrivacyConsent} closeLegalPage={closeLegalPage} />{updateOverlay}</>;
+    declinePrivacyConsent={declinePrivacyConsent} acceptPrivacyConsent={acceptPrivacyConsent} closeLegalPage={closeLegalPage} />{announcementOverlay}</>;
 
   const todoAvoidKeyboard = Platform.OS === 'ios' || (tab === '待办' && todoComposerOpen && todoComposerFocused);
   const statusBarOffset = Platform.OS === 'android' ? Math.max(insets.top, NativeStatusBar.currentHeight ?? 0) : 0;
@@ -285,5 +285,5 @@ export function AppContent({ onSessionCleared, skipSessionRestore }: { onSession
     </View> : !editor && !isSubpageRoute && <View style={styles.bottomNav}>{(['日历', '待办', '我的'] as const).map(name => <Pressable key={name} onPress={() => navigateTab(name)} style={styles.navItem} hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} pressRetentionOffset={{ top: 18, bottom: 18, left: 10, right: 10 }} accessibilityRole="tab" accessibilityState={{ selected: tab === name }} accessibilityLabel={name === '日历' ? '首页' : name}><View style={styles.navIconFrame}><ToolbarGlyph name={name === '日历' ? 'home' : name === '待办' ? 'todo' : 'profile'} color={tab === name ? accent : iconMuted} /></View><Text style={[styles.navText, tab === name && styles.navActive]}>{name === '日历' ? '首页' : name}</Text></Pressable>)}</View>)}
     </View>
     </KeyboardAvoidingView>
-  </RootSafeAreaView>{updateOverlay}</>;
+  </RootSafeAreaView>{announcementOverlay}</>;
 }

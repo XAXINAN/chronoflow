@@ -63,7 +63,10 @@ internal object TaskBarFormatters {
     fun compactTaskSummary(group: TaskBarModel.Group?): String {
         val items = group?.items.orEmpty()
         if (items.isEmpty()) return "这个时间段没有事项"
-        val titles = items.take(2).joinToString("、") { notificationTitle(it) }
+        val titles = items.take(2).joinToString("、") { item ->
+            val source = groupLabel(item, maxNameLength = null) ?: return@joinToString notificationTitle(item)
+            "$source｜${notificationTitle(item)}"
+        }
         val suffix = if (items.size > 2) " 等${items.size}项" else ""
         val prefix = group?.label?.let { "$it · " }.orEmpty()
         return prefix + titles + suffix
@@ -71,8 +74,23 @@ internal object TaskBarFormatters {
 
     fun notificationTitle(item: TaskBarModel.Item): String = item.title
 
+    /** 群事项统一显示来源和群名，个人事项返回 null。 */
+    fun groupLabel(item: TaskBarModel.Item, maxNameLength: Int? = 8): String? {
+        if (item.source != "group") return null
+        val name = item.groupName?.trim().orEmpty()
+        if (name.isEmpty()) return "群组"
+        if (maxNameLength == null || name.length <= maxNameLength) return "群组 · $name"
+        val limit = maxNameLength.coerceAtLeast(2)
+        val shortName = if (name.length > limit) name.take(limit - 1) + "…" else name
+        return "群组 · $shortName"
+    }
+
     fun notificationSubtitle(item: TaskBarModel.Item): String {
         val kindLabel = if (item.kind == "event") "日程" else "待办"
-        return "$kindLabel · ${TaskBarModel.formatWhen(item.at)}"
+        return listOfNotNull(
+            groupLabel(item),
+            kindLabel,
+            TaskBarModel.formatWhen(item.at),
+        ).joinToString(" · ")
     }
 }

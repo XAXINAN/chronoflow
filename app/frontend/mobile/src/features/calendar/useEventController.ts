@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import type { PickedPlace } from '../../shared/components/MapPicker';
 import type { PlaceResult } from '../../shared/components/PlaceSearch';
-import { addDays, dateFromKey, dateKey, localInput, positiveIntegerInput, toLocalOffsetString } from './schedule';
+import { addDays, dateFromKey, dateKey, eventAnchor, localInput, positiveIntegerInput, toLocalOffsetString } from './schedule';
 import { removeSystemCalendarEvent, syncEventToSystemCalendar } from './systemCalendar';
 import type { AttachmentItem, EventItem, Recurrence } from '../../shared/models/api';
 import { api, ApiError } from '../../shared/services/api';
@@ -13,7 +13,7 @@ import type { RecognitionPrefill } from '../../shared/domain/recognitionDraft';
 import { attachmentIds } from '../../shared/domain/attachments';
 import { useAttachmentDraft } from '../attachments/useAttachmentDraft';
 
-type PickerTarget = 'startDate' | 'startTime' | 'recurrenceEnd';
+type PickerTarget = 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'recurrenceEnd';
 
 export function useEventController(token: string | null, events: EventItem[], selected: Date, load: (token: string) => Promise<void>) {
   const Alert = useAppDialog();
@@ -23,7 +23,7 @@ export function useEventController(token: string | null, events: EventItem[], se
   const [editor, setEditor] = useState(false); const [editing, setEditing] = useState<EventItem | null>(null);
   const [eventSaving, setEventSaving] = useState(false);
   const eventSavePending = useRef(false);
-  const [title, setTitle] = useState(''); const [startAt, setStartAt] = useState(localInput()); const [notes, setNotes] = useState('');
+  const [title, setTitle] = useState(''); const [startAt, setStartAt] = useState(localInput()); const [endAt, setEndAt] = useState(''); const [notes, setNotes] = useState('');
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null); const [pickerValue, setPickerValue] = useState(new Date());
   const [place, setPlace] = useState<PickedPlace | null>(null); const [placeText, setPlaceText] = useState(''); const [placeResults, setPlaceResults] = useState<PlaceResult[]>([]); const [placeSearchOpen, setPlaceSearchOpen] = useState(false); const [placeSearchError, setPlaceSearchError] = useState(false); const [placeSearching, setPlaceSearching] = useState(false); const [placeSearchComplete, setPlaceSearchComplete] = useState(false); const [manualAddress, setManualAddress] = useState(''); const [mapVisible, setMapVisible] = useState(false);
   const [repeat, setRepeat] = useState(false); const [repeatEvery, setRepeatEvery] = useState('1'); const [repeatUnit, setRepeatUnit] = useState<Recurrence['unit']>('week');
@@ -45,40 +45,61 @@ export function useEventController(token: string | null, events: EventItem[], se
   }, [editor]);
 
   function openDateTimePicker(target: PickerTarget) {
+    const anchor = startAt ? new Date(startAt) : endAt ? new Date(endAt) : new Date();
     const value = target === 'startDate' || target === 'startTime'
-      ? new Date(startAt)
-      : dateFromKey(endValue) || addDays(new Date(startAt), 7);
+      ? (startAt ? new Date(startAt) : anchor)
+      : target === 'endDate' || target === 'endTime'
+        ? (endAt ? new Date(endAt) : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate(), anchor.getHours() + 1, anchor.getMinutes()))
+        : dateFromKey(endValue) || addDays(anchor, 7);
     setPickerTarget(target); setPickerValue(value);
   }
   function applyPickerValue(value: Date) {
     if (pickerTarget === 'startDate' || pickerTarget === 'startTime') {
       setStartAt(localInput(value));
       if (endType === 'date' && endValue < dateKey(value)) setEndValue(dateKey(addDays(value, 7)));
+    } else if (pickerTarget === 'endDate' || pickerTarget === 'endTime') {
+      setEndAt(localInput(value));
     } else if (pickerTarget === 'recurrenceEnd') {
       setEndValue(dateKey(value));
     }
   }
+  function toggleStartTime() {
+    if (startAt) { setStartAt(''); return; }
+    const suggested = endAt ? new Date(endAt) : new Date();
+    if (endAt) suggested.setMinutes(suggested.getMinutes() - 60);
+    setStartAt(localInput(suggested));
+  }
+  function toggleEndTime() {
+    if (endAt) { setEndAt(''); return; }
+    const suggested = startAt ? new Date(startAt) : new Date();
+    suggested.setMinutes(suggested.getMinutes() + 60);
+    setEndAt(localInput(suggested));
+  }
   function chooseRecurrenceEndType(type: 'date' | 'count') {
     setEndType(type);
-    setEndValue(type === 'date' ? dateKey(addDays(new Date(startAt), 7)) : '10');
+    const anchor = startAt ? new Date(startAt) : endAt ? new Date(endAt) : new Date();
+    setEndValue(type === 'date' ? dateKey(addDays(anchor, 7)) : '10');
   }
   async function saveEvent() {
     if (!token || eventSavePending.current) return;
-    if (attachmentBusy) { Alert.alert('附件仍在上传', '请等待附件上传完成后再保存。'); return; }
+    if (attachmentBusy) { Alert.alert('附件仍在上传，请稍后保存'); return; }
     if (notes.length > EVENT_NOTES_MAX_LENGTH) { Alert.alert('备注过长', `备注最多 ${EVENT_NOTES_MAX_LENGTH} 个字符，请精简后再保存。`); return; }
     // 逐项校验并指出具体缺项：地点同样是必填（服务端要求 place_name 与经纬度），
     // 统一提示“请填写标有红色 * 的必填项”会让只填了名称和时间的用户无从下手。
-    if (!title.trim()) { Alert.alert('请填写日程名称', '日程名称为必填项。'); return; }
-    if (!Number.isFinite(new Date(startAt).getTime())) { Alert.alert('请选择日期和时间', '日期和时间为必填项。'); return; }
-    if (repeat && !repeatEvery.trim()) { Alert.alert('请填写重复间隔', '重复日程需要填写每隔几天/周/月/年重复。'); return; }
-    if (repeat && endType === 'count' && !endValue.trim()) { Alert.alert('请填写重复次数', '按次数结束的重复日程需要填写次数。'); return; }
-    if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数', '提前提醒需要填写分钟数。'); return; }
+    if (!title.trim()) { Alert.alert('请填写日程名称'); return; }
+    if (!startAt && !endAt) { Alert.alert('开始或结束时间至少填写一项'); return; }
+    if (startAt && !Number.isFinite(new Date(startAt).getTime())) { Alert.alert('开始时间无效，请重新选择'); return; }
+    if (endAt && !Number.isFinite(new Date(endAt).getTime())) { Alert.alert('结束时间无效，请重新选择'); return; }
+    if (startAt && endAt && new Date(endAt).getTime() < new Date(startAt).getTime()) { Alert.alert('结束时间不能早于开始时间'); return; }
+    if (repeat && !repeatEvery.trim()) { Alert.alert('请填写重复间隔'); return; }
+    if (repeat && endType === 'count' && !endValue.trim()) { Alert.alert('请填写重复次数'); return; }
+    if (reminderOn && reminderAhead && !reminderMinutes.trim()) { Alert.alert('请填写提醒分钟数'); return; }
     const interval = positiveIntegerInput(repeatEvery, 10000);
     const count = positiveIntegerInput(endValue, 10000);
     const minutes = positiveIntegerInput(reminderMinutes, 525600);
-    if (repeat && interval === null) { Alert.alert('重复间隔无效', '请输入 1 到 10000 的整数。'); return; }
-    if (repeat && endType === 'count' && count === null) { Alert.alert('重复次数无效', '请输入 1 到 10000 的整数。'); return; }
-    if (reminderOn && reminderAhead && minutes === null) { Alert.alert('提醒分钟数无效', '请输入 1 到 525600 的整数。'); return; }
+    if (repeat && interval === null) { Alert.alert('重复间隔需为 1–10000 的整数'); return; }
+    if (repeat && endType === 'count' && count === null) { Alert.alert('重复次数需为 1–10000 的整数'); return; }
+    if (reminderOn && reminderAhead && minutes === null) { Alert.alert('提醒分钟数需为 1–525600 的整数'); return; }
     const recurrence: Recurrence | null = repeat ? { interval: interval!, unit: repeatUnit, end_type: endType === 'date' ? 'date' : 'count', end_value: endType === 'date' ? endValue : count! } : null;
     // 用设备时区偏移（而不是 UTC）发送开始时间：服务端按该偏移取本地日期校验重复日程结束日期。
     eventSavePending.current = true;
@@ -86,7 +107,7 @@ export function useEventController(token: string | null, events: EventItem[], se
     try {
       const readyAttachments = await resolvePendingAttachments();
       if (!readyAttachments) return;
-      const body = { title: title.trim(), start_at: toLocalOffsetString(new Date(startAt)), notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? minutes : 0), attachment_ids: attachmentIds(readyAttachments) };
+      const body = { title: title.trim(), start_at: startAt ? toLocalOffsetString(new Date(startAt)) : null, end_at: endAt ? toLocalOffsetString(new Date(endAt)) : null, notes: notes.trim() || null, place_name: placeText.trim() || null, address: manualAddress.trim() || null, latitude: place?.latitude ?? null, longitude: place?.longitude ?? null, recurrence, reminder_minutes: !reminderOn ? null : (reminderAhead ? minutes : 0), attachment_ids: attachmentIds(readyAttachments) };
       let saved: EventItem;
       try { saved = editing ? await api<EventItem>(`/events/${editing.id}`, token, { method: 'PUT', body: JSON.stringify(body) }) : await api<EventItem>('/events', token, { method: 'POST', body: JSON.stringify(body) }); }
       catch (e) { Alert.alert('保存失败', e instanceof Error ? e.message : '请稍后重试'); return; }
@@ -164,15 +185,17 @@ export function useEventController(token: string | null, events: EventItem[], se
     const entryTime = new Date();
     const selectedDateTime = new Date(selected);
     selectedDateTime.setHours(entryTime.getHours(), entryTime.getMinutes(), 0, 0);
-    const initialStartAt = item ? localInput(new Date(item.start_at)) : localInput(selectedDateTime);
-    setEditing(item || null); setTitle(item?.title || ''); setStartAt(initialStartAt); setNotes(item?.notes || '');
+    const initialStartAt = item ? (item.start_at ? localInput(new Date(item.start_at)) : '') : localInput(selectedDateTime);
+    const initialEndAt = item?.end_at ? localInput(new Date(item.end_at)) : '';
+    const initialAnchor = item ? eventAnchor(item) ?? selectedDateTime : selectedDateTime;
+    setEditing(item || null); setTitle(item?.title || ''); setStartAt(initialStartAt); setEndAt(initialEndAt); setNotes(item?.notes || '');
     resetAttachments(item?.attachments ?? []);
     setPlaceText(item?.place_name || ''); setPlaceResults([]); setPlaceSearching(false); setPlaceSearchComplete(false); setPlaceSearchOpen(false);
     setPlace(item?.latitude != null && item.longitude != null ? { name: item.place_name || '地图所选位置', latitude: item.latitude, longitude: item.longitude } : null);
     const recurrence = item?.recurrence;
     setManualAddress(item?.address || ''); setRepeat(Boolean(recurrence)); setRepeatEvery(String(recurrence?.interval || 1)); setRepeatUnit(recurrence?.unit || 'week');
     setEndType(recurrence?.end_type === 'count' ? 'count' : 'date');
-    setEndValue(recurrence?.end_type === 'date' ? String(recurrence.end_value) : recurrence?.end_type === 'count' ? String(recurrence.end_value || 10) : dateKey(addDays(new Date(initialStartAt), 7)));
+    setEndValue(recurrence?.end_type === 'date' ? String(recurrence.end_value) : recurrence?.end_type === 'count' ? String(recurrence.end_value || 10) : dateKey(addDays(initialAnchor, 7)));
     if (item?.reminder_minutes == null) { setReminderOn(false); setReminderAhead(false); setReminderMinutes('10'); }
     else { setReminderOn(true); setReminderAhead(item.reminder_minutes > 0); setReminderMinutes(item.reminder_minutes > 0 ? String(item.reminder_minutes) : '10'); }
     setEditor(true);
@@ -203,5 +226,5 @@ export function useEventController(token: string | null, events: EventItem[], se
     return true;
   }
 
-  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addQuickAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition };
+  return { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, endAt, setEndAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments, attachmentBusy, attachmentProgress, addAttachments, addQuickAttachments, addSharedAttachment, removeAttachment, openDateTimePicker, applyPickerValue, toggleStartTime, toggleEndTime, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition };
 }

@@ -1,12 +1,42 @@
 import type { TodoItem } from '../../shared/models/api';
 
+export const todoDueLabel = (todo: Pick<TodoItem, 'due_at'>, now = new Date()) => {
+  if (!todo.due_at) return null;
+  const date = new Date(todo.due_at);
+  return Number.isNaN(date.getTime()) ? null : formatTodoDue(date, now);
+};
+
+const dueTimestamp = (value: TodoItem['due_at']) => {
+  if (!value) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : null;
+};
+
+/**
+ * 待办列表排序：有截止时间的在前并按时间升序；无截止时间的后置。
+ * 同一时间或无时间时，群组待办排在个人待办之前。
+ */
+export function sortTodosForList<T extends Pick<TodoItem, 'due_at' | 'source'>>(todos: readonly T[]): T[] {
+  return [...todos].sort((left, right) => {
+    const leftDue = dueTimestamp(left.due_at);
+    const rightDue = dueTimestamp(right.due_at);
+    if (leftDue !== rightDue) {
+      if (leftDue === null) return 1;
+      if (rightDue === null) return -1;
+      return leftDue - rightDue;
+    }
+    const leftPersonal = left.source !== 'group';
+    const rightPersonal = right.source !== 'group';
+    if (leftPersonal !== rightPersonal) return leftPersonal ? 1 : -1;
+    return 0;
+  });
+}
+
 // 待办列表中的时间与地点副信息：各占一行，不用分隔符拼接。
 export const todoMetaLines = (todo: TodoItem) => {
   const lines: string[] = [];
-  if (todo.due_at) {
-    const d = new Date(todo.due_at);
-    if (!Number.isNaN(d.getTime())) lines.push(formatTodoDue(d));
-  }
+  const due = todoDueLabel(todo);
+  if (due) lines.push(due);
   if (todo.place_name) lines.push(todo.place_name);
   return lines;
 };

@@ -32,7 +32,7 @@ export function AppAnnouncementHost({ update, enabled, versionCode }: Props) {
     void refresh().then(fresh => {
       const source = fresh ?? items;
       if (source.some(item => item.kind === 'software_update')) reopenKind('software_update', source);
-      else Alert.alert('发现新版本', `发现新版本 ${update.updateInfo?.version}，请稍后查看应用内更新公告。`);
+      else Alert.alert('发现新版本', `新版本 ${update.updateInfo?.version ?? ''} 已发布，请稍后重试。`);
     });
   }, [update.manualUpdateCheckSerial]);
 

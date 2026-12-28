@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1200" viewBox="0 0 1400 1200">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .step{fill:#fff;stroke:#000;stroke-width:2}
+      .terminal{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .label{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:18px;fill:#000;text-anchor:middle}
+      .small{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1400" height="1200" fill="#fff"/>
+
+  <rect class="terminal" x="520" y="40" width="300" height="58" rx="29"/>
+  <text class="label" x="670" y="76">开始 / 输入触发事件</text>
+
+  <rect class="step" x="500" y="140" width="340" height="70" rx="4"/>
+  <text class="label" x="670" y="181">采集任务快照</text>
+
+  <rect class="step" x="500" y="250" width="340" height="70" rx="4"/>
+  <text class="label" x="670" y="291">确定目标前台场景</text>
+
+  <rect class="step" x="480" y="360" width="380" height="70" rx="4"/>
+  <text class="label" x="670" y="401">获取多级窗口可见性观测</text>
+
+  <rect class="step" x="450" y="470" width="440" height="80" rx="4"/>
+  <text class="label" x="670" y="505">计算期望显示条件与遮挡置信度</text>
+  <text class="small" x="670" y="530">窗口可见 / 部分可见 / 遮挡 / 不确定</text>
+
+  <polygon class="step" points="670,590 840,665 670,740 500,665"/>
+  <text class="label" x="670" y="660">一致性比较</text>
+  <text class="small" x="670" y="684">期望与实际是否一致？</text>
+
+  <rect class="step" x="1010" y="620" width="320" height="90" rx="4"/>
+  <text class="label" x="1170" y="658">执行对应动作</text>
+  <text class="small" x="1170" y="684">保持 / 显示 / 隐藏</text>
+
+  <rect class="step" x="430" y="800" width="480" height="100" rx="4"/>
+  <text class="label" x="670" y="835">按不一致类型执行校正</text>
+  <text class="small" x="670" y="860">保持 / 暂缓 / 重试 / 移除 / 参数修正</text>
+  <text class="small" x="670" y="882">受最大重试次数、重试间隔与冷却约束</text>
+
+  <rect class="step" x="500" y="950" width="340" height="70" rx="4"/>
+  <text class="label" x="670" y="991">更新状态版本和冷却时间</text>
+
+  <rect class="terminal" x="520" y="1050" width="300" height="48" rx="24"/>
+  <text class="label" x="670" y="1081">等待下一事件</text>
+
+  <path class="line" d="M670 98 V140"/>
+  <path class="line" d="M670 210 V250"/>
+  <path class="line" d="M670 320 V360"/>
+  <path class="line" d="M670 430 V470"/>
+  <path class="line" d="M670 550 V590"/>
+  <path class="line" d="M840 665 H1010"/>
+  <text class="small" x="930" y="650">是</text>
+  <path class="line" d="M670 740 V800"/>
+  <text class="small" x="692" y="770">否</text>
+  <path class="line" d="M1170 710 V975 H840"/>
+  <path class="line" d="M670 900 V950"/>
+  <path class="line" d="M670 1020 V1050"/>
+
+  <text class="figure" x="700" y="1150">图2 主方法流程图</text>
+</svg>

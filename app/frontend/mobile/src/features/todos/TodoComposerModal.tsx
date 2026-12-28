@@ -1,7 +1,7 @@
 import * as themeTokens from '../../shared/styles/theme';
 import { danger, iconMuted } from '../../shared/styles/theme';
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, StatusBar as NativeStatusBar, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StatusBar as NativeStatusBar, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { AppDialogProvider, useAppDialog } from '../../shared/components/AppDialog';
@@ -45,9 +45,10 @@ function TodoComposerContent({ controller, token, requestMap, systemCalendar }: 
   const insets = useSafeAreaInsets();
   const [todoPickerStep, setTodoPickerStep] = useState<'date' | 'time'>('date');
   const { newTodo, setNewTodo, todoComposerOpen, setTodoComposerOpen, todoKeyboardVisible, todoAdding, todoComposerFocused, setTodoComposerFocused, todoInputRef, todoDueAt, setTodoDueAt, todoPlace, setTodoPlace, todoDatePickerOpen, setTodoDatePickerOpen, todoDateDraft, setTodoDateDraft, todoMapOpen, setTodoMapOpen, editingTodo, attachments: todoAttachments, attachmentBusy: todoAttachmentBusy, attachmentProgress: todoAttachmentProgress, addAttachments: addTodoAttachments, addQuickAttachments: addTodoQuickAttachments, addSharedAttachment: addTodoSharedAttachment, removeAttachment: removeTodoAttachment, todoBulkSelecting, setTodoBulkSelecting, selectedTodoIds, setSelectedTodoIds, todoBulkDeleting, addTodo, closeTodoComposer, openNewTodoComposer, openDraftTodo, applyDraftTodoRecognition, openTodoEditor, toggleTodo, deleteTodo, startTodoSelection, toggleTodoSelection, cancelTodoSelection, toggleAllTodos, confirmBulkDeleteTodos, confirmBulkCompleteTodos } = controller;
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? NativeStatusBar.currentHeight ?? 0 : 0);
   return <>
     <Modal visible={todoComposerOpen} animationType="none" onRequestClose={closeTodoComposer}>
-      <SafeAreaView style={[styles.safe, Platform.OS === 'android' && { paddingTop: NativeStatusBar.currentHeight ?? 0, paddingBottom: insets.bottom }]}>
+      <View style={[styles.safe, { paddingTop: topInset, paddingBottom: insets.bottom }]}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.formHeader}><Pressable disabled={todoAdding || todoAttachmentBusy} onPress={closeTodoComposer}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editingTodo ? '编辑待办' : '新建待办'}</Text><Pressable onPress={addTodo} disabled={todoAdding || !newTodo.trim()} accessibilityRole="button" accessibilityLabel="保存待办"><Text style={[styles.saveText, (todoAdding || !newTodo.trim()) && { opacity: 0.4 }]}>{todoAdding ? '保存中…' : '保存'}</Text></Pressable></View>
           <KeyboardAwareScrollView contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
@@ -61,11 +62,11 @@ function TodoComposerContent({ controller, token, requestMap, systemCalendar }: 
             <View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => { setTodoDateDraft(todoDueAt ?? new Date()); setTodoPickerStep('date'); setTodoDatePickerOpen(true); todoInputRef.current?.blur(); }} accessibilityRole="button" accessibilityLabel="选择待办日期"><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{todoDueAt ? formatChineseDate(todoDueAt) : '选择日期'}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => { setTodoDateDraft(todoDueAt ?? new Date()); setTodoPickerStep('time'); setTodoDatePickerOpen(true); todoInputRef.current?.blur(); }} accessibilityRole="button" accessibilityLabel="选择待办时间"><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{todoDueAt ? `${String(todoDueAt.getHours()).padStart(2, '0')}:${String(todoDueAt.getMinutes()).padStart(2, '0')}` : '选择时间'}</Text></Pressable></View>
             <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><Pressable onPress={() => { todoInputRef.current?.blur(); void requestMap('todo-picker'); }} style={[styles.formInput, { flex: 1, justifyContent: 'center' }]} accessibilityRole="button" accessibilityLabel="选择待办地点"><Text style={{ color: todoPlace ? ink : themeTokens.textLabelMuted }}>{todoPlace?.name || '选择地点'}</Text></Pressable><Pressable onPress={() => { todoInputRef.current?.blur(); void requestMap('todo-picker'); }} style={{ paddingHorizontal: 15, paddingVertical: 10 }} accessibilityRole="button" accessibilityLabel="打开地图选点"><MapGlyph /></Pressable></View>
             {todoPlace && <Pressable onPress={() => setTodoPlace(null)} accessibilityRole="button"><Text style={styles.helper}>清除地点</Text></Pressable>}
-            <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy} progress={todoAttachmentProgress} onAdd={() => void addTodoAttachments('documents')} onRemove={removeTodoAttachment} />
+            <AttachmentField token={token} attachments={todoAttachments} busy={todoAttachmentBusy} progress={todoAttachmentProgress} onAdd={source => void addTodoAttachments(source)} onRemove={removeTodoAttachment} />
           </KeyboardAwareScrollView>
           {editingTodo && <View style={styles.bottomNav}><Pressable disabled={todoAdding || systemCalendar.busy} onPress={() => { const dialog = Alert; if (todoImportHasChanges(editingTodo, { title: newTodo, dueAt: todoDueAt, place: todoPlace })) { dialog.alert('请先保存修改'); return; } void systemCalendar.addSelected([], [editingTodo], dialog); }} accessibilityRole="button" accessibilityLabel="导入系统日历" style={styles.navItem}><MaterialDesignIcons name="calendar-import" size={23} color={iconMuted} /><Text style={styles.navText}>导入日历</Text></Pressable><Pressable onPress={() => deleteTodo(editingTodo, Alert)} accessibilityRole="button" accessibilityLabel="删除待办" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: danger }]}>删除</Text></Pressable></View>}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </Modal>
     <DateTimePickerSheet
       title={todoPickerStep === 'date' ? '选择日期' : '选择时间'}

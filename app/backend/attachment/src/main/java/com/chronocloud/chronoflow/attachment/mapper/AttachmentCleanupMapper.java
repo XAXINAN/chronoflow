@@ -50,7 +50,12 @@ public interface AttachmentCleanupMapper {
         DELETE FROM attachments
         WHERE ctid IN (
             SELECT ctid FROM attachments
-            WHERE event_id IS NULL AND todo_id IS NULL AND created_at < #{cutoff}
+            WHERE event_id IS NULL AND todo_id IS NULL
+              AND group_todo_id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM group_event_attachments link WHERE link.attachment_id = attachments.id
+              )
+              AND created_at < #{cutoff}
             ORDER BY created_at, id
             LIMIT #{batch}
         )

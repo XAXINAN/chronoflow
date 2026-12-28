@@ -1,0 +1,4383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>时纪流 · 群组功能简化交互原型</title>
+  <style>
+    :root {
+      --page: #e8e9e4;
+      --paper: #f6f6f6;
+      --surface: #ffffff;
+      --ink: #222222;
+      --ink-soft: #3b3f3c;
+      --muted: #707070;
+      --muted-2: #969b96;
+      --line: #e7e7e4;
+      --hairline: #efefec;
+      --soft: #eeeeeb;
+      --soft-2: #f3f3f1;
+      --green: #2f8f5b;
+      --green-soft: #eaf4ee;
+      --green-ink: #2f7d54;
+      --amber: #a86f2b;
+      --amber-soft: #fff4e5;
+      --amber-ink: #99672a;
+      --danger: #c93b32;
+      --danger-soft: #fff0ee;
+      --shadow: 0 26px 72px rgba(33, 38, 32, .18);
+      --phone-shadow: 0 0 0 1px rgba(255, 255, 255, .65), 0 22px 50px rgba(30, 34, 28, .18);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(255, 255, 255, .76), transparent 29%),
+        radial-gradient(circle at 88% 92%, rgba(214, 220, 213, .75), transparent 30%),
+        var(--page);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid rgba(34, 34, 34, .28);
+      outline-offset: 2px;
+    }
+
+    .page-shell {
+      width: min(1060px, 100%);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 36px 24px 48px;
+      display: grid;
+      grid-template-columns: 390px 384px;
+      justify-content: center;
+      align-items: center;
+      gap: 72px;
+    }
+
+    .review-panel { max-width: 390px; }
+    .eyebrow {
+      color: #667069;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+    }
+    .review-panel h1 {
+      margin: 14px 0 14px;
+      font-size: 34px;
+      line-height: 1.24;
+      letter-spacing: -1.1px;
+      font-weight: 800;
+    }
+    .lead {
+      margin: 0;
+      color: #636a64;
+      font-size: 13.5px;
+      line-height: 1.8;
+    }
+
+    .principle-list {
+      display: grid;
+      gap: 9px;
+      margin: 22px 0 20px;
+    }
+    .principle {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      color: #494f4a;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .principle::before {
+      content: "";
+      flex: none;
+      width: 6px;
+      height: 6px;
+      margin-top: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .panel-label {
+      margin: 18px 0 9px;
+      color: #7d857f;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+    }
+    .shortcuts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .shortcut-btn {
+      padding: 7px 11px;
+      border: 1px solid #d8dad4;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .58);
+      color: #555b56;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s, transform .15s;
+    }
+    .shortcut-btn:hover { background: #fff; transform: translateY(-1px); }
+    .shortcut-btn.active {
+      border-color: #222;
+      background: #222;
+      color: #fff;
+    }
+
+    .panel-note {
+      margin-top: 7px;
+      color: #7b827c;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+
+    .demo-box {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border: 1px solid #d9dbd5;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .5);
+      color: #636a64;
+      font-size: 11.5px;
+      line-height: 1.75;
+    }
+    .demo-box code {
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: #ecece8;
+      color: #343a35;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .panel-actions {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-top: 16px;
+    }
+    .reset-btn {
+      padding: 8px 13px;
+      border: 1px solid #d0d2cc;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .72);
+      color: #4d544f;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .reset-btn:hover { background: #fff; }
+    .panel-actions span { color: #828982; font-size: 11px; }
+
+    .device-wrap { display: grid; place-items: center; }
+    .phone {
+      position: relative;
+      width: 384px;
+      height: min(790px, calc(100vh - 72px));
+      min-height: 660px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 9px solid #202523;
+      border-radius: 44px;
+      background: var(--paper);
+      box-shadow: var(--shadow), var(--phone-shadow);
+    }
+
+    .statusbar {
+      flex: none;
+      height: 38px;
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--paper);
+      color: #282c29;
+      font-size: 11.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .status-icons { display: flex; align-items: center; gap: 6px; }
+    .signal { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 10px; }
+    .signal i { display: block; width: 2px; border-radius: 1px; background: currentColor; }
+    .signal i:nth-child(1) { height: 4px; }
+    .signal i:nth-child(2) { height: 6px; }
+    .signal i:nth-child(3) { height: 8px; }
+    .signal i:nth-child(4) { height: 10px; }
+    .battery {
+      position: relative;
+      width: 18px;
+      height: 9px;
+      border: 1.4px solid currentColor;
+      border-radius: 2.6px;
+    }
+    .battery::before {
+      content: "";
+      position: absolute;
+      inset: 1.3px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+    .battery::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      right: -3px;
+      width: 2px;
+      height: 4px;
+      border-radius: 0 1px 1px 0;
+      background: currentColor;
+    }
+
+    .screen {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--paper);
+      scrollbar-width: none;
+      overscroll-behavior: contain;
+    }
+    .screen::-webkit-scrollbar { display: none; }
+    .page {
+      flex: 1 0 auto;
+      width: 100%;
+      padding: 4px 18px 28px;
+    }
+    .page.page-enter {
+      animation: pageIn .18s ease both;
+    }
+    .page-full { padding: 0; display: flex; }
+    @keyframes pageIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .bottom-nav {
+      flex: none;
+      height: 66px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 8px 4px;
+      border-top: 1px solid #ecece9;
+      background: rgba(255, 255, 255, .98);
+    }
+    .nav-item {
+      border: 0;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      color: #8d938d;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .nav-item.active { color: #222; font-weight: 800; }
+    .nav-item .ic { width: 21px; height: 21px; }
+
+    .ic { display: inline-flex; flex: none; width: 20px; height: 20px; }
+    .ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .main-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 8px 0 18px;
+    }
+    .main-head-actions { display: flex; align-items: center; gap: 8px; }
+    .main-head h1 {
+      margin: 0;
+      font-size: 27px;
+      line-height: 1.2;
+      letter-spacing: -.7px;
+      font-weight: 800;
+    }
+    .icon-button {
+      width: 38px;
+      height: 38px;
+      border: 0;
+      border-radius: 12px;
+      background: #e9e9e6;
+      color: #222;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background .15s, transform .15s;
+    }
+    .icon-button:hover { background: #e1e1dd; }
+    .icon-button:active { transform: scale(.96); }
+    .message-head-btn { position: relative; }
+    .message-head-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border: 2px solid var(--paper);
+      border-radius: 999px;
+      background: #df5c50;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 9.5px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .sub-head {
+      display: grid;
+      grid-template-columns: 36px 1fr 36px;
+      align-items: center;
+      margin: 4px 0 16px;
+      min-height: 40px;
+    }
+    .sub-head h2 {
+      margin: 0;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -.2px;
+    }
+    .round-icon-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: #2d312e;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .round-icon-btn:hover { background: rgba(0, 0, 0, .04); }
+    .sub-right { display: flex; justify-content: flex-end; }
+    .header-text-btn {
+      padding: 5px 2px;
+      border: 0;
+      background: transparent;
+      color: #555b56;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .header-text-btn:hover { color: #222; }
+
+    .form-head {
+      height: 48px;
+      margin: 0 -18px 14px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: 56px 1fr 56px;
+      align-items: center;
+    }
+    .form-head-btn {
+      padding: 6px 0;
+      border: 0;
+      background: transparent;
+      color: #222;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .form-head-btn:last-child { text-align: right; }
+    .form-head h2 {
+      margin: 0;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .message-entry {
+      width: 100%;
+      margin-bottom: 10px;
+      border: 0;
+      border-radius: 15px;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .02);
+      transition: background .12s;
+    }
+    .message-entry:hover { background: #fcfcfb; }
+    .message-entry.style-pill {
+      min-height: 46px;
+      padding: 0 13px;
+      border-radius: 999px;
+      gap: 8px;
+    }
+    .message-entry.style-light {
+      min-height: 58px;
+      padding: 11px 14px;
+      gap: 10px;
+    }
+    .message-entry.style-accent {
+      position: relative;
+      min-height: 58px;
+      padding: 11px 14px 11px 18px;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .message-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #df5c50;
+    }
+    .message-accent {
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: #3c7a58;
+    }
+    .message-accent.muted { background: #d8dbd7; }
+    .message-entry-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .message-entry-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .message-entry-head strong { flex: none; color: #2b302c; font-size: 13px; font-weight: 800; }
+    .message-entry time { flex: none; color: #9b9f9b; font-size: 10.5px; }
+    .message-entry-head time { margin-left: auto; }
+    .message-entry-preview { color: #7d837d; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .message-inline-title { flex: none; color: #2b302c; font-size: 12.5px; font-weight: 800; }
+    .message-inline-preview { flex: 1; min-width: 0; color: #7d837d; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .message-entry .row-tail { flex: none; color: #b7bcb7; }
+
+    .message-item {
+      width: 100%;
+      margin-bottom: 9px;
+      padding: 13px 14px;
+      border: 0;
+      border-radius: 15px;
+      background: var(--surface);
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .02);
+    }
+    .message-item:hover { background: #fcfcfb; }
+    .message-type-icon {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: #f0f0ed;
+      color: #606660;
+      display: grid;
+      place-items: center;
+    }
+    .message-type-icon.request { background: #fff2e2; color: #a66b26; }
+    .message-type-icon.event { background: var(--green-soft); color: var(--green-ink); }
+    .message-type-icon.todo { background: var(--amber-soft); color: var(--amber-ink); }
+    .message-type-icon.feedback { background: var(--danger-soft); color: var(--danger); }
+    .message-item-body { flex: 1; min-width: 0; }
+    .message-item-top { display: flex; align-items: center; gap: 6px; }
+    .message-item-title { flex: 1; min-width: 0; color: #303531; font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .message-item.unread .message-item-title { color: #1f2320; font-weight: 800; }
+    .message-item-time { flex: none; color: #9b9f9b; font-size: 10.5px; }
+    .message-item-preview { margin-top: 4px; color: #7d837d; font-size: 12px; line-height: 1.5; display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .message-unread-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #df5c50; }
+    .message-pending-tag { flex: none; padding: 2px 5px; border-radius: 5px; background: #fff0ee; color: #b34a40; font-size: 9.5px; font-weight: 800; }
+    .message-item-arrow { align-self: center; color: #b9beb9; }
+
+    .list-card {
+      overflow: hidden;
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .02);
+    }
+    .group-row, .nav-row, .member-row, .manage-row {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .group-row { min-height: 68px; padding: 12px 14px; }
+    .nav-row { min-height: 64px; padding: 12px 14px; }
+    .group-row + .group-row, .nav-row + .nav-row, .member-row + .member-row, .manage-row + .manage-row {
+      border-top: 1px solid var(--hairline);
+    }
+    .group-row:hover, .nav-row:hover, .member-row:hover, .manage-row:hover { background: #fcfcfb; }
+
+    .avatar {
+      flex: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      color: #29302b;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .avatar.tint-mint { background: #e5efe7; }
+    .avatar.tint-sand { background: #f5e9da; }
+    .avatar.tint-sky { background: #e6eef5; }
+    .avatar.tint-rose { background: #f4e7e5; }
+    .avatar.tint-lilac { background: #ede8f3; }
+    .avatar.large { width: 56px; height: 56px; border-radius: 17px; font-size: 22px; }
+    .avatar.small { width: 36px; height: 36px; border-radius: 11px; font-size: 14px; }
+
+    .row-body { flex: 1; min-width: 0; }
+    .row-title { display: block; color: var(--ink); font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-meta { display: block; margin-top: 5px; color: #8b918b; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-tail { display: inline-flex; align-items: center; gap: 7px; color: #b9beb9; flex: none; }
+    .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: #df5c50; flex: none; }
+
+    .row-glyph {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: #f0f0ed;
+      color: #454b46;
+      display: grid;
+      place-items: center;
+    }
+
+    .detail-card, .status-card {
+      margin-bottom: 12px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--surface);
+    }
+    .form-card {
+      margin-bottom: 12px;
+      background: transparent;
+    }
+    .field + .field { margin-top: 18px; }
+    .field-label {
+      display: block;
+      margin-bottom: 8px;
+      color: #2f3430;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .field-label .required { color: var(--danger); }
+    .form-input, .form-textarea {
+      display: block;
+      width: 100%;
+      padding: 12px 13px;
+      border: 0;
+      border-radius: 11px;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #eaeae7;
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+      transition: box-shadow .15s, background .15s;
+    }
+    .form-input { height: 46px; }
+    select.form-input {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 34px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d837d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 14px 14px;
+      cursor: pointer;
+    }
+    .form-input::placeholder, .form-textarea::placeholder { color: #a1a6a1; }
+    .form-input:focus, .form-textarea:focus {
+      background-color: #fff;
+      box-shadow: inset 0 0 0 1px #bcbfb9, 0 0 0 2px rgba(34, 34, 34, .06);
+    }
+    .form-input.invalid, .form-textarea.invalid { box-shadow: 0 0 0 1.5px rgba(201, 59, 50, .55); }
+    .form-textarea { min-height: 112px; resize: none; line-height: 1.6; }
+
+    .select-row {
+      width: 100%;
+      min-height: 46px;
+      padding: 0 12px 0 13px;
+      border: 0;
+      border-radius: 11px;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #eaeae7;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .select-row:hover { box-shadow: inset 0 0 0 1px #d6d8d3; }
+    .select-value { color: var(--ink); font-size: 14px; font-weight: 700; }
+    .select-row .ic { color: #a6aba6; }
+    .select-row.compact { margin-top: 9px; min-height: 42px; }
+    .select-sub { color: #8b918b; font-size: 12px; font-weight: 500; }
+
+    .inline-error {
+      margin-top: 8px;
+      color: var(--danger);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .helper {
+      margin: 9px 0 0;
+      color: #8b918b;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field-row .field + .field { margin-top: 0; }
+    .choice-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .choice-chip {
+      min-height: 36px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: inset 0 0 0 1px #eaeae7;
+      color: #666c66;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .12s, color .12s;
+    }
+    .choice-chip:hover { color: #222; }
+    .choice-chip.active {
+      background: #222;
+      color: #fff;
+      box-shadow: none;
+      font-weight: 700;
+    }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .switch-row .field-label { margin-bottom: 0; }
+    .switch-row .helper { margin: 4px 0 0; }
+    .repeat-box {
+      margin-top: 10px;
+      padding: 14px;
+      border-radius: 15px;
+      background: #fff;
+      display: grid;
+      gap: 10px;
+    }
+    .repeat-box .form-input {
+      height: 40px;
+      background-color: #fff;
+      box-shadow: inset 0 0 0 1px #e5e6e2;
+    }
+    .repeat-box .form-input:focus {
+      background-color: #fff;
+      box-shadow: inset 0 0 0 1px #bcbfb9, 0 0 0 2px rgba(34, 34, 34, .06);
+    }
+    .repeat-box + .field { margin-top: 18px; }
+    .repeat-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .repeat-caption {
+      flex: none;
+      min-width: 52px;
+      color: #666c66;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .repeat-inline {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .repeat-number {
+      flex: none;
+      width: 60px;
+      padding-left: 8px;
+      padding-right: 8px;
+      text-align: center;
+    }
+    .repeat-chips {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-width: 0;
+    }
+    .repeat-chips .choice-chip {
+      min-height: 34px;
+      padding: 0 10px;
+      background: #f2f2f1;
+      box-shadow: none;
+      font-size: 12px;
+    }
+    .repeat-chips .choice-chip.active {
+      background: #222;
+      color: #fff;
+    }
+    .repeat-suffix {
+      flex: none;
+      color: #666c66;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .attachment-section {
+      margin-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+    .attachment-head {
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .attachment-title { color: #2f3430; font-size: 13px; font-weight: 700; }
+    .attachment-add {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 0 6px 10px;
+      border: 0;
+      background: transparent;
+      color: #222;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .attachment-add:hover { color: #000; }
+    .attachment-hint { margin: 0 0 4px; color: #8b918b; font-size: 11.5px; line-height: 1.5; }
+    .attachment-error { margin: 7px 0 0; color: var(--danger); font-size: 11.5px; line-height: 1.5; }
+    .attachment-rows { margin-top: 4px; }
+    .attachment-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      padding: 8px 0;
+      border-top: 1px solid var(--line);
+    }
+    .attachment-icon {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: #f2f2f0;
+      color: #5b625c;
+      display: grid;
+      place-items: center;
+    }
+    .attachment-icon .ic { width: 17px; height: 17px; }
+    .attachment-copy { flex: 1; min-width: 0; }
+    .attachment-name {
+      display: block;
+      color: #2f3430;
+      font-size: 13px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .attachment-size { display: block; margin-top: 2px; color: #939893; font-size: 11px; }
+    .attachment-remove {
+      flex: none;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: #8a908a;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .attachment-remove:hover { background: var(--soft); color: var(--danger); }
+
+    .detail-attachments { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f2f2f0; }
+    .detail-attachments-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .detail-attachments-title { color: #2f3430; font-size: 13px; font-weight: 700; }
+    .detail-attachments-count { color: #939893; font-size: 11px; }
+    .detail-attachment-row {
+      width: 100%;
+      min-height: 44px;
+      padding: 6px 0;
+      border: 0;
+      border-top: 1px solid #f2f2f0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .detail-attachment-row:first-of-type { border-top: 0; }
+    .detail-attachment-row .ic { color: #7d837d; }
+    .detail-attachment-row .attachment-name { flex: 1; }
+    .detail-attachment-row .attachment-size { margin: 0; flex: none; }
+
+    .primary-btn, .secondary-btn, .danger-btn {
+      width: 100%;
+      min-height: 48px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 13px;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform .12s, opacity .12s, background .12s;
+    }
+    .primary-btn { background: #222; color: #fff; }
+    .primary-btn:hover { background: #313131; }
+    .primary-btn:active, .secondary-btn:active, .danger-btn:active { transform: scale(.99); }
+    .primary-btn:disabled { opacity: .32; cursor: default; }
+    .secondary-btn { border: 1px solid #dedfdb; background: #fff; color: var(--ink); }
+    .danger-btn { background: var(--danger); color: #fff; }
+    .button-gap { margin-top: 14px; }
+
+    .group-hero { display: flex; align-items: center; gap: 13px; padding: 4px 0 16px; }
+    .group-hero .row-title { font-size: 19px; font-weight: 800; }
+    .group-hero .row-meta { margin-top: 5px; color: #7f857f; }
+
+    .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-bottom: 16px; }
+    .action-btn {
+      min-height: 44px;
+      border: 1px solid #e7e7e4;
+      border-radius: 12px;
+      background: var(--surface);
+      color: #2d322e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .action-btn:hover { background: #fafaf9; }
+
+    .notice-card {
+      width: 100%;
+      margin-bottom: 16px;
+      padding: 12px 13px;
+      border: 0;
+      border-radius: 13px;
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 1fr 18px;
+      gap: 3px 8px;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .02);
+      transition: background .12s;
+    }
+    .notice-card:hover { background: #fcfcfb; }
+    .notice-label { color: #555b56; font-size: 11px; font-weight: 800; }
+    .notice-text {
+      color: #7d837d;
+      font-size: 12.5px;
+      line-height: 1.55;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .notice-card .ic { grid-column: 2; grid-row: 1 / 3; align-self: center; color: #b7bcb7; }
+
+    .tabs {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #e7e7e4;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      position: relative;
+      padding: 0 0 11px;
+      border: 0;
+      background: transparent;
+      color: #8c928c;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .tab.active { color: #222; font-weight: 800; }
+    .tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px;
+      background: #222;
+    }
+
+    .content-card {
+      display: block;
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 15px;
+      border: 0;
+      border-radius: 15px;
+      background: var(--surface);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, .02);
+      transition: transform .12s, background .12s;
+    }
+    .content-card:active { transform: scale(.995); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card-tags { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .badge.event { background: var(--green-soft); color: var(--green-ink); }
+    .badge.todo { background: var(--amber-soft); color: var(--amber-ink); }
+    .recurrence-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: #eef3f0;
+      color: #557065;
+      font-size: 10.5px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .recurrence-tag .ic { width: 11px; height: 11px; }
+    .scope-tag { color: #8c928c; font-size: 11.5px; }
+    .card-title { margin: 10px 0 7px; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.35; }
+    .card-meta { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #7d837d; font-size: 12px; line-height: 1.5; }
+    .card-meta .ic { width: 14px; height: 14px; color: #9da29d; }
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #f2f2f0;
+      color: #7d837d;
+      font-size: 11.5px;
+    }
+    .card-link { display: inline-flex; align-items: center; gap: 1px; color: #4d534e; font-weight: 700; }
+    .card-link .ic { width: 15px; height: 15px; }
+    .done-text { color: var(--green); font-weight: 700; }
+
+    .member-row { min-height: 58px; padding: 10px 14px; cursor: default; }
+    .member-row.clickable { cursor: pointer; }
+    .member-row.selected { background: #fafaf8; }
+    .member-row .row-title { font-size: 14px; }
+    .member-row .row-meta { margin-top: 3px; }
+    .transfer-check { flex: none; width: 22px; height: 22px; display: grid; place-items: center; color: #222; }
+    .role-tag {
+      flex: none;
+      padding: 4px 7px;
+      border-radius: 6px;
+      background: #f4f4f2;
+      color: #858b85;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .role-tag.owner { background: #222; color: #fff; font-weight: 800; }
+    .role-tag.admin { background: #eef1ee; color: #5b635d; }
+
+    .empty-card {
+      padding: 34px 18px;
+      border-radius: 16px;
+      background: var(--surface);
+      color: #8b918b;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .empty-card strong { display: block; margin-bottom: 4px; color: #4d534e; font-size: 14px; }
+
+    .inline-status {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      background: var(--green-soft);
+      color: #2f6f4c;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .inline-status strong { display: block; margin-bottom: 3px; font-size: 14px; }
+    .inline-status.pending { background: var(--amber-soft); color: #865e2b; }
+
+    .detail-title { margin: 0 0 10px; font-size: 19px; line-height: 1.35; font-weight: 800; }
+    .detail-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .info-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-top: 1px solid #f2f2f0; }
+    .info-row:first-of-type { border-top: 0; padding-top: 0; }
+    .info-icon {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: #f2f2f0;
+      color: #616761;
+      display: grid;
+      place-items: center;
+    }
+    .info-icon .ic { width: 16px; height: 16px; }
+    .info-copy { flex: 1; min-width: 0; }
+    .info-label { color: #929792; font-size: 11px; margin-bottom: 2px; }
+    .info-value { color: #303531; font-size: 13.5px; font-weight: 600; line-height: 1.5; word-break: break-word; }
+    .notes-box { margin-top: 12px; padding: 12px 13px; border-radius: 12px; background: #f7f7f5; color: #626862; font-size: 12.5px; line-height: 1.65; }
+
+    .section-title { margin: 0 0 10px; color: #4c524d; font-size: 14px; font-weight: 800; }
+    .progress-track { height: 6px; margin: 8px 0 12px; overflow: hidden; border-radius: 999px; background: #ececeb; }
+    .progress-fill { height: 100%; border-radius: inherit; background: var(--green); }
+    .summary-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .summary-line strong { font-size: 18px; font-weight: 800; }
+    .summary-line span { color: #8b918b; font-size: 12px; }
+    .status-list { margin-top: 4px; }
+    .status-row { display: flex; align-items: center; gap: 10px; min-height: 46px; border-top: 1px solid #f2f2f0; }
+    .status-row:first-child { border-top: 0; }
+    .status-row .row-title { font-size: 13.5px; }
+    .status-state { margin-left: auto; color: #999e99; font-size: 11.5px; font-weight: 600; }
+    .status-state.ok { color: var(--green); }
+    .status-state.reminded { color: var(--amber-ink); }
+    .status-empty { padding: 10px 0 4px; color: #999e99; font-size: 12px; }
+    .card-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+    .card-section-head .section-title { margin: 0; }
+    .reminder-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-top: 11px;
+    }
+    .reminder-option {
+      min-height: 36px;
+      padding: 6px 5px;
+      border: 1px solid #e3e4e0;
+      border-radius: 10px;
+      background: #fff;
+      color: #626862;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .reminder-option.active {
+      border-color: #222;
+      background: #222;
+      color: #fff;
+    }
+    .occurrence-strip {
+      display: flex;
+      gap: 7px;
+      margin: 0 0 12px;
+      padding-bottom: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .occurrence-strip::-webkit-scrollbar { display: none; }
+    .occurrence-chip {
+      flex: none;
+      min-height: 34px;
+      padding: 0 11px;
+      border: 1px solid #e1e2de;
+      border-radius: 999px;
+      background: #f4f4f2;
+      color: #747a74;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .occurrence-chip.active { border-color: #222; background: #222; color: #fff; }
+    .detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+    .detail-actions .secondary-btn { min-height: 44px; font-size: 13px; }
+    .secondary-btn.danger-outline { border-color: #efd5d2; color: var(--danger); background: var(--danger-soft); }
+    .delete-scope-copy { flex: 1; min-width: 0; }
+    .delete-scope-copy .row-meta { white-space: normal; line-height: 1.45; }
+
+    .profile-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 4px;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--surface);
+    }
+    .profile-card .row-title { font-size: 16px; font-weight: 800; }
+    .profile-card .row-meta { margin-top: 4px; }
+    .section-label { margin: 18px 0 7px 3px; color: #8a908a; font-size: 11.5px; font-weight: 800; }
+    .manage-row { min-height: 54px; padding: 0 14px; }
+    .manage-icon {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: #f2f2f0;
+      color: #5b625c;
+      display: grid;
+      place-items: center;
+    }
+    .manage-icon .ic { width: 17px; height: 17px; }
+    .manage-label { flex: 1; min-width: 0; color: #2f3430; font-size: 14px; font-weight: 700; }
+    .manage-badge {
+      min-width: 19px;
+      height: 19px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #222;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+    .manage-row .row-tail { gap: 6px; }
+    .manage-row.danger .manage-label { color: var(--danger); }
+    .manage-row.danger .manage-icon { background: var(--danger-soft); color: var(--danger); }
+
+    .member-wrap + .member-wrap { border-top: 1px solid var(--hairline); }
+    .member-wrap .member-row { border-top: 0 !important; }
+    .member-actions { display: flex; gap: 8px; padding: 0 14px 12px 62px; }
+    .mini-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 7px 10px;
+      border: 1px solid #dedfdb;
+      border-radius: 9px;
+      background: #fff;
+      color: #4d544f;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-btn .ic { width: 14px; height: 14px; }
+    .mini-btn.danger { border-color: #f0d9d6; color: var(--danger); background: var(--danger-soft); }
+
+    .request-card { padding: 14px; border-radius: 16px; background: var(--surface); margin-bottom: 10px; }
+    .request-main { display: flex; align-items: center; gap: 11px; }
+    .request-copy { flex: 1; min-width: 0; }
+    .request-name { color: #2f3430; font-size: 14px; font-weight: 800; }
+    .request-meta { margin-top: 4px; color: #8b918b; font-size: 11.5px; line-height: 1.45; }
+    .request-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+    .request-actions .mini-btn { min-width: 68px; text-align: center; }
+    .request-actions .mini-btn.primary { border-color: #222; background: #222; color: #fff; }
+
+    .invite-identity {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 2px 14px;
+    }
+    .invite-identity .row-title { font-size: 17px; font-weight: 800; }
+    .invite-identity .row-meta { margin-top: 4px; color: #7f857f; }
+
+    .share-card {
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 12px;
+      padding: 15px;
+      border: 1px solid #edf0ec;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 100% 0, rgba(47, 143, 91, .085), transparent 42%),
+        #fff;
+    }
+    .share-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .share-title { color: #2f3430; font-size: 14px; font-weight: 800; }
+    .share-note {
+      padding: 4px 7px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green-ink);
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .share-layout { display: flex; align-items: center; gap: 15px; }
+    .qr-frame.compact {
+      flex: none;
+      width: 128px;
+      height: 128px;
+      margin: 0;
+      padding: 8px;
+      border: 1px solid #e8ece8;
+      border-radius: 13px;
+      background: #fff;
+      box-shadow: 0 2px 10px rgba(37, 45, 38, .04);
+    }
+    .share-code { flex: 1; min-width: 0; }
+    .share-code .invite-code {
+      margin: 4px 0 10px;
+      font-size: 22px;
+      letter-spacing: 2px;
+      text-align: left;
+    }
+    .share-code .code-actions { justify-content: flex-start; gap: 6px; }
+    .share-code .mini-btn { padding: 6px 8px; font-size: 11px; }
+    .share-code .reset-link { margin-top: 10px; color: #8a908a; font-size: 10.5px; text-decoration: none; }
+    .share-code .reset-link:hover { color: #4f554f; text-decoration: underline; }
+
+    .invite-id-card {
+      padding: 15px;
+      border: 1px solid #edf0ec;
+      border-radius: 16px;
+      background: var(--surface);
+    }
+    .invite-card-title { margin-bottom: 10px; color: #2f3430; font-size: 14px; font-weight: 800; }
+    .invite-input-row { display: flex; gap: 8px; }
+    .invite-input-row .form-input { flex: 1; min-width: 0; }
+    .invite-send-btn {
+      flex: none;
+      min-width: 64px;
+      height: 46px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 11px;
+      background: #222;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .invite-send-btn:hover { background: #313131; }
+
+    .invite-code-card { text-align: center; }
+    .code-label { color: #8b918b; font-size: 11.5px; }
+    .invite-code {
+      margin: 8px 0 13px;
+      color: #222;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .code-actions { display: flex; justify-content: center; gap: 8px; }
+    .qr-card { padding: 18px 16px; border-radius: 16px; background: var(--surface); text-align: center; }
+    .qr-frame {
+      width: 160px;
+      height: 160px;
+      margin: 0 auto 12px;
+      padding: 10px;
+      border: 1px solid #ecece9;
+      border-radius: 14px;
+      background: #fff;
+    }
+    .qr-frame svg { display: block; width: 100%; height: 100%; }
+    .qr-name { color: #313631; font-size: 13px; font-weight: 700; }
+    .qr-sub { margin-top: 4px; color: #969b96; font-size: 11.5px; }
+    .text-link {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #6b716b;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .notice-read { padding: 15px; border-radius: 16px; background: var(--surface); color: #454b46; font-size: 13.5px; line-height: 1.75; white-space: pre-wrap; }
+    .history-row { padding: 12px 14px; }
+    .history-date { color: #929792; font-size: 11px; }
+    .history-text { margin-top: 4px; color: #555b56; font-size: 12.5px; line-height: 1.55; }
+
+    .toggle-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 14px; }
+    .toggle-row + .toggle-row { border-top: 1px solid var(--hairline); }
+    .toggle-copy { flex: 1; min-width: 0; }
+    .toggle-title { color: #2f3430; font-size: 14px; font-weight: 700; }
+    .toggle-sub { margin-top: 3px; color: #939893; font-size: 11.5px; line-height: 1.4; }
+    .switch { position: relative; flex: none; width: 42px; height: 25px; }
+    .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #d7dad6;
+      transition: background .16s;
+    }
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+      transition: transform .16s;
+    }
+    .switch input:checked + .switch-track { background: #2f8f5b; }
+    .switch input:checked + .switch-track::after { transform: translateX(17px); }
+
+    .confirm-card { padding: 18px; border-radius: 16px; background: var(--surface); }
+    .confirm-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 800; }
+    .confirm-card p { margin: 0; color: #747a74; font-size: 13px; line-height: 1.7; }
+    .confirm-icon { width: 42px; height: 42px; margin-bottom: 13px; border-radius: 13px; display: grid; place-items: center; background: var(--danger-soft); color: var(--danger); }
+
+    .page-full .scanner-page {
+      flex: 1;
+      min-height: 620px;
+      display: flex;
+      flex-direction: column;
+      padding: 0 18px 26px;
+      background:
+        radial-gradient(circle at 50% 36%, rgba(87, 128, 102, .18), transparent 38%),
+        linear-gradient(180deg, #171c1a 0%, #0f1312 100%);
+      color: #fff;
+    }
+    .scanner-head { height: 52px; display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; }
+    .scanner-head h2 { margin: 0; text-align: center; font-size: 16px; font-weight: 700; }
+    .scanner-head .round-icon-btn { color: #fff; }
+    .scan-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+    .scan-frame { position: relative; width: 226px; height: 226px; border-radius: 25px; background: rgba(255, 255, 255, .035); overflow: hidden; }
+    .scan-corner { position: absolute; width: 28px; height: 28px; border-color: #eaf7ef; border-style: solid; }
+    .scan-corner.tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 12px 0 0 0; }
+    .scan-corner.tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 12px 0 0; }
+    .scan-corner.bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 12px; }
+    .scan-corner.br { right: 0; bottom: 0; border-width: 0 3px 3px 0; border-radius: 0 0 12px 0; }
+    .scan-line {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 24px;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, transparent, #9fe0b8, transparent);
+      box-shadow: 0 0 14px rgba(127, 214, 160, .75);
+      animation: scanMove 2.1s ease-in-out infinite alternate;
+    }
+    @keyframes scanMove { from { top: 24px; } to { top: 200px; } }
+    .scan-hint { margin: 0; color: rgba(255, 255, 255, .72); font-size: 13px; }
+    .scan-demo {
+      padding: 11px 17px;
+      border: 1px solid rgba(255, 255, 255, .22);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .11);
+      color: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .scanner-fallback { border: 0; background: transparent; color: rgba(255, 255, 255, .6); font-size: 12.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+    .sheet-root { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      background: rgba(18, 22, 20, .38);
+      pointer-events: auto;
+      animation: fadeIn .16s ease both;
+    }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .sheet {
+      width: 100%;
+      padding: 17px 18px 25px;
+      border-radius: 22px 22px 0 0;
+      background: #fff;
+      box-shadow: 0 -12px 34px rgba(0, 0, 0, .1);
+      animation: sheetUp .19s ease both;
+    }
+    @keyframes sheetUp { from { opacity: .7; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    .sheet-head { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; margin-bottom: 7px; }
+    .sheet-head h3 { margin: 0; text-align: center; font-size: 16px; font-weight: 800; }
+    .sheet-close { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: #666c66; display: grid; place-items: center; cursor: pointer; }
+    .sheet-option {
+      width: 100%;
+      min-height: 56px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      color: #2f3430;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+    }
+    .sheet-option + .sheet-option { border-top: 1px solid var(--hairline); border-radius: 0; }
+    .sheet-option:hover { background: #fafaf8; }
+    .sheet-option .ic { color: #4d544f; }
+    .sheet-option .option-check { margin-left: auto; color: #222; }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 82px;
+      z-index: 80;
+      max-width: calc(100% - 42px);
+      padding: 10px 15px;
+      border-radius: 999px;
+      background: rgba(30, 34, 32, .94);
+      color: #fff;
+      font-size: 12.5px;
+      line-height: 1.35;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 8px);
+      transition: opacity .16s, transform .16s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 940px) {
+      .page-shell {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        align-items: start;
+        padding-top: 28px;
+      }
+      .review-panel { max-width: 540px; margin: 0 auto; }
+      .review-panel h1 { font-size: 29px; }
+      .principle-list { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 520px) {
+      body { background: var(--page); }
+      .page-shell { padding: 20px 12px 34px; }
+      .principle-list { grid-template-columns: 1fr; }
+      .phone { width: 100%; min-width: 320px; border-width: 7px; border-radius: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <aside class="review-panel">
+      <div class="eyebrow">时纪流 · 群组模块</div>
+      <h1>群组功能<br>简化交互方案</h1>
+      <p class="lead">主流程只保留“看群、看内容和发布或邀请”。该用页面的地方直接进子页面，只有加入方式使用底部选择器。</p>
+
+      <div class="principle-list">
+        <div class="principle">群组列表只保留头像、名称和一行信息</div>
+        <div class="principle">创建只填群名称和加入方式，头像、简介、公告后置</div>
+        <div class="principle">主流程不做 Alert 和复杂弹窗，直接进入子页面</div>
+        <div class="principle">普通成员自动隐藏发布、邀请和群管理能力</div>
+        <div class="principle">重复日程按次记录已读，可仅改本次、本次及以后或整个系列</div>
+        <div class="principle">默认提醒与成员个人提醒分开，调整提醒不影响已读状态</div>
+      </div>
+
+      <div class="panel-label">快速查看页面</div>
+      <div class="shortcuts" id="shortcuts">
+        <button class="shortcut-btn" data-shortcut="groups" onclick="shortcut('groups')">群组列表</button>
+        <button class="shortcut-btn" data-shortcut="add" onclick="shortcut('add')">添加群组</button>
+        <button class="shortcut-btn" data-shortcut="create" onclick="shortcut('create')">创建群组</button>
+        <button class="shortcut-btn" data-shortcut="join" onclick="shortcut('join')">加入群组</button>
+        <button class="shortcut-btn" data-shortcut="messages" onclick="shortcut('messages')">消息中心</button>
+        <button class="shortcut-btn" data-shortcut="detail" onclick="shortcut('detail')">群组详情</button>
+        <button class="shortcut-btn" data-shortcut="publish" onclick="shortcut('publish')">发布内容</button>
+        <button class="shortcut-btn" data-shortcut="manage" onclick="shortcut('manage')">群组管理</button>
+        <button class="shortcut-btn" data-shortcut="invite" onclick="shortcut('invite')">邀请成员</button>
+      </div>
+
+      <div class="panel-label">消息入口样式</div>
+      <div class="shortcuts" id="messageStyleSwitcher">
+        <button class="shortcut-btn" data-message-style="pill" onclick="setMessageEntryStyle('pill')">A 单行胶囊</button>
+        <button class="shortcut-btn" data-message-style="light" onclick="setMessageEntryStyle('light')">B 双行轻卡</button>
+        <button class="shortcut-btn" data-message-style="header" onclick="setMessageEntryStyle('header')">C 页头入口</button>
+        <button class="shortcut-btn" data-message-style="accent" onclick="setMessageEntryStyle('accent')">D 强调线卡片</button>
+      </div>
+
+      <div class="panel-note" style="margin-top:12px">C 为当前默认：只在右上角显示消息图标和未读角标，点图标进入消息中心，不再重复显示下方提示条。</div>
+
+      <div class="demo-box">
+        演示提示：加入群组时输入 <code>OPEN2026</code> 直接加入，输入 <code>REVIEW2026</code> 进入审核状态；「周末徒步计划」里的「每周徒步训练」可体验重复日程编辑/删除，「产品小组」里的「每周产品例会」可查看普通成员视角并调整个人提醒。
+      </div>
+      <div class="panel-actions">
+        <button class="reset-btn" onclick="resetDemo()">重置演示</button>
+        <span>所有操作都在手机内完成</span>
+      </div>
+    </aside>
+
+    <section class="device-wrap" aria-label="群组功能手机原型">
+      <div class="phone">
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="status-icons">
+            <span class="signal"><i></i><i></i><i></i><i></i></span>
+            <span>5G</span>
+            <span class="battery"></span>
+          </span>
+        </div>
+        <main class="screen" id="screen"></main>
+        <nav class="bottom-nav" id="bottomNav">
+          <button class="nav-item" onclick="showToast('这个原型只演示群组流程')"><span class="ic" id="navHome"></span><span>首页</span></button>
+          <button class="nav-item" onclick="showToast('这个原型只演示群组流程')"><span class="ic" id="navTodo"></span><span>待办</span></button>
+          <button class="nav-item active" onclick="shortcut('groups')"><span class="ic" id="navGroups"></span><span>群组</span></button>
+          <button class="nav-item" onclick="showToast('这个原型只演示群组流程')"><span class="ic" id="navProfile"></span><span>我的</span></button>
+        </nav>
+        <div class="sheet-root" id="sheetRoot"></div>
+        <div class="toast" id="toast"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const ICONS = {
+      home: '<svg viewBox="0 0 24 24"><path d="M3.5 10.8 12 4l8.5 6.8"/><path d="M5.8 9.5V20h12.4V9.5"/><path d="M9.8 20v-5.2h4.4V20"/></svg>',
+      todo: '<svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="4"/><path d="m7.8 10.2 2 2 4-4"/><path d="M7.8 16h8.4"/></svg>',
+      groups: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.3-3.2 2.4-5.2 5.5-5.2s5.2 2 5.5 5.2"/><path d="M15.5 6.4a2.7 2.7 0 0 1 0 5.2"/><path d="M17 14.8c2 .6 3.2 2.3 3.5 4.7"/></svg>',
+      user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20c.5-3.8 3-5.8 7.2-5.8s6.7 2 7.2 5.8"/></svg>',
+      plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+      back: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+      arrow: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+      dots: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
+      qr: '<svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><rect x="8" y="8" width="3" height="3" rx=".5"/><rect x="13" y="8" width="3" height="3" rx=".5"/><rect x="8" y="13" width="3" height="3" rx=".5"/><path d="M13 13h1.5v1.5H13zM15.5 15.5H17V17h-1.5z"/></svg>',
+      calendar: '<svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M8 3.8v3.4M16 3.8v3.4M4 10h16"/></svg>',
+      clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>',
+      place: '<svg viewBox="0 0 24 24"><path d="M12 21s6-5.2 6-11a6 6 0 1 0-12 0c0 5.8 6 11 6 11Z"/><circle cx="12" cy="10" r="2.1"/></svg>',
+      copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></svg>',
+      refresh: '<svg viewBox="0 0 24 24"><path d="M19 8a7.5 7.5 0 1 0 .4 7"/><path d="M19 4v4h-4"/></svg>',
+      repeat: '<svg viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3"/><path d="M4 11V9a2.5 2.5 0 0 1 2.5-2.5H20"/><path d="m7 20.5-3-3 3-3"/><path d="M20 13v2a2.5 2.5 0 0 1-2.5 2.5H4"/></svg>',
+      bell: '<svg viewBox="0 0 24 24"><path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8Z"/><path d="M10 19.5a2.3 2.3 0 0 0 4 0"/></svg>',
+      message: '<svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7.5 10h9M7.5 13h5.5"/></svg>',
+      info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 10.5V17"/><circle cx="12" cy="7.4" r=".9" fill="currentColor" stroke="none"/></svg>',
+      megaphone: '<svg viewBox="0 0 24 24"><path d="M4 13.5V10l11-5v13Z"/><path d="M15 8.5h2a2.5 2.5 0 0 1 0 5h-2M6.5 13.5l1.2 4.6a1.5 1.5 0 0 0 2.9-.7l-.8-3.2"/></svg>',
+      request: '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20c.4-3.5 2.5-5.5 6-5.5 1.3 0 2.5.3 3.4.9"/><path d="M18 14v5M15.5 16.5h5"/></svg>',
+      members: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c.3-3.2 2.4-5.2 5.5-5.2s5.2 2 5.5 5.2"/><path d="M16 6.5a2.7 2.7 0 0 1 0 5.1M17.2 14.8c1.9.6 3 2.3 3.3 4.7"/></svg>',
+      sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h3M11 17h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+      exit: '<svg viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M14 8l4 4-4 4M9 12h9"/></svg>',
+      check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',
+      edit: '<svg viewBox="0 0 24 24"><path d="m5 16-.7 3.7L8 19l10.4-10.4a2 2 0 0 0-2.8-2.8Z"/><path d="m13.8 7.6 2.6 2.6"/></svg>',
+      link: '<svg viewBox="0 0 24 24"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.5-2.5a4 4 0 0 0-5.7-5.7L11.3 6.5"/><path d="M14 10.5a4 4 0 0 0-5.7 0L5.8 13a4 4 0 0 0 5.7 5.7l1.2-1.2"/></svg>',
+      share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/></svg>',
+      close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+      enter: '<svg viewBox="0 0 24 24"><path d="M13 5h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5M4 12h10M10 8l4 4-4 4"/></svg>',
+      shield: '<svg viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.3-2.7 7.4-7 9-4.3-1.6-7-4.7-7-9V6Z"/><path d="m9 12 2 2 4-4"/></svg>',
+      paperclip: '<svg viewBox="0 0 24 24"><path d="m20.5 11.5-8.8 8.8a5 5 0 0 1-7.1-7.1l9.2-9.2a3.4 3.4 0 0 1 4.8 4.8l-9.1 9.1a1.8 1.8 0 0 1-2.5-2.5l8.4-8.4"/></svg>',
+      file: '<svg viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20V3.5Z"/><path d="M14 3.5V8h4"/></svg>',
+      image: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.4"/><path d="m5.5 17 4.2-4.2 3 2.7 2.2-2.1 3.6 3.6"/></svg>'
+    };
+
+    function ic(name, size = 20) {
+      return '<span class="ic" style="width:' + size + 'px;height:' + size + 'px">' + (ICONS[name] || '') + '</span>';
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char];
+      });
+    }
+
+    const ATTACHMENT_MAX_COUNT = 5;
+    const ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
+    const GROUP_ATTACHMENT_MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+    const ATTACHMENT_MIME_TYPES = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'text/plain'
+    ];
+    const ATTACHMENT_MIME_SET = {};
+    ATTACHMENT_MIME_TYPES.forEach(function (mime) { ATTACHMENT_MIME_SET[mime] = true; });
+    const ATTACHMENT_MIME_BY_EXT = {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+      pdf: 'application/pdf',
+      doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      txt: 'text/plain'
+    };
+    let attachmentSequence = 0;
+
+    function attachmentExtension(name) {
+      const value = String(name || '');
+      const index = value.lastIndexOf('.');
+      if (index < 0 || index === value.length - 1) return '';
+      return value.slice(index + 1).toLowerCase();
+    }
+
+    function normalizeAttachmentMime(mime, name) {
+      const normalized = String(mime || '').trim().toLowerCase();
+      if (normalized && ATTACHMENT_MIME_SET[normalized]) return normalized;
+      return ATTACHMENT_MIME_BY_EXT[attachmentExtension(name)] || null;
+    }
+
+    function attachmentIsImage(item) {
+      return String(item && item.mime || '').indexOf('image/') === 0;
+    }
+
+    function attachmentIcon(item) {
+      return attachmentIsImage(item) ? 'image' : 'file';
+    }
+
+    function formatFileSize(bytes) {
+      const size = Math.max(0, Number(bytes) || 0);
+      if (size < 1024) return size + ' B';
+      if (size < 1024 * 1024) return Math.max(1, Math.round(size / 1024)) + ' KB';
+      return (size / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
+    }
+
+    function cloneAttachments(list) {
+      return (Array.isArray(list) ? list : []).map(function (item) { return Object.assign({}, item); });
+    }
+
+    function totalAttachmentBytes(list) {
+      return (Array.isArray(list) ? list : []).reduce(function (sum, item) {
+        return sum + Math.max(0, Number(item.size) || 0);
+      }, 0);
+    }
+
+    function attachmentLimitMessage() {
+      return '最多 ' + ATTACHMENT_MAX_COUNT + ' 个，单个不超过 15MB，总计不超过 50MB';
+    }
+
+    function defaultRecurrence() {
+      return {
+        enabled: false,
+        interval: 1,
+        unit: 'week',
+        endType: 'count',
+        endDate: '',
+        count: 10
+      };
+    }
+
+    function defaultPublish(kind) {
+      return {
+        kind: kind || 'event',
+        title: '',
+        start: '2026-12-29T09:00',
+        end: '2026-12-29T11:00',
+        due: '2026-12-30T18:00',
+        place: '',
+        notes: '',
+        reminder: '',
+        recurrence: defaultRecurrence(),
+        scope: 'all',
+        memberIds: [],
+        attachments: [],
+        attachmentError: '',
+        mode: 'create',
+        editId: null,
+        occurrenceDate: null,
+        recurrenceScope: 'series',
+        error: ''
+      };
+    }
+
+    function makeInitialState() {
+      return {
+        groups: [
+          {
+            id: 1,
+            name: '周末徒步计划',
+            role: 'owner',
+            me: '小林',
+            unread: false,
+            joinMode: 'open',
+            inviteCode: 'CF8K2M',
+            description: '周末一起探索杭州周边的小路线。',
+            notice: '下次徒步请大家提前准备好饮用水和防晒用品。',
+            noticeDate: '今天 10:20',
+            noticeHistory: [
+              { date: '12月20日', text: '周末路线已更新为九溪烟树。' },
+              { date: '12月15日', text: '请先确认周六是否能参加。' }
+            ],
+            members: [
+              { name: '小林', role: 'owner' },
+              { name: '阿青', role: 'admin' },
+              { name: '小周', role: 'member' },
+              { name: '小雨', role: 'member' },
+              { name: '阿哲', role: 'member' },
+              { name: '木木', role: 'member' }
+            ],
+            items: [
+              { id: 101, kind: 'event', title: '周末一起去爬山', scope: 'all', time: '12月28日 周六 09:00 — 15:00', start: '2026-12-28T09:00', end: '2026-12-28T15:00', place: '九溪烟树', notes: '穿舒适的运动鞋，带好水和防晒。', attachments: [{ id: 'att-101-1', name: '九溪徒步路线.pdf', size: 734003, mime: 'application/pdf' }, { id: 'att-101-2', name: '装备清单.xlsx', size: 126976, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }], author: '小林', memberIndices: null, readBy: ['阿青', '小周', '小雨', '阿哲'], completedBy: [], remindedReadBy: [], remindedCompletedBy: [] },
+              { id: 102, kind: 'todo', title: '准备徒步装备', scope: 'partial', time: '12月27日 周五 20:00 截止', due: '2026-12-27T20:00', place: '', notes: '请准备饮用水、防晒霜和雨具。', attachments: [{ id: 'att-102-1', name: '徒步装备参考.jpg', size: 1887436, mime: 'image/jpeg' }], author: '小林', memberIndices: [1, 2, 3, 4, 5], readBy: ['阿青', '小周', '小雨', '阿哲', '木木'], completedBy: ['阿青', '小周', '小雨'], remindedReadBy: [], remindedCompletedBy: [] },
+              { id: 103, kind: 'event', title: '集合地点确认', scope: 'all', time: '12月27日 周六 18:00 — 18:30', start: '2026-12-27T18:00', end: '2026-12-27T18:30', place: '东门地铁站 A 口', notes: '', author: '阿青', memberIndices: null, readBy: ['小周', '小雨', '阿哲', '木木'], completedBy: [], remindedReadBy: [], remindedCompletedBy: [] },
+              {
+                id: 104,
+                kind: 'event',
+                title: '每周徒步训练',
+                scope: 'all',
+                time: '每周 · 共 4 次',
+                start: '2026-12-29T09:00',
+                end: '2026-12-29T11:00',
+                place: '九溪烟树',
+                notes: '雨天顺延一周。',
+                author: '小林',
+                memberIndices: null,
+                defaultReminderMinutes: 30,
+                memberReminders: { '阿青': 10 },
+                recurrence: { enabled: true, interval: 1, unit: 'week', endType: 'count', count: 4 },
+                occurrences: [
+                  { date: '2026-12-29', start: '2026-12-29T09:00', end: '2026-12-29T11:00', readBy: ['阿青', '小周'], remindedReadBy: ['小周'] },
+                  { date: '2027-01-05', start: '2027-01-05T09:00', end: '2027-01-05T11:00', readBy: ['阿青'], remindedReadBy: [] },
+                  { date: '2027-01-12', start: '2027-01-12T09:00', end: '2027-01-12T11:00', readBy: [], remindedReadBy: [] },
+                  { date: '2027-01-19', start: '2027-01-19T09:00', end: '2027-01-19T11:00', readBy: [], remindedReadBy: [] }
+                ],
+                readBy: [],
+                completedBy: [],
+                remindedReadBy: [],
+                remindedCompletedBy: []
+              }
+            ]
+          },
+          {
+            id: 2,
+            name: '我们的家',
+            role: 'admin',
+            me: '阿青',
+            unread: true,
+            joinMode: 'approval',
+            inviteCode: 'HOME5Q',
+            description: '家庭日常安排与采购清单。',
+            notice: '周末回家吃饭，记得提前说一声。',
+            noticeDate: '昨天',
+            noticeHistory: [],
+            members: [
+              { name: '阿哲', role: 'owner' },
+              { name: '阿青', role: 'admin' },
+              { name: '小雨', role: 'member' },
+              { name: '木木', role: 'member' },
+              { name: '小北', role: 'member' }
+            ],
+            items: [
+              { id: 201, kind: 'event', title: '家庭聚餐', scope: 'all', time: '12月28日 周日 18:00 — 20:00', start: '2026-12-28T18:00', end: '2026-12-28T20:00', place: '家里', notes: '', author: '阿哲', memberIndices: null, readBy: ['阿青', '小雨', '木木'], completedBy: [], remindedReadBy: [], remindedCompletedBy: [] },
+              { id: 202, kind: 'todo', title: '采购周末食材', scope: 'all', time: '12月27日 周六 18:00 截止', due: '2026-12-27T18:00', place: '', notes: '', author: '阿哲', memberIndices: null, readBy: ['阿青', '小雨', '木木'], completedBy: ['小雨', '木木'], remindedReadBy: [], remindedCompletedBy: [] }
+            ]
+          },
+          {
+            id: 3,
+            name: '产品小组',
+            role: 'member',
+            me: '周周',
+            unread: true,
+            joinMode: 'approval',
+            inviteCode: 'PROD26',
+            description: '版本评审与发布协作。',
+            notice: '',
+            noticeDate: '',
+            noticeHistory: [],
+            members: [
+              { name: '林程', role: 'owner' },
+              { name: '阿青', role: 'admin' },
+              { name: '小周', role: 'member' },
+              { name: '小雨', role: 'member' },
+              { name: '木木', role: 'member' },
+              { name: '阿哲', role: 'member' },
+              { name: '小北', role: 'member' },
+              { name: '周周', role: 'member' }
+            ],
+            items: [
+              { id: 301, kind: 'event', title: '版本评审会', scope: 'partial', time: '12月29日 周一 14:00 — 15:30', start: '2026-12-29T14:00', end: '2026-12-29T15:30', place: '会议室 A', notes: '带上本周迭代的演示链接。', attachments: [{ id: 'att-301-1', name: '版本评审材料.pdf', size: 2621440, mime: 'application/pdf' }], author: '林程', memberIndices: [0, 1, 2, 3, 4, 5, 6, 7], readBy: ['阿青', '小周', '小雨', '木木', '阿哲', '小北'], completedBy: [], remindedReadBy: [], remindedCompletedBy: [] },
+              { id: 302, kind: 'todo', title: '整理发布说明', scope: 'partial', time: '12月30日 周二 12:00 截止', due: '2026-12-30T12:00', place: '', notes: '', author: '林程', memberIndices: [1, 2, 3, 4, 5, 6, 7], readBy: ['阿青', '小周', '小雨', '木木', '阿哲', '小北'], completedBy: ['阿青', '小周'], remindedReadBy: [], remindedCompletedBy: [] },
+              {
+                id: 303,
+                kind: 'event',
+                title: '每周产品例会',
+                scope: 'all',
+                time: '每周 · 共 4 次',
+                start: '2026-12-30T10:00',
+                end: '2026-12-30T11:00',
+                place: '会议室 B',
+                notes: '',
+                author: '林程',
+                memberIndices: null,
+                defaultReminderMinutes: 30,
+                memberReminders: {},
+                recurrence: { enabled: true, interval: 1, unit: 'week', endType: 'count', count: 4 },
+                occurrences: [
+                  { date: '2026-12-30', start: '2026-12-30T10:00', end: '2026-12-30T11:00', readBy: ['周周', '阿青', '小周'], remindedReadBy: [] },
+                  { date: '2027-01-06', start: '2027-01-06T10:00', end: '2027-01-06T11:00', readBy: [], remindedReadBy: [] },
+                  { date: '2027-01-13', start: '2027-01-13T10:00', end: '2027-01-13T11:00', readBy: [], remindedReadBy: [] },
+                  { date: '2027-01-20', start: '2027-01-20T10:00', end: '2027-01-20T11:00', readBy: [], remindedReadBy: [] }
+                ],
+                readBy: [],
+                completedBy: [],
+                remindedReadBy: [],
+                remindedCompletedBy: []
+              }
+            ]
+          }
+        ],
+        requests: [
+          { id: 1, groupId: 1, name: '小北', time: '今天 10:24', source: '通过群二维码申请' }
+        ],
+        messages: [
+          { id: 1, type: 'request', requestId: 1, groupId: 1, groupName: '周末徒步计划', title: '小北申请加入群组', detail: '等待管理员处理', time: '10:24', unread: true },
+          { id: 2, type: 'event', groupId: 1, groupName: '周末徒步计划', itemId: 103, kind: 'event', title: '发布了新日程', detail: '集合地点确认', time: '10:20', unread: true },
+          { id: 3, type: 'event', groupId: 3, groupName: '产品小组', itemId: 301, kind: 'event', title: '发布了新日程', detail: '版本评审会', time: '09:30', unread: true },
+          { id: 4, type: 'todo', groupId: 2, groupName: '我们的家', itemId: 202, kind: 'todo', title: '发布了新待办', detail: '采购周末食材', time: '昨天', unread: false }
+        ],
+        notifications: { push: true, notice: true, content: true, feedback: true },
+        groupId: 1,
+        groupTab: 'all',
+        createName: '',
+        createJoinMode: 'open',
+        createError: '',
+        join: { code: '', error: '', loading: false, pending: false },
+        publish: defaultPublish('event'),
+        infoDraft: null,
+        announcementDraft: '',
+        announcementError: '',
+        expandedMember: null,
+        transferTarget: null,
+        sheet: null,
+        nextGroupId: 4
+      };
+    }
+
+    const screenEl = document.getElementById('screen');
+    const bottomNavEl = document.getElementById('bottomNav');
+    const sheetRootEl = document.getElementById('sheetRoot');
+    const toastEl = document.getElementById('toast');
+    let state = makeInitialState();
+    let stack = [{ screen: 'groups' }];
+    let messageEntryStyle = 'header';
+    let joinTimer = null;
+    let toastTimer = null;
+    let lastRenderKey = null;
+
+    function currentPage() { return stack[stack.length - 1]; }
+    function currentGroup() { return state.groups.find(function (group) { return group.id === state.groupId; }) || state.groups[0]; }
+    function groupById(id) { return state.groups.find(function (group) { return group.id === id; }); }
+    function isManager(group) { return group && (group.role === 'owner' || group.role === 'admin'); }
+    function roleLabel(role) { return ({ owner: '群主', admin: '管理员', member: '成员' })[role] || '成员'; }
+    function joinModeLabel(mode) { return mode === 'approval' ? '管理员审核' : '直接加入'; }
+    function scopeLabel(item) { return item.scope === 'partial' ? '指定成员' : '全部成员'; }
+
+    function normalizeRecurrence(value) {
+      const source = value || {};
+      const allowedUnits = ['day', 'week', 'month', 'year'];
+      return {
+        enabled: !!source.enabled,
+        interval: Math.min(99, Math.max(1, parseInt(source.interval, 10) || 1)),
+        unit: allowedUnits.indexOf(source.unit) >= 0 ? source.unit : 'week',
+        endType: source.endType === 'date' ? 'date' : 'count',
+        endDate: source.endDate || '',
+        count: Math.min(100, Math.max(1, parseInt(source.count, 10) || 1)),
+        endedEarly: !!source.endedEarly
+      };
+    }
+
+    function cloneRecurrence(value) {
+      return Object.assign({}, defaultRecurrence(), value || {});
+    }
+
+    function parseDateTime(value) {
+      if (!value) return null;
+      const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+      if (!match) return null;
+      const date = new Date(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        Number(match[4] || 0),
+        Number(match[5] || 0),
+        0,
+        0
+      );
+      return isNaN(date.getTime()) ? null : date;
+    }
+
+    function pad2(value) { return String(value).padStart(2, '0'); }
+
+    function toDateKey(date) {
+      return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+    }
+
+    function toDateTimeInput(date) {
+      return toDateKey(date) + 'T' + pad2(date.getHours()) + ':' + pad2(date.getMinutes());
+    }
+
+    function daysInMonth(year, monthIndex) {
+      return new Date(year, monthIndex + 1, 0).getDate();
+    }
+
+    function recurrenceDateAt(baseDate, unit, interval, index) {
+      const next = new Date(baseDate.getTime());
+      const step = Math.max(1, parseInt(interval, 10) || 1);
+      if (unit === 'day') {
+        next.setDate(baseDate.getDate() + step * index);
+      } else if (unit === 'week') {
+        next.setDate(baseDate.getDate() + step * 7 * index);
+      } else if (unit === 'month') {
+        const totalMonths = baseDate.getFullYear() * 12 + baseDate.getMonth() + step * index;
+        const year = Math.floor(totalMonths / 12);
+        const month = totalMonths % 12;
+        next.setFullYear(year, month, 1);
+        next.setDate(Math.min(baseDate.getDate(), daysInMonth(year, month)));
+      } else {
+        const year = baseDate.getFullYear() + step * index;
+        const month = baseDate.getMonth();
+        next.setFullYear(year, month, 1);
+        next.setDate(Math.min(baseDate.getDate(), daysInMonth(year, month)));
+      }
+      return next;
+    }
+
+    function recurrenceUnitLabel(unit) {
+      return ({ day: '天', week: '周', month: '月', year: '年' })[unit] || '周';
+    }
+
+    function recurrenceSummary(rule) {
+      const recurrence = normalizeRecurrence(rule);
+      const base = recurrence.interval === 1
+        ? '每' + recurrenceUnitLabel(recurrence.unit)
+        : '每 ' + recurrence.interval + ' ' + recurrenceUnitLabel(recurrence.unit);
+      if (recurrence.endedEarly) return base + ' · 已提前结束';
+      if (recurrence.endType === 'date') {
+        return base + (recurrence.endDate ? ' · 至 ' + recurrence.endDate : '');
+      }
+      return base + ' · 共 ' + recurrence.count + ' 次';
+    }
+
+    function recurrenceShortLabel(rule) {
+      const recurrence = normalizeRecurrence(rule);
+      return recurrence.interval === 1
+        ? '每' + recurrenceUnitLabel(recurrence.unit)
+        : '每' + recurrence.interval + recurrenceUnitLabel(recurrence.unit);
+    }
+
+    function occurrenceChipLabel(dateKey) {
+      const date = parseDateTime(dateKey);
+      if (!date) return String(dateKey || '');
+      const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + weekdays[date.getDay()];
+    }
+
+    function buildOccurrenceList(startValue, endValue, rule) {
+      const baseStart = parseDateTime(startValue);
+      if (!baseStart) return [];
+      const baseEnd = parseDateTime(endValue);
+      const duration = baseEnd && baseEnd.getTime() >= baseStart.getTime()
+        ? baseEnd.getTime() - baseStart.getTime()
+        : 0;
+      const recurrence = normalizeRecurrence(rule);
+      const makeOccurrence = function (startDate) {
+        return {
+          date: toDateKey(startDate),
+          start: toDateTimeInput(startDate),
+          end: toDateTimeInput(new Date(startDate.getTime() + duration)),
+          readBy: [],
+          remindedReadBy: []
+        };
+      };
+      if (!recurrence.enabled) return [makeOccurrence(baseStart)];
+      const limit = recurrence.endType === 'count' ? recurrence.count : 120;
+      const endDateKey = recurrence.endType === 'date' ? recurrence.endDate : '';
+      const occurrences = [];
+      for (let index = 0; index < limit; index += 1) {
+        const cursor = recurrenceDateAt(baseStart, recurrence.unit, recurrence.interval, index);
+        const dateKey = toDateKey(cursor);
+        if (endDateKey && dateKey > endDateKey) break;
+        occurrences.push(makeOccurrence(cursor));
+      }
+      return occurrences;
+    }
+
+    function isRecurringItem(item) {
+      return !!item && item.kind === 'event' && !!item.recurrence && !!item.recurrence.enabled;
+    }
+
+    function getItemOccurrences(item) {
+      if (!item || !Array.isArray(item.occurrences)) return [];
+      return item.occurrences.slice().sort(function (left, right) {
+        return String(left.date).localeCompare(String(right.date));
+      });
+    }
+
+    function getOccurrenceByDate(item, date) {
+      if (!item || !date || !Array.isArray(item.occurrences)) return null;
+      return item.occurrences.find(function (entry) { return entry.date === date; }) || null;
+    }
+
+    function getDefaultOccurrence(item) {
+      const occurrences = getItemOccurrences(item);
+      if (!occurrences.length) return null;
+      const todayKey = toDateKey(new Date());
+      return occurrences.find(function (entry) { return entry.date >= todayKey; }) || occurrences[occurrences.length - 1];
+    }
+
+    function getOccurrenceValue(item, occurrence, field) {
+      if (!occurrence) return item && item[field] != null ? item[field] : '';
+      if (Object.prototype.hasOwnProperty.call(occurrence, field) && occurrence[field] != null) {
+        return occurrence[field];
+      }
+      return item && item[field] != null ? item[field] : '';
+    }
+
+    function getOccurrenceRange(item, occurrence) {
+      if (!occurrence) return item && item.time ? item.time : '';
+      const start = getOccurrenceValue(item, occurrence, 'start');
+      const end = getOccurrenceValue(item, occurrence, 'end');
+      return formatRange(start, end) || (item && item.time ? item.time : '');
+    }
+
+    function reminderLabel(value) {
+      const minutes = normalizeReminderValue(value);
+      if (minutes == null) return '不提醒';
+      if (minutes === 0) return '准时';
+      if (minutes % 60 === 0) return (minutes / 60) + ' 小时前';
+      return minutes + ' 分钟前';
+    }
+
+    function normalizeReminderValue(value) {
+      if (value === '' || value == null || value === 'none') return null;
+      const minutes = Number(value);
+      return isFinite(minutes) ? minutes : null;
+    }
+
+    function getMemberReminder(item, memberName) {
+      const settings = item && item.memberReminders && typeof item.memberReminders === 'object'
+        ? item.memberReminders
+        : {};
+      const custom = Object.prototype.hasOwnProperty.call(settings, memberName);
+      return {
+        minutes: custom ? normalizeReminderValue(settings[memberName]) : normalizeReminderValue(item && item.defaultReminderMinutes),
+        custom: custom
+      };
+    }
+
+    function getGroupMe(group) {
+      if (!group) return '';
+      if (group.me) return group.me;
+      const member = group.members.find(function (entry) { return entry.role === group.role; });
+      return member ? member.name : (group.members[0] ? group.members[0].name : '');
+    }
+
+    function getItemPublisher(group, item) {
+      if (!item) return '';
+      if (item.author === '我' || item.author === '管理员') return getGroupMe(group);
+      return item.author || '';
+    }
+
+    function isItemPublisher(group, item) {
+      return !!item && getItemPublisher(group, item) === getGroupMe(group);
+    }
+
+    function getItemRecipientMembers(group, item) {
+      const members = Array.isArray(item.memberIndices)
+        ? item.memberIndices.map(function (index) { return group.members[index]; }).filter(Boolean)
+        : group.members.slice();
+      const publisher = getItemPublisher(group, item);
+      return members.filter(function (member) { return member.name !== publisher; });
+    }
+
+    function getItemProgress(group, item, type, occurrenceDate) {
+      const key = type === 'read' ? 'readBy' : 'completedBy';
+      let source = item;
+      let occurrence = null;
+      if (item.kind === 'event' && Array.isArray(item.occurrences) && item.occurrences.length) {
+        occurrence = occurrenceDate ? getOccurrenceByDate(item, occurrenceDate) : getDefaultOccurrence(item);
+        if (occurrence) source = occurrence;
+      }
+      if (!Array.isArray(source[key])) source[key] = [];
+      const recipients = getItemRecipientMembers(group, item);
+      const doneNames = source[key];
+      const doneMembers = recipients.filter(function (member) { return doneNames.indexOf(member.name) >= 0; });
+      const pendingMembers = recipients.filter(function (member) { return doneNames.indexOf(member.name) < 0; });
+      return { recipients: recipients, doneNames: doneNames, doneMembers: doneMembers, pendingMembers: pendingMembers, source: source, occurrence: occurrence };
+    }
+
+    function markItemReadByCurrentMember(group, item, occurrenceDate) {
+      if (!item || isItemPublisher(group, item)) return;
+      const me = getGroupMe(group);
+      if (!me) return;
+      let source = item;
+      if (item.kind === 'event' && Array.isArray(item.occurrences) && item.occurrences.length) {
+        const occurrence = occurrenceDate ? getOccurrenceByDate(item, occurrenceDate) : getDefaultOccurrence(item);
+        if (occurrence) source = occurrence;
+      }
+      if (!Array.isArray(source.readBy)) source.readBy = [];
+      if (source.readBy.indexOf(me) < 0) source.readBy.push(me);
+    }
+
+    function cancelJoinTimer() {
+      if (joinTimer) {
+        clearTimeout(joinTimer);
+        joinTimer = null;
+      }
+      if (state && state.join) state.join.loading = false;
+    }
+
+    function closeSheet() {
+      state.sheet = null;
+      sheetRootEl.innerHTML = '';
+    }
+
+    function push(screen, data) {
+      cancelJoinTimer();
+      closeSheet();
+      stack.push(Object.assign({ screen: screen }, data || {}));
+      render();
+    }
+
+    function goBack() {
+      cancelJoinTimer();
+      closeSheet();
+      if (stack.length > 1) stack.pop();
+      render();
+    }
+
+    function resetStack(screen) {
+      cancelJoinTimer();
+      closeSheet();
+      stack = [{ screen: screen || 'groups' }];
+      render();
+    }
+
+    function resetDemo() {
+      cancelJoinTimer();
+      closeSheet();
+      state = makeInitialState();
+      stack = [{ screen: 'groups' }];
+      lastRenderKey = null;
+      render();
+      showToast('演示已重置');
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      const page = currentPage();
+      toastEl.style.bottom = page && page.screen === 'groups' ? '82px' : '26px';
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1900);
+    }
+
+    function avatarHtml(name, seed, extraClass) {
+      const tints = ['mint', 'sand', 'sky', 'rose', 'lilac'];
+      const tint = tints[Math.abs(Number(seed) || 0) % tints.length];
+      const text = String(name || '群').slice(0, 1);
+      return '<span class="avatar ' + tint + (extraClass ? ' ' + extraClass : '') + '">' + esc(text) + '</span>';
+    }
+
+    function subHead(title, rightHtml, backAction) {
+      return '<header class="sub-head">' +
+        '<button class="round-icon-btn" onclick="' + (backAction || 'goBack()') + '" aria-label="返回">' + ic('back', 22) + '</button>' +
+        '<h2>' + esc(title) + '</h2>' +
+        '<div class="sub-right">' + (rightHtml || '') + '</div>' +
+      '</header>';
+    }
+
+    function formHead(title) {
+      return '<header class="form-head">' +
+        '<button type="button" class="form-head-btn" onclick="goBack()">取消</button>' +
+        '<h2>' + esc(title) + '</h2>' +
+        '<button type="button" class="form-head-btn" onclick="submitPublish()">保存</button>' +
+      '</header>';
+    }
+
+    function clearInlineError(inputId, errorId) {
+      const error = errorId ? document.getElementById(errorId) : null;
+      if (error) error.style.display = 'none';
+      const input = inputId ? document.getElementById(inputId) : null;
+      if (input) input.classList.remove('invalid');
+    }
+
+    function screenHtml(page) {
+      switch (page.screen) {
+        case 'groups': return groupsPage();
+        case 'addGroup': return addGroupPage();
+        case 'createGroup': return createGroupPage();
+        case 'joinGroup': return joinGroupPage();
+        case 'scanner': return scannerPage();
+        case 'messages': return messagesPage();
+        case 'groupDetail': return groupDetailPage();
+        case 'itemDetail': return itemDetailPage(page);
+        case 'deleteEvent': return deleteEventPage(page);
+        case 'publish': return publishPage();
+        case 'memberPicker': return memberPickerPage();
+        case 'manage': return managePage();
+        case 'groupInfo': return groupInfoPage();
+        case 'announcement': return announcementPage();
+        case 'requests': return requestsPage();
+        case 'members': return membersPage();
+        case 'transferOwner': return transferOwnerPage();
+        case 'invite': return invitePage();
+        case 'notifications': return notificationsPage();
+        case 'leaveConfirm': return leaveConfirmPage();
+        default: return groupsPage();
+      }
+    }
+
+    function render() {
+      const page = currentPage();
+      const pageKey = JSON.stringify({ stackLength: stack.length, page: page });
+      const entering = pageKey !== lastRenderKey;
+      const preservedScroll = entering ? 0 : screenEl.scrollTop;
+      screenEl.innerHTML = '<div class="page' + (page.screen === 'scanner' ? ' page-full' : '') + (entering ? ' page-enter' : '') + '">' + screenHtml(page) + '</div>';
+      screenEl.scrollTop = preservedScroll;
+      lastRenderKey = pageKey;
+      bottomNavEl.style.display = page.screen === 'groups' ? 'grid' : 'none';
+      updateShortcutActive(page.screen);
+      updateMessageStyleButtons();
+    }
+
+    function updateShortcutActive(screen) {
+      const map = {
+        groups: 'groups', addGroup: 'add', createGroup: 'create', joinGroup: 'join', scanner: 'join', messages: 'messages',
+        groupDetail: 'detail', itemDetail: 'detail', deleteEvent: 'detail', publish: 'publish', memberPicker: 'publish',
+        manage: 'manage', groupInfo: 'manage', announcement: 'manage', requests: 'manage', members: 'manage',
+        transferOwner: 'manage', notifications: 'manage', leaveConfirm: 'manage', invite: 'invite'
+      };
+      document.querySelectorAll('[data-shortcut]').forEach(function (button) {
+        button.classList.toggle('active', button.dataset.shortcut === map[screen]);
+      });
+    }
+
+    function updateMessageStyleButtons() {
+      document.querySelectorAll('[data-message-style]').forEach(function (button) {
+        button.classList.toggle('active', button.dataset.messageStyle === messageEntryStyle);
+      });
+    }
+
+    function setMessageEntryStyle(style) {
+      cancelJoinTimer();
+      closeSheet();
+      messageEntryStyle = style;
+      stack = [{ screen: 'groups' }];
+      render();
+    }
+
+    function shortcut(target) {
+      cancelJoinTimer();
+      closeSheet();
+      if (target !== 'groups' && !state.groups.length) {
+        stack = [{ screen: 'groups' }];
+        render();
+        showToast('请先创建群组');
+        return;
+      }
+      state.groupId = 1;
+      state.groupTab = 'all';
+      if (target === 'groups') {
+        stack = [{ screen: 'groups' }];
+      } else if (target === 'add') {
+        stack = [{ screen: 'groups' }, { screen: 'addGroup' }];
+      } else if (target === 'create') {
+        state.createName = '';
+        state.createJoinMode = 'open';
+        state.createError = '';
+        stack = [{ screen: 'groups' }, { screen: 'addGroup' }, { screen: 'createGroup' }];
+      } else if (target === 'join') {
+        state.join = { code: '', error: '', loading: false, pending: false };
+        stack = [{ screen: 'groups' }, { screen: 'addGroup' }, { screen: 'joinGroup' }];
+      } else if (target === 'messages') {
+        stack = [{ screen: 'groups' }, { screen: 'messages' }];
+      } else if (target === 'detail') {
+        stack = [{ screen: 'groups' }, { screen: 'groupDetail' }];
+      } else if (target === 'publish') {
+        state.publish = defaultPublish('event');
+        stack = [{ screen: 'groups' }, { screen: 'groupDetail' }, { screen: 'publish' }];
+      } else if (target === 'manage') {
+        stack = [{ screen: 'groups' }, { screen: 'groupDetail' }, { screen: 'manage' }];
+      } else if (target === 'invite') {
+        stack = [{ screen: 'groups' }, { screen: 'groupDetail' }, { screen: 'invite' }];
+      }
+      lastRenderKey = null;
+      render();
+    }
+
+    function groupsPage() {
+      const unreadMessages = state.messages.filter(function (message) { return message.unread; });
+      const latestMessage = unreadMessages[0] || state.messages[0];
+      const unreadCount = unreadMessages.length;
+      const latestPreview = latestMessage
+        ? (latestMessage.type === 'request' ? latestMessage.title : (latestMessage.detail || latestMessage.title))
+        : '';
+      const headMessageButton = messageEntryStyle === 'header'
+        ? '<button class="icon-button message-head-btn" onclick="push(\'messages\')" aria-label="消息中心">' +
+            ic('message', 21) +
+            (unreadCount ? '<span class="message-head-badge">' + unreadCount + '</span>' : '') +
+          '</button>'
+        : '';
+      let html = '<div class="main-head">' +
+        '<h1>群组</h1>' +
+        '<div class="main-head-actions">' +
+          headMessageButton +
+          '<button class="icon-button" onclick="push(\'addGroup\')" aria-label="添加群组">' + ic('plus', 22) + '</button>' +
+        '</div>' +
+      '</div>';
+      html += renderMessageEntry(unreadCount, latestMessage, latestPreview);
+      if (!state.groups.length) {
+        html += '<div class="empty-card"><strong>还没有群组</strong>点击右上角加号创建或加入群组。</div>';
+        return html;
+      }
+      html += '<div class="list-card">';
+      state.groups.forEach(function (group) {
+        const role = group.role === 'member' ? '' : ' · ' + roleLabel(group.role);
+        const hasUnread = state.messages.some(function (message) { return message.groupId === group.id && message.unread; });
+        html += '<button class="group-row" onclick="openGroup(' + group.id + ')">' +
+          avatarHtml(group.name, group.id) +
+          '<span class="row-body">' +
+            '<span class="row-title">' + esc(group.name) + '</span>' +
+            '<span class="row-meta">' + group.members.length + ' 位成员' + role + '</span>' +
+          '</span>' +
+          '<span class="row-tail">' + (hasUnread ? '<span class="unread-dot"></span>' : '') + ic('arrow', 18) + '</span>' +
+        '</button>';
+      });
+      html += '</div>';
+      return html;
+    }
+
+    function renderMessageEntry(unreadCount, latestMessage, latestPreview) {
+      if (!latestMessage) return '';
+      if (messageEntryStyle === 'header') return '';
+      const countText = unreadCount ? unreadCount + ' 条新消息' : '消息';
+      const previewText = esc(latestPreview) + ' · ' + esc(latestMessage.groupName);
+      const timeText = esc(latestMessage.time);
+      const dot = unreadCount ? '<span class="message-dot"></span>' : '';
+      const arrow = '<span class="row-tail">' + ic('arrow', 17) + '</span>';
+      if (messageEntryStyle === 'pill') {
+        return '<button class="message-entry style-pill" onclick="push(\'messages\')">' +
+          dot +
+          '<span class="message-inline-title">' + countText + '</span>' +
+          '<span class="message-inline-preview">' + previewText + '</span>' +
+          '<time>' + timeText + '</time>' +
+          arrow +
+        '</button>';
+      }
+      const accent = messageEntryStyle === 'accent'
+        ? '<span class="message-accent' + (unreadCount ? '' : ' muted') + '"></span>'
+        : '';
+      return '<button class="message-entry ' + (messageEntryStyle === 'accent' ? 'style-accent' : 'style-light') + '" onclick="push(\'messages\')">' +
+        accent +
+        '<span class="message-entry-copy">' +
+          '<span class="message-entry-head">' + dot + '<strong>' + countText + '</strong><time>' + timeText + '</time></span>' +
+          '<span class="message-entry-preview">' + previewText + '</span>' +
+        '</span>' +
+        arrow +
+      '</button>';
+    }
+
+    function addGroupPage() {
+      return subHead('添加群组') +
+        '<div class="list-card">' +
+          '<button class="nav-row" onclick="openCreate()">' +
+            '<span class="row-glyph">' + ic('plus', 18) + '</span>' +
+            '<span class="row-body"><span class="row-title">创建群组</span></span>' +
+            '<span class="row-tail">' + ic('arrow', 18) + '</span>' +
+          '</button>' +
+          '<button class="nav-row" onclick="openJoin()">' +
+            '<span class="row-glyph">' + ic('enter', 18) + '</span>' +
+            '<span class="row-body"><span class="row-title">加入群组</span></span>' +
+            '<span class="row-tail">' + ic('arrow', 18) + '</span>' +
+          '</button>' +
+        '</div>';
+    }
+
+    function openCreate() {
+      state.createName = '';
+      state.createJoinMode = 'open';
+      state.createError = '';
+      push('createGroup');
+    }
+
+    function openJoin() {
+      state.join = { code: '', error: '', loading: false, pending: false };
+      push('joinGroup');
+    }
+
+    function createGroupPage() {
+      return subHead('创建群组') +
+        '<div class="form-card">' +
+          '<div class="field">' +
+            '<label class="field-label" for="createName">群名称</label>' +
+            '<input id="createName" class="form-input' + (state.createError ? ' invalid' : '') + '" value="' + esc(state.createName) + '" placeholder="请输入群名称" autocomplete="off" oninput="onCreateInput(this.value)">' +
+            (state.createError ? '<div class="inline-error" id="createNameError">' + esc(state.createError) + '</div>' : '<div class="inline-error" id="createNameError" style="display:none"></div>') +
+          '</div>' +
+          '<div class="field">' +
+            '<span class="field-label">加入方式</span>' +
+            '<button class="select-row" onclick="openJoinModeSheet(\'create\')">' +
+              '<span class="select-value">' + joinModeLabel(state.createJoinMode) + '</span>' +
+              ic('arrow', 18) +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+        '<button class="primary-btn" onclick="submitCreate()">创建群组</button>';
+    }
+
+    function onCreateInput(value) {
+      state.createName = value;
+      state.createError = '';
+      clearInlineError('createName', 'createNameError');
+    }
+
+    function openJoinModeSheet(context) {
+      state.sheet = { type: 'joinMode', context: context };
+      renderSheet();
+    }
+
+    function renderSheet() {
+      if (!state.sheet || state.sheet.type !== 'joinMode') {
+        sheetRootEl.innerHTML = '';
+        return;
+      }
+      const mode = state.sheet.context === 'create' ? state.createJoinMode : (state.infoDraft ? state.infoDraft.joinMode : 'open');
+      const options = [
+        { value: 'open', label: '直接加入', icon: 'enter' },
+        { value: 'approval', label: '管理员审核', icon: 'shield' }
+      ];
+      sheetRootEl.innerHTML = '<div class="sheet-backdrop" onclick="if(event.target===this)closeSheet()">' +
+        '<section class="sheet" role="dialog" aria-modal="true" aria-label="加入方式">' +
+          '<div class="sheet-head">' +
+            '<span></span>' +
+            '<h3>加入方式</h3>' +
+            '<button class="sheet-close" onclick="closeSheet()" aria-label="关闭">' + ic('close', 19) + '</button>' +
+          '</div>' +
+          options.map(function (option) {
+            return '<button class="sheet-option" onclick="setJoinMode(\'' + option.value + '\')">' +
+              ic(option.icon, 20) +
+              '<span>' + option.label + '</span>' +
+              (mode === option.value ? '<span class="option-check">' + ic('check', 19) + '</span>' : '<span class="option-check"></span>') +
+            '</button>';
+          }).join('') +
+        '</section>' +
+      '</div>';
+    }
+
+    function setJoinMode(value) {
+      const context = state.sheet ? state.sheet.context : null;
+      closeSheet();
+      if (context === 'create') {
+        state.createJoinMode = value;
+        render();
+      } else if (context === 'info' && state.infoDraft) {
+        state.infoDraft.joinMode = value;
+        render();
+      }
+    }
+
+    function submitCreate() {
+      const name = state.createName.trim();
+      if (!name) {
+        state.createError = '请输入群名称';
+        render();
+        const input = document.getElementById('createName');
+        if (input) input.focus();
+        return;
+      }
+      const id = state.nextGroupId++;
+      const group = {
+        id: id,
+        name: name,
+        role: 'owner',
+        me: '我',
+        unread: false,
+        joinMode: state.createJoinMode,
+        inviteCode: makeInviteCode(id),
+        description: '',
+        notice: '',
+        noticeDate: '',
+        noticeHistory: [],
+        members: [{ name: '我', role: 'owner' }],
+        items: []
+      };
+      state.groups.unshift(group);
+      state.groupId = id;
+      state.groupTab = 'all';
+      stack = [{ screen: 'groups' }, { screen: 'groupDetail' }];
+      render();
+      showToast('群组已创建');
+    }
+
+    function joinGroupPage() {
+      const head = subHead('加入群组', '<button class="round-icon-btn" onclick="push(\'scanner\')" aria-label="扫描群二维码">' + ic('qr', 21) + '</button>');
+      if (state.join.pending) {
+        return head +
+          '<div class="inline-status pending"><strong>申请已提交</strong>群主或管理员审核通过后，你会收到通知。</div>' +
+          '<button class="secondary-btn button-gap" onclick="resetStack(\'groups\')">返回群组列表</button>';
+      }
+      return head +
+        '<div class="form-card">' +
+          '<div class="field">' +
+            '<label class="field-label" for="inviteCode">邀请码</label>' +
+            '<input id="inviteCode" class="form-input' + (state.join.error ? ' invalid' : '') + '" value="' + esc(state.join.code) + '" placeholder="请输入邀请码" autocomplete="off" oninput="onJoinInput(this.value)">' +
+            (state.join.error ? '<div class="inline-error" id="inviteCodeError">' + esc(state.join.error) + '</div>' : '<div class="inline-error" id="inviteCodeError" style="display:none"></div>') +
+          '</div>' +
+        '</div>' +
+        '<button class="primary-btn" ' + (state.join.loading ? 'disabled' : '') + ' onclick="submitJoin()">' + (state.join.loading ? '正在验证…' : '加入群组') + '</button>';
+    }
+
+    function onJoinInput(value) {
+      state.join.code = value;
+      state.join.error = '';
+      clearInlineError('inviteCode', 'inviteCodeError');
+    }
+
+    function submitJoin() {
+      if (state.join.loading) return;
+      const code = state.join.code.trim();
+      if (!code) {
+        state.join.error = '请输入邀请码';
+        render();
+        const input = document.getElementById('inviteCode');
+        if (input) input.focus();
+        return;
+      }
+      state.join.error = '';
+      state.join.loading = true;
+      render();
+      joinTimer = setTimeout(function () {
+        joinTimer = null;
+        state.join.loading = false;
+        if (code.toUpperCase() === 'REVIEW2026') {
+          state.join.pending = true;
+          render();
+          return;
+        }
+        const target = state.groups.find(function (group) { return group.id === 3; }) || state.groups[0];
+        state.groupId = target.id;
+        target.unread = false;
+        state.groupTab = 'all';
+        stack = [{ screen: 'groups' }, { screen: 'groupDetail' }];
+        render();
+        showToast('已加入「' + target.name + '」');
+      }, 420);
+    }
+
+    function scannerPage() {
+      return '<section class="scanner-page">' +
+        '<div class="scanner-head">' +
+          '<button class="round-icon-btn" onclick="goBack()" aria-label="返回">' + ic('back', 22) + '</button>' +
+          '<h2>扫描群二维码</h2>' +
+          '<span></span>' +
+        '</div>' +
+        '<div class="scan-area">' +
+          '<div class="scan-frame">' +
+            '<span class="scan-corner tl"></span><span class="scan-corner tr"></span>' +
+            '<span class="scan-corner bl"></span><span class="scan-corner br"></span>' +
+            '<span class="scan-line"></span>' +
+          '</div>' +
+          '<p class="scan-hint">将群二维码放入框内</p>' +
+          '<button class="scan-demo" onclick="scannerSuccess()">演示：模拟识别成功</button>' +
+          '<button class="scanner-fallback" onclick="goBack()">改为输入邀请码</button>' +
+        '</div>' +
+      '</section>';
+    }
+
+    function scannerSuccess() {
+      const target = state.groups.find(function (group) { return group.id === 3; }) || state.groups[0];
+      state.groupId = target.id;
+      target.unread = false;
+      state.groupTab = 'all';
+      stack = [{ screen: 'groups' }, { screen: 'groupDetail' }];
+      render();
+      showToast('已识别群二维码，已加入群组');
+    }
+
+    function messagesPage() {
+      const readableUnreadCount = state.messages.filter(function (message) { return message.unread && message.type !== 'request'; }).length;
+      const head = subHead('消息', readableUnreadCount ? '<button class="header-text-btn" onclick="markAllMessagesRead()">全部已读</button>' : '');
+      if (!state.messages.length) {
+        return head + '<div class="empty-card"><strong>暂无消息</strong>群组里的新日程、新待办和入群申请会出现在这里。</div>';
+      }
+      return head + state.messages.map(function (message, index) {
+        const iconName = ({ request: 'request', event: 'calendar', todo: 'todo', feedback: 'bell' })[message.type] || 'message';
+        const divider = index ? '' : '';
+        return divider + '<button class="message-item' + (message.unread ? ' unread' : '') + '" onclick="openMessage(' + message.id + ')">' +
+          '<span class="message-type-icon ' + message.type + '">' + ic(iconName, 18) + '</span>' +
+          '<span class="message-item-body">' +
+            '<span class="message-item-top">' +
+              '<span class="message-item-title">' + esc(message.title) + '</span>' +
+              (message.type === 'request' && message.unread ? '<span class="message-pending-tag">待处理</span>' : '') +
+              (message.unread ? '<span class="message-unread-dot"></span>' : '') +
+              '<span class="message-item-time">' + esc(message.time) + '</span>' +
+            '</span>' +
+            '<span class="message-item-preview">' + esc(message.groupName) + ' · ' + esc(message.detail) + '</span>' +
+          '</span>' +
+          '<span class="message-item-arrow">' + ic('arrow', 17) + '</span>' +
+        '</button>';
+      }).join('');
+    }
+
+    function openMessage(id) {
+      const message = state.messages.find(function (entry) { return entry.id === id; });
+      if (!message) return;
+      state.groupId = message.groupId;
+      const group = groupById(message.groupId);
+      if (group) group.unread = false;
+      if (message.type === 'request') {
+        stack.push({ screen: 'requests' });
+        render();
+        return;
+      }
+      message.unread = false;
+      if (message.itemId && (message.kind === 'event' || message.kind === 'todo')) {
+        const group = groupById(message.groupId);
+        const item = group && group.items.find(function (entry) { return entry.id === message.itemId && entry.kind === message.kind; });
+        if (item) markItemReadByCurrentMember(group, item, message.occurrenceDate);
+        state.groupTab = message.kind;
+        stack.push({ screen: 'itemDetail', kind: message.kind, id: message.itemId, occurrenceDate: message.occurrenceDate || null });
+        render();
+        return;
+      }
+      stack.push({ screen: 'groupDetail' });
+      render();
+    }
+
+    function markAllMessagesRead() {
+      state.messages.forEach(function (message) {
+        if (message.type !== 'request') message.unread = false;
+      });
+      render();
+      showToast('新消息已标为已读，待处理申请会保留');
+    }
+
+    function openGroup(id) {
+      const group = groupById(id);
+      if (!group) return;
+      state.groupId = id;
+      state.expandedMember = null;
+      group.unread = false;
+      state.groupTab = 'all';
+      push('groupDetail');
+    }
+
+    function setGroupTab(tab) {
+      state.groupTab = tab;
+      render();
+    }
+
+    function groupDetailPage() {
+      const group = currentGroup();
+      const manager = isManager(group);
+      const role = group.role === 'member' ? '' : ' · ' + roleLabel(group.role);
+      let html = subHead('群组详情', '<button class="round-icon-btn" onclick="push(\'manage\')" aria-label="群组管理">' + ic('dots', 22) + '</button>');
+      html += '<div class="group-hero">' +
+        avatarHtml(group.name, group.id, 'large') +
+        '<div class="row-body">' +
+          '<div class="row-title">' + esc(group.name) + '</div>' +
+          '<div class="row-meta">' + group.members.length + ' 位成员' + role + '</div>' +
+        '</div>' +
+      '</div>';
+      if (manager) {
+        html += '<div class="action-grid">' +
+          '<button class="action-btn" onclick="push(\'invite\')">' + ic('plus', 17) + '邀请成员</button>' +
+          '<button class="action-btn" onclick="openPublish()">' + ic('plus', 17) + '发布内容</button>' +
+        '</div>';
+      }
+      if (group.notice) {
+        html += '<button class="notice-card" onclick="openAnnouncement()">' +
+          '<span class="notice-label">群公告</span>' +
+          '<span class="notice-text">' + esc(group.notice) + '</span>' +
+          ic('arrow', 17) +
+        '</button>';
+      }
+      const tabs = [
+        { key: 'all', label: '全部' },
+        { key: 'event', label: '日程' },
+        { key: 'todo', label: '待办' },
+        { key: 'members', label: '成员' }
+      ];
+      html += '<div class="tabs">' + tabs.map(function (tab) {
+        return '<button class="tab' + (state.groupTab === tab.key ? ' active' : '') + '" onclick="setGroupTab(\'' + tab.key + '\')">' + tab.label + '</button>';
+      }).join('') + '</div>';
+
+      if (state.groupTab === 'members') {
+        html += renderMembersList(group, false);
+        return html;
+      }
+      const items = group.items.filter(function (item) {
+        if (state.groupTab === 'all') return true;
+        return item.kind === state.groupTab;
+      });
+      if (!items.length) {
+        html += '<div class="empty-card">' +
+          (manager && !group.items.length ? '<strong>还没有内容</strong>点击上方“发布内容”添加第一条日程或待办。' : (state.groupTab === 'event' ? '暂无日程' : state.groupTab === 'todo' ? '暂无待办' : '还没有内容')) +
+        '</div>';
+        return html;
+      }
+      html += items.map(function (item) { return renderContentCard(group, item); }).join('');
+      return html;
+    }
+
+    function renderMembersList(group, interactive) {
+      return '<div class="list-card">' + group.members.map(function (member, index) {
+        if (!interactive) {
+          return '<div class="member-row">' +
+            avatarHtml(member.name, index, 'small') +
+            '<span class="row-body"><span class="row-title">' + esc(member.name) + '</span></span>' +
+            '<span class="role-tag ' + member.role + '">' + roleLabel(member.role) + '</span>' +
+          '</div>';
+        }
+        const expanded = state.expandedMember === index;
+        const canToggleRole = canManageMemberRole(group, member);
+        const canRemove = canRemoveMember(group, member);
+        const editable = canToggleRole || canRemove;
+        let meta = roleLabel(member.role);
+        if (group.role === 'owner' && editable) meta = '点击调整角色或移出';
+        if (group.role === 'owner' && member.role === 'owner') meta = '当前群主';
+        if (group.role === 'admin' && member.role === 'admin') meta = '仅群主可调整管理员';
+        if (group.role === 'admin' && member.role === 'member') meta = '点击移出成员';
+        const row = '<button class="member-row' + (editable ? ' clickable' : '') + '" onclick="' + (editable ? 'toggleMemberActions(' + index + ')' : '') + '">' +
+          avatarHtml(member.name, index, 'small') +
+          '<span class="row-body"><span class="row-title">' + esc(member.name) + '</span><span class="row-meta">' + esc(meta) + '</span></span>' +
+          '<span class="role-tag ' + member.role + '">' + roleLabel(member.role) + '</span>' +
+        '</button>';
+        const actions = expanded && editable
+          ? '<div class="member-actions">' +
+              (canToggleRole ? '<button class="mini-btn" onclick="setMemberRole(' + index + ')">' + (member.role === 'admin' ? '设为成员' : '设为管理员') + '</button>' : '') +
+              '<button class="mini-btn danger" onclick="removeMember(' + index + ')">移出群组</button>' +
+            '</div>'
+          : '';
+        return '<div class="member-wrap">' + row + actions + '</div>';
+      }).join('') + '</div>';
+    }
+
+    function canManageMemberRole(group, member) {
+      return group.role === 'owner' && member && member.role !== 'owner';
+    }
+
+    function canRemoveMember(group, member) {
+      if (!member || member.role === 'owner') return false;
+      if (group.role === 'owner') return true;
+      return group.role === 'admin' && member.role === 'member';
+    }
+
+    function renderContentCard(group, item) {
+      const manager = isManager(group);
+      const isEvent = item.kind === 'event';
+      const me = getGroupMe(group);
+      const isPublisher = isItemPublisher(group, item);
+      const scope = scopeLabel(item);
+      const badge = isEvent ? '<span class="badge event">日程</span>' : '<span class="badge todo">待办</span>';
+      const timeIcon = isEvent ? 'calendar' : 'clock';
+      const occurrences = isEvent ? getItemOccurrences(item) : [];
+      const recurring = isRecurringItem(item) && occurrences.length > 1;
+      const primaryOccurrence = occurrences.length ? getDefaultOccurrence(item) : null;
+      const occurrenceDate = primaryOccurrence ? primaryOccurrence.date : null;
+      const cardTitle = primaryOccurrence ? getOccurrenceValue(item, primaryOccurrence, 'title') : item.title;
+      const cardTime = primaryOccurrence ? getOccurrenceRange(item, primaryOccurrence) : item.time;
+      const cardPlace = primaryOccurrence ? getOccurrenceValue(item, primaryOccurrence, 'place') : item.place;
+      const recurrenceTag = recurring
+        ? '<span class="recurrence-tag">' + ic('repeat', 11) + esc(recurrenceShortLabel(item.recurrence)) + '</span>'
+        : '';
+      let footerLeft = '';
+      if (isEvent) {
+        const progress = getItemProgress(group, item, 'read', occurrenceDate);
+        footerLeft = manager
+          ? '已读 ' + progress.doneMembers.length + ' / ' + progress.recipients.length + ' 人'
+          : (isPublisher ? '你发布的内容' : (progress.doneNames.indexOf(me) >= 0 ? '我已读' : '未读'));
+      } else {
+        const progress = getItemProgress(group, item, 'done');
+        footerLeft = manager
+          ? '已完成 ' + progress.doneMembers.length + ' / ' + progress.recipients.length + ' 人'
+          : (isPublisher ? '你发布的内容' : (progress.doneNames.indexOf(me) >= 0 ? '<span class="done-text">你已完成</span>' : '待你处理'));
+      }
+      return '<button class="content-card" onclick="openItem(\'' + item.kind + '\', ' + item.id + ')">' +
+        '<div class="card-top">' + badge + '<span class="card-tags">' + recurrenceTag + '<span class="scope-tag">' + scope + '</span></span></div>' +
+        '<div class="card-title">' + esc(cardTitle) + '</div>' +
+        '<div class="card-meta">' + ic(timeIcon, 14) + '<span>' + esc(cardTime) + '</span></div>' +
+        (cardPlace ? '<div class="card-meta">' + ic('place', 14) + '<span>' + esc(cardPlace) + '</span></div>' : '') +
+        '<div class="card-footer">' +
+          '<span>' + footerLeft + '</span>' +
+          '<span class="card-link">查看详情' + ic('arrow', 15) + '</span>' +
+        '</div>' +
+      '</button>';
+    }
+
+    function openItem(kind, id, occurrenceDate) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === id && entry.kind === kind; });
+      if (!item) return;
+      let targetOccurrenceDate = occurrenceDate || null;
+      if (item.kind === 'event' && Array.isArray(item.occurrences) && item.occurrences.length && !targetOccurrenceDate) {
+        const primary = getDefaultOccurrence(item);
+        targetOccurrenceDate = primary ? primary.date : null;
+      }
+      markItemReadByCurrentMember(group, item, targetOccurrenceDate);
+      clearItemMessages(group.id, kind, id, targetOccurrenceDate);
+      push('itemDetail', { kind: kind, id: id, occurrenceDate: targetOccurrenceDate });
+    }
+
+    function clearItemMessages(groupId, kind, itemId, occurrenceDate) {
+      state.messages.forEach(function (message) {
+        if (message.groupId === groupId && message.kind === kind && message.itemId === itemId) {
+          if (occurrenceDate && message.occurrenceDate && message.occurrenceDate !== occurrenceDate) return;
+          message.unread = false;
+        }
+      });
+    }
+
+    function clearItemMessagesAfter(groupId, kind, itemId, occurrenceDate) {
+      state.messages.forEach(function (message) {
+        if (message.groupId === groupId && message.kind === kind && message.itemId === itemId) {
+          if (message.occurrenceDate && message.occurrenceDate < occurrenceDate) return;
+          message.unread = false;
+        }
+      });
+    }
+
+    function renderDetailAttachments(attachments) {
+      if (!Array.isArray(attachments) || !attachments.length) return '';
+      return '<div class="detail-attachments">' +
+        '<div class="detail-attachments-head">' +
+          '<span class="detail-attachments-title">附件</span>' +
+          '<span class="detail-attachments-count">' + attachments.length + ' 个</span>' +
+        '</div>' +
+        attachments.map(function (item, index) {
+          return '<button type="button" class="detail-attachment-row" onclick="previewAttachment(' + index + ')">' +
+            '<span class="attachment-icon">' + ic(attachmentIcon(item), 17) + '</span>' +
+            '<span class="attachment-name">' + esc(item.name) + '</span>' +
+            '<span class="attachment-size">' + esc(formatFileSize(item.size)) + '</span>' +
+            ic('arrow', 16) +
+          '</button>';
+        }).join('') +
+      '</div>';
+    }
+
+    function previewAttachment(index) {
+      const page = currentPage();
+      if (!page || page.screen !== 'itemDetail') return;
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === page.id && entry.kind === page.kind; });
+      const attachment = item && Array.isArray(item.attachments) ? item.attachments[index] : null;
+      if (!attachment) return;
+      showToast((attachmentIsImage(attachment) ? '预览图片：' : '打开附件：') + attachment.name);
+    }
+
+    function itemDetailPage(page) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === page.id && entry.kind === page.kind; });
+      if (!item) {
+        return subHead('内容详情') + '<div class="empty-card">内容不存在或已被删除。</div>';
+      }
+      const manager = isManager(group);
+      const isEvent = item.kind === 'event';
+      const publisher = isItemPublisher(group, item);
+      const me = getGroupMe(group);
+      const occurrences = isEvent ? getItemOccurrences(item) : [];
+      let occurrence = isEvent && occurrences.length
+        ? (page.occurrenceDate ? getOccurrenceByDate(item, page.occurrenceDate) : getDefaultOccurrence(item))
+        : null;
+      if (!occurrence && isEvent && occurrences.length) occurrence = getDefaultOccurrence(item);
+      const occurrenceDate = occurrence ? occurrence.date : null;
+      const currentIndex = occurrence
+        ? occurrences.findIndex(function (entry) { return entry.date === occurrence.date; })
+        : -1;
+      const title = occurrence ? getOccurrenceValue(item, occurrence, 'title') : item.title;
+      const timeText = occurrence ? getOccurrenceRange(item, occurrence) : item.time;
+      const place = occurrence ? getOccurrenceValue(item, occurrence, 'place') : item.place;
+      const notes = occurrence ? getOccurrenceValue(item, occurrence, 'notes') : item.notes;
+      const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+      const recurring = isEvent && occurrences.length > 1;
+      const badge = isEvent ? '<span class="badge event">日程</span>' : '<span class="badge todo">待办</span>';
+      let html = subHead(isEvent ? '日程详情' : '待办详情');
+      if (recurring) {
+        html += '<div class="occurrence-strip">' + occurrences.map(function (entry) {
+          const progress = getItemProgress(group, item, 'read', entry.date);
+          const readByMe = (entry.readBy || []).indexOf(me) >= 0;
+          const suffix = publisher
+            ? ' · ' + progress.doneMembers.length + '/' + progress.recipients.length
+            : (readByMe ? ' · 已读' : '');
+          return '<button class="occurrence-chip' + (entry.date === occurrenceDate ? ' active' : '') + '" onclick="switchOccurrence(\'' + item.kind + '\', ' + item.id + ', \'' + entry.date + '\')">' +
+            esc(occurrenceChipLabel(entry.date) + suffix) +
+          '</button>';
+        }).join('') + '</div>';
+      }
+      html += '<section class="detail-card">' +
+        '<h3 class="detail-title">' + esc(title) + '</h3>' +
+        '<div class="detail-tags">' + badge +
+          (recurring ? '<span class="recurrence-tag">' + ic('repeat', 11) + esc(isRecurringItem(item) ? recurrenceShortLabel(item.recurrence) : '系列') + '</span>' : '') +
+          '<span class="role-tag">' + scopeLabel(item) + '</span>' +
+        '</div>' +
+        '<div class="info-row">' +
+          '<span class="info-icon">' + ic(isEvent ? 'clock' : 'clock', 16) + '</span>' +
+          '<span class="info-copy"><span class="info-label">' + (isEvent ? '时间' : '截止时间') + '</span><span class="info-value">' + esc(timeText) + '</span></span>' +
+        '</div>' +
+        (recurring ? '<div class="info-row"><span class="info-icon">' + ic('repeat', 16) + '</span><span class="info-copy"><span class="info-label">重复规则</span><span class="info-value">' + esc(isRecurringItem(item) ? recurrenceSummary(item.recurrence) : '历史重复日程（已停止重复）') + (currentIndex >= 0 ? ' · 第 ' + (currentIndex + 1) + ' / ' + occurrences.length + ' 次' : '') + '</span></span></div>' : '') +
+        (isEvent ? '<div class="info-row"><span class="info-icon">' + ic('bell', 16) + '</span><span class="info-copy"><span class="info-label">默认提醒</span><span class="info-value">' + esc(reminderLabel(item.defaultReminderMinutes)) + '</span></span></div>' : '') +
+        (place ? '<div class="info-row"><span class="info-icon">' + ic('place', 16) + '</span><span class="info-copy"><span class="info-label">地点</span><span class="info-value">' + esc(place) + '</span></span></div>' : '') +
+        '<div class="info-row"><span class="info-icon">' + ic('user', 16) + '</span><span class="info-copy"><span class="info-label">发布人</span><span class="info-value">' + esc(item.author || '管理员') + '</span></span></div>' +
+        (notes ? '<div class="notes-box">' + esc(notes) + '</div>' : '') +
+        renderDetailAttachments(attachments) +
+      '</section>';
+
+      if (isEvent) {
+        if (manager) html += renderStatusCard(group, item, 'read', occurrenceDate);
+        if (!publisher) {
+          const progress = getItemProgress(group, item, 'read', occurrenceDate);
+          const readByMe = progress.doneNames.indexOf(me) >= 0;
+          html += '<section class="status-card">' +
+            '<h4 class="section-title">我的状态</h4>' +
+            '<div class="status-row"><span class="row-title">' + (recurring ? '本次已读' : '我已读') + '</span><span class="status-state' + (readByMe ? ' ok' : '') + '">' + (readByMe ? '已记录' : '未读') + '</span></div>' +
+          '</section>';
+        }
+        html += renderMyReminderCard(group, item);
+        if (manager) {
+          const dateArg = occurrenceDate ? ', \'' + occurrenceDate + '\'' : '';
+          html += '<div class="detail-actions">' +
+            '<button class="secondary-btn" onclick="openEditItem(' + item.id + dateArg + ')">编辑日程</button>' +
+            '<button class="secondary-btn danger-outline" onclick="openDeleteEvent(' + item.id + dateArg + ')">删除日程</button>' +
+          '</div>';
+        }
+      } else {
+        if (manager) html += renderStatusCard(group, item, 'done');
+        if (!publisher) {
+          const myDone = getItemProgress(group, item, 'done').doneNames.indexOf(me) >= 0;
+          html += '<section class="status-card">' +
+            '<h4 class="section-title">我的状态</h4>' +
+            '<p class="helper" style="margin-top:0;margin-bottom:12px">完成后会立即记录，不需要管理员确认。</p>' +
+            '<button class="' + (myDone ? 'secondary-btn' : 'primary-btn') + '" onclick="toggleTodoDone(' + item.id + ')">' + (myDone ? '取消完成' : '标记已完成') + '</button>' +
+          '</section>';
+        }
+      }
+      return html;
+    }
+
+    function switchOccurrence(kind, id, occurrenceDate) {
+      const page = currentPage();
+      if (!page || page.screen !== 'itemDetail') return;
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === id && entry.kind === kind; });
+      if (!item) return;
+      page.occurrenceDate = occurrenceDate;
+      markItemReadByCurrentMember(group, item, occurrenceDate);
+      clearItemMessages(group.id, kind, id, occurrenceDate);
+      render();
+    }
+
+    function renderMyReminderCard(group, item) {
+      const me = getGroupMe(group);
+      const setting = getMemberReminder(item, me);
+      const options = [
+        { minutes: null, label: '不提醒', action: '\'off\'' },
+        { minutes: 0, label: '准时', action: '0' },
+        { minutes: 10, label: '10 分钟前', action: '10' },
+        { minutes: 30, label: '30 分钟前', action: '30' },
+        { minutes: 60, label: '1 小时前', action: '60' }
+      ];
+      return '<section class="status-card">' +
+        '<div class="card-section-head">' +
+          '<h4 class="section-title">我的提醒</h4>' +
+          (setting.custom ? '<button class="text-link" onclick="restoreDefaultReminder(' + item.id + ')">恢复默认</button>' : '') +
+        '</div>' +
+        '<p class="helper" style="margin-top:0">当前：' + esc(reminderLabel(setting.minutes)) + (setting.custom ? '（已单独设置）' : '（跟随默认）') + '</p>' +
+        '<div class="reminder-grid">' + options.map(function (option) {
+          const active = setting.minutes === option.minutes;
+          return '<button class="reminder-option' + (active ? ' active' : '') + '" onclick="setMyReminder(' + item.id + ', ' + option.action + ')">' + option.label + '</button>';
+        }).join('') + '</div>' +
+        '<p class="helper">只影响你自己的提醒，不会改变其他成员或已读状态。</p>' +
+      '</section>';
+    }
+
+    function setMyReminder(itemId, action) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId && entry.kind === 'event'; });
+      if (!item) return;
+      const me = getGroupMe(group);
+      if (!item.memberReminders || typeof item.memberReminders !== 'object') item.memberReminders = {};
+      item.memberReminders[me] = action === 'off' ? null : normalizeReminderValue(action);
+      render();
+      showToast('我的提醒已设为：' + reminderLabel(item.memberReminders[me]));
+    }
+
+    function restoreDefaultReminder(itemId) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId && entry.kind === 'event'; });
+      if (!item || !item.memberReminders) return;
+      delete item.memberReminders[getGroupMe(group)];
+      render();
+      showToast('已恢复默认提醒：' + reminderLabel(item.defaultReminderMinutes));
+    }
+
+    function renderStatusCard(group, item, type, occurrenceDate) {
+      const isRead = type === 'read';
+      const progress = getItemProgress(group, item, type, occurrenceDate);
+      const done = progress.doneMembers.length;
+      const total = progress.recipients.length;
+      const percent = total ? Math.round((done / total) * 100) : 0;
+      const remindedKey = isRead ? 'remindedReadBy' : 'remindedCompletedBy';
+      const source = progress.source;
+      if (!Array.isArray(source[remindedKey])) source[remindedKey] = [];
+      const reminded = source[remindedKey];
+      const pending = progress.pendingMembers;
+      const canRemind = isItemPublisher(group, item) && pending.length > 0;
+      const pendingReminded = pending.filter(function (member) { return reminded.indexOf(member.name) >= 0; });
+      const allPendingReminded = pending.length > 0 && pendingReminded.length === pending.length;
+      const remindLabel = allPendingReminded
+        ? (isRead ? '再次提醒未读' : '再次提醒未完成')
+        : (isRead ? '提醒未读' : '提醒未完成');
+      let html = '<section class="status-card">' +
+        '<h4 class="section-title">' + (isRead ? '已读情况' : '完成情况') + '</h4>' +
+        '<div class="summary-line"><strong>' + (isRead ? '已读 ' : '已完成 ') + done + ' / ' + total + ' 人</strong><span>' + percent + '%</span></div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:' + percent + '%"></div></div>' +
+        '<div class="status-list">';
+      if (!progress.recipients.length) {
+        html += '<div class="status-empty">暂无接收成员</div>';
+      } else {
+        html += progress.recipients.map(function (member, index) {
+          const ok = progress.doneNames.indexOf(member.name) >= 0;
+          const wasReminded = !ok && reminded.indexOf(member.name) >= 0;
+          const stateText = ok
+            ? (isRead ? '已读' : '已完成')
+            : (wasReminded ? (isRead ? '未读 · 已提醒' : '待完成 · 已提醒') : (isRead ? '未读' : '待完成'));
+          const stateClass = ok ? ' ok' : (wasReminded ? ' reminded' : '');
+          return '<div class="status-row">' +
+            avatarHtml(member.name, index, 'small') +
+            '<span class="row-body"><span class="row-title">' + esc(member.name) + '</span></span>' +
+            '<span class="status-state' + stateClass + '">' + stateText + '</span>' +
+          '</div>';
+        }).join('');
+      }
+      html += '</div>';
+      if (canRemind) {
+        const remindCall = 'remindItem(' + item.id + ', \'' + type + '\'' + (occurrenceDate ? ', \'' + occurrenceDate + '\'' : '') + ')';
+        html += '<button class="secondary-btn button-gap" onclick="' + remindCall + '">' + remindLabel + '（' + pending.length + '）</button>';
+        html += pendingReminded.length
+          ? '<p class="helper" style="margin:10px 2px 0">已提醒 ' + pendingReminded.length + ' 位成员，对方会收到对应消息。</p>'
+          : '<p class="helper" style="margin:10px 2px 0">发送后，未' + (isRead ? '读' : '完成') + '的成员会收到一条提醒消息。</p>';
+      }
+      html += '</section>';
+      return html;
+    }
+
+    function remindItem(itemId, type, occurrenceDate) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId; });
+      if (!item) return;
+      if (!isItemPublisher(group, item)) {
+        showToast('仅发布人可提醒');
+        return;
+      }
+      const progress = getItemProgress(group, item, type, occurrenceDate);
+      if (!progress.pendingMembers.length) {
+        showToast(type === 'read' ? '所有成员都已读' : '所有成员都已完成');
+        return;
+      }
+      const key = type === 'read' ? 'remindedReadBy' : 'remindedCompletedBy';
+      const source = progress.source;
+      if (!Array.isArray(source[key])) source[key] = [];
+      progress.pendingMembers.forEach(function (member) {
+        if (source[key].indexOf(member.name) < 0) source[key].push(member.name);
+      });
+      render();
+      showToast('已提醒 ' + progress.pendingMembers.length + ' 位成员，对方会收到消息提醒');
+    }
+
+    function toggleTodoDone(itemId) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId && entry.kind === 'todo'; });
+      if (!item || isItemPublisher(group, item)) return;
+      const me = getGroupMe(group);
+      if (!Array.isArray(item.completedBy)) item.completedBy = [];
+      const index = item.completedBy.indexOf(me);
+      const completed = index < 0;
+      if (completed) item.completedBy.push(me);
+      else item.completedBy.splice(index, 1);
+      clearItemMessages(group.id, 'todo', itemId);
+      render();
+      showToast(completed ? '已标记完成' : '已恢复为待处理');
+    }
+
+    function openPublish(kind) {
+      state.publish = defaultPublish(kind || 'event');
+      push('publish');
+    }
+
+    function openEditItem(itemId, occurrenceDate) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId && entry.kind === 'event'; });
+      if (!item) return;
+      const occurrences = getItemOccurrences(item);
+      const occurrence = occurrences.length
+        ? (occurrenceDate ? getOccurrenceByDate(item, occurrenceDate) : getDefaultOccurrence(item))
+        : null;
+      const draft = defaultPublish('event');
+      draft.mode = 'edit';
+      draft.editId = item.id;
+      draft.occurrenceDate = occurrence ? occurrence.date : null;
+      draft.title = occurrence ? getOccurrenceValue(item, occurrence, 'title') : item.title;
+      draft.start = (occurrence ? getOccurrenceValue(item, occurrence, 'start') : item.start) || draft.start;
+      draft.end = (occurrence ? getOccurrenceValue(item, occurrence, 'end') : item.end) || draft.end;
+      draft.place = occurrence ? getOccurrenceValue(item, occurrence, 'place') : (item.place || '');
+      draft.notes = occurrence ? getOccurrenceValue(item, occurrence, 'notes') : (item.notes || '');
+      draft.reminder = item.defaultReminderMinutes == null ? '' : String(item.defaultReminderMinutes);
+      draft.recurrence = cloneRecurrence(item.recurrence || defaultRecurrence());
+      draft.scope = item.scope || 'all';
+      draft.memberIds = Array.isArray(item.memberIndices) ? item.memberIndices.slice() : [];
+      draft.attachments = cloneAttachments(item.attachments || []);
+      draft.recurrenceScope = occurrences.length > 1 ? 'occurrence' : 'series';
+      state.publish = draft;
+      push('publish');
+    }
+
+    function openDeleteEvent(itemId, occurrenceDate) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === itemId && entry.kind === 'event'; });
+      if (!item) return;
+      const occurrence = occurrenceDate ? getOccurrenceByDate(item, occurrenceDate) : getDefaultOccurrence(item);
+      push('deleteEvent', { id: itemId, occurrenceDate: occurrence ? occurrence.date : null });
+    }
+
+    function setPublishKind(kind) {
+      if (state.publish.kind === kind) return;
+      state.publish.kind = kind;
+      state.publish.error = '';
+      render();
+    }
+
+    function onPublishInput(key, value) {
+      state.publish[key] = value;
+      state.publish.error = '';
+      clearInlineError('publishTitle', 'publishError');
+    }
+
+    function setPublishReminder(value) {
+      state.publish.reminder = value;
+      state.publish.error = '';
+      render();
+    }
+
+    function setPublishScope(scope) {
+      state.publish.scope = scope;
+      state.publish.error = '';
+      render();
+    }
+
+    function setEditRecurrenceScope(scope) {
+      const publish = state.publish;
+      const previous = publish.recurrenceScope;
+      publish.recurrenceScope = scope;
+      publish.error = '';
+      const group = currentGroup();
+      const item = publish.editId != null
+        ? group.items.find(function (entry) { return entry.id === publish.editId && entry.kind === 'event'; })
+        : null;
+      if (item) {
+        const occurrences = getItemOccurrences(item);
+        const occurrence = occurrences.length
+          ? (publish.occurrenceDate ? getOccurrenceByDate(item, publish.occurrenceDate) : getDefaultOccurrence(item))
+          : null;
+        if (scope === 'series') {
+          publish.title = item.title;
+          publish.start = item.start || publish.start;
+          publish.end = item.end || publish.end;
+          publish.place = item.place || '';
+          publish.notes = item.notes || '';
+          publish.reminder = item.defaultReminderMinutes == null ? '' : String(item.defaultReminderMinutes);
+          publish.recurrence = cloneRecurrence(item.recurrence || defaultRecurrence());
+          publish.scope = item.scope || 'all';
+          publish.memberIds = Array.isArray(item.memberIndices) ? item.memberIndices.slice() : [];
+        } else if (previous === 'series' && occurrence) {
+          publish.title = getOccurrenceValue(item, occurrence, 'title');
+          publish.start = getOccurrenceValue(item, occurrence, 'start') || publish.start;
+          publish.end = getOccurrenceValue(item, occurrence, 'end') || publish.end;
+          publish.place = getOccurrenceValue(item, occurrence, 'place');
+          publish.notes = getOccurrenceValue(item, occurrence, 'notes');
+          publish.reminder = item.defaultReminderMinutes == null ? '' : String(item.defaultReminderMinutes);
+          publish.recurrence = cloneRecurrence(item.recurrence || defaultRecurrence());
+          publish.scope = item.scope || 'all';
+          publish.memberIds = Array.isArray(item.memberIndices) ? item.memberIndices.slice() : [];
+        }
+      }
+      render();
+    }
+
+    function setPublishRecurrenceEnabled(enabled) {
+      if (!state.publish.recurrence) state.publish.recurrence = defaultRecurrence();
+      state.publish.recurrence.enabled = !!enabled;
+      state.publish.error = '';
+      render();
+    }
+
+    function onPublishRecurrenceInput(key, value) {
+      if (!state.publish.recurrence) state.publish.recurrence = defaultRecurrence();
+      state.publish.recurrence[key] = value;
+      state.publish.error = '';
+      clearInlineError('publishTitle', 'publishError');
+    }
+
+    function setPublishRecurrenceUnit(unit) {
+      if (!state.publish.recurrence) state.publish.recurrence = defaultRecurrence();
+      state.publish.recurrence.unit = unit;
+      state.publish.error = '';
+      render();
+    }
+
+    function setPublishRecurrenceEndType(endType) {
+      if (!state.publish.recurrence) state.publish.recurrence = defaultRecurrence();
+      state.publish.recurrence.endType = endType === 'date' ? 'date' : 'count';
+      state.publish.error = '';
+      render();
+    }
+
+    function validatePublishRecurrence(publish) {
+      const recurrence = normalizeRecurrence(publish.recurrence);
+      if (!recurrence.enabled) return '';
+      if (!publish.start) return '重复日程需要填写开始时间';
+      const rawInterval = Number(publish.recurrence && publish.recurrence.interval);
+      if (!isFinite(rawInterval) || rawInterval < 1 || rawInterval > 99) return '重复间隔需在 1–99 之间';
+      if (recurrence.endType === 'count') {
+        const rawCount = Number(publish.recurrence && publish.recurrence.count);
+        if (!isFinite(rawCount) || rawCount < 1 || rawCount > 100) return '重复次数需在 1–100 之间';
+      } else {
+        if (!recurrence.endDate) return '请选择结束日期';
+        if (recurrence.endDate < publish.start.slice(0, 10)) return '结束日期不能早于开始日期';
+      }
+      return '';
+    }
+
+    function renderAttachmentField(publish) {
+      const attachments = Array.isArray(publish.attachments) ? publish.attachments : [];
+      const rows = attachments.map(function (item) {
+        return '<div class="attachment-row">' +
+          '<span class="attachment-icon">' + ic(attachmentIcon(item), 17) + '</span>' +
+          '<span class="attachment-copy">' +
+            '<span class="attachment-name">' + esc(item.name) + '</span>' +
+            '<span class="attachment-size">' + esc(formatFileSize(item.size)) + '</span>' +
+          '</span>' +
+          '<button type="button" class="attachment-remove" onclick="removePublishAttachment(\'' + esc(item.id) + '\')" aria-label="移除附件 ' + esc(item.name) + '">' + ic('close', 16) + '</button>' +
+        '</div>';
+      }).join('');
+      return '<div class="attachment-section">' +
+        '<div class="attachment-head">' +
+          '<span class="attachment-title">附件</span>' +
+          '<label class="attachment-add" for="publishAttachmentInput">' + ic('plus', 15) + '<span>添加</span></label>' +
+        '</div>' +
+        '<input id="publishAttachmentInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,image/jpeg,image/png,image/webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" style="display:none" onchange="onPublishAttachmentSelected(this)">' +
+        '<p class="attachment-hint">最多 ' + ATTACHMENT_MAX_COUNT + ' 个，单个不超过 15MB，总计不超过 50MB</p>' +
+        (publish.attachmentError ? '<p class="attachment-error">' + esc(publish.attachmentError) + '</p>' : '') +
+        (rows ? '<div class="attachment-rows">' + rows + '</div>' : '') +
+      '</div>';
+    }
+
+    function onPublishAttachmentSelected(input) {
+      if (!input || !input.files || !input.files.length) return;
+      const publish = state.publish;
+      if (!publish) return;
+      if (!Array.isArray(publish.attachments)) publish.attachments = [];
+      const files = Array.prototype.slice.call(input.files);
+      const issues = [];
+      let added = 0;
+      let usedBytes = totalAttachmentBytes(publish.attachments);
+
+      files.forEach(function (file) {
+        const mime = normalizeAttachmentMime(file.type, file.name);
+        const size = Math.max(0, Math.floor(Number(file.size) || 0));
+        if (!mime) {
+          if (issues.indexOf('仅支持 JPG/PNG/WebP、PDF、Word、Excel、PPT、TXT 文件') < 0) issues.push('仅支持 JPG/PNG/WebP、PDF、Word、Excel、PPT、TXT 文件');
+          return;
+        }
+        if (publish.attachments.length >= ATTACHMENT_MAX_COUNT) {
+          if (issues.indexOf('最多添加 ' + ATTACHMENT_MAX_COUNT + ' 个附件') < 0) issues.push('最多添加 ' + ATTACHMENT_MAX_COUNT + ' 个附件');
+          return;
+        }
+        if (size > ATTACHMENT_MAX_BYTES) {
+          if (issues.indexOf('单个附件不能超过 15MB') < 0) issues.push('单个附件不能超过 15MB');
+          return;
+        }
+        if (usedBytes + size > GROUP_ATTACHMENT_MAX_TOTAL_BYTES) {
+          if (issues.indexOf('附件总大小不能超过 50MB') < 0) issues.push('附件总大小不能超过 50MB');
+          return;
+        }
+        attachmentSequence += 1;
+        publish.attachments.push({
+          id: 'att-local-' + Date.now() + '-' + attachmentSequence,
+          name: file.name || ('附件-' + attachmentSequence),
+          size: size,
+          mime: mime
+        });
+        usedBytes += size;
+        added += 1;
+      });
+
+      publish.attachmentError = issues.length ? issues.join('；') : '';
+      render();
+      if (added > 0) showToast('已添加 ' + added + ' 个附件');
+      else if (issues.length) showToast(issues[0]);
+    }
+
+    function removePublishAttachment(id) {
+      const publish = state.publish;
+      if (!publish || !Array.isArray(publish.attachments)) return;
+      publish.attachments = publish.attachments.filter(function (item) { return item.id !== id; });
+      publish.attachmentError = '';
+      render();
+      showToast('已移除附件');
+    }
+
+    function publishPage() {
+      const group = currentGroup();
+      if (!isManager(group)) {
+        return subHead('发布内容') + '<div class="empty-card"><strong>仅群主和管理员可发布</strong>你可以在群内查看日程和待办。</div>';
+      }
+      const publish = state.publish;
+      const isEvent = publish.kind === 'event';
+      const editing = publish.mode === 'edit' && publish.editId != null;
+      const original = editing ? group.items.find(function (entry) { return entry.id === publish.editId && entry.kind === 'event'; }) : null;
+      const originalRecurring = !!(original && getItemOccurrences(original).length > 1);
+      const occurrenceOnly = editing && originalRecurring && publish.recurrenceScope === 'occurrence';
+      const selectedCount = publish.memberIds.length;
+      const recurrence = publish.recurrence || defaultRecurrence();
+      const headTitle = editing
+        ? (isEvent ? '编辑群日程' : '编辑群待办')
+        : (isEvent ? '发布群日程' : '发布群待办');
+      let html = formHead(headTitle);
+      if (editing && originalRecurring) {
+        html += '<div class="field" style="margin-bottom:16px">' +
+          '<span class="field-label">修改范围</span>' +
+          '<div class="choice-row">' +
+            '<button type="button" class="choice-chip' + (publish.recurrenceScope === 'occurrence' ? ' active' : '') + '" onclick="setEditRecurrenceScope(\'occurrence\')">仅本次</button>' +
+            '<button type="button" class="choice-chip' + (publish.recurrenceScope === 'future' ? ' active' : '') + '" onclick="setEditRecurrenceScope(\'future\')">本次及以后</button>' +
+            '<button type="button" class="choice-chip' + (publish.recurrenceScope === 'series' ? ' active' : '') + '" onclick="setEditRecurrenceScope(\'series\')">整个系列</button>' +
+          '</div>' +
+        '</div>';
+      }
+      if (!editing) {
+        html += '<div class="choice-row" style="margin-bottom:16px">' +
+          '<button type="button" class="choice-chip' + (isEvent ? ' active' : '') + '" onclick="setPublishKind(\'event\')">日程</button>' +
+          '<button type="button" class="choice-chip' + (!isEvent ? ' active' : '') + '" onclick="setPublishKind(\'todo\')">待办</button>' +
+        '</div>';
+      }
+      html += '<div class="form-card">' +
+        '<div class="field">' +
+          '<label class="field-label" for="publishTitle">' + (isEvent ? '日程名称' : '待办名称') + ' <span class="required">*</span></label>' +
+          '<input id="publishTitle" class="form-input' + (publish.error && !publish.title.trim() ? ' invalid' : '') + '" value="' + esc(publish.title) + '" placeholder="' + (isEvent ? '请输入日程名称' : '请输入待办名称') + '" oninput="onPublishInput(\'title\', this.value)">' +
+        '</div>';
+      if (isEvent) {
+        html += '<div class="field"><label class="field-label" for="publishStart">开始时间</label><input id="publishStart" class="form-input" type="datetime-local" value="' + esc(publish.start) + '" oninput="onPublishInput(\'start\', this.value)"></div>' +
+          '<div class="field"><label class="field-label" for="publishEnd">结束时间</label><input id="publishEnd" class="form-input" type="datetime-local" value="' + esc(publish.end) + '" oninput="onPublishInput(\'end\', this.value)"></div>' +
+          '<div class="field"><label class="field-label" for="publishPlace">地点</label><input id="publishPlace" class="form-input" value="' + esc(publish.place) + '" placeholder="选填" oninput="onPublishInput(\'place\', this.value)"></div>' +
+          '<div class="field"><label class="field-label" for="publishNotes">备注</label><textarea id="publishNotes" class="form-textarea" placeholder="选填" oninput="onPublishInput(\'notes\', this.value)">' + esc(publish.notes || '') + '</textarea></div>';
+        if (!occurrenceOnly) {
+          const units = [
+            { value: 'day', label: '天' },
+            { value: 'week', label: '周' },
+            { value: 'month', label: '月' },
+            { value: 'year', label: '年' }
+          ];
+          html += '<div class="field switch-row">' +
+            '<div>' +
+              '<span class="field-label">重复日程</span>' +
+              '<p class="helper">' + esc(recurrence.enabled ? recurrenceSummary(recurrence) : '不重复') + '</p>' +
+            '</div>' +
+            '<label class="switch"><input type="checkbox" ' + (recurrence.enabled ? 'checked' : '') + ' onchange="setPublishRecurrenceEnabled(this.checked)"><span class="switch-track"></span></label>' +
+          '</div>';
+          if (recurrence.enabled) {
+            html += '<div class="repeat-box">' +
+              '<div class="repeat-line">' +
+                '<span class="repeat-caption">每隔</span>' +
+                '<input id="publishInterval" class="form-input repeat-number" type="number" min="1" max="99" value="' + esc(recurrence.interval) + '" aria-label="重复间隔" oninput="onPublishRecurrenceInput(\'interval\', this.value)">' +
+                '<div class="repeat-chips">' +
+                  units.map(function (unit) {
+                    return '<button type="button" class="choice-chip' + (recurrence.unit === unit.value ? ' active' : '') + '" onclick="setPublishRecurrenceUnit(\'' + unit.value + '\')">' + unit.label + '</button>';
+                  }).join('') +
+                '</div>' +
+              '</div>' +
+              '<div class="repeat-line">' +
+                '<span class="repeat-caption">结束条件</span>' +
+                '<div class="repeat-chips">' +
+                  '<button type="button" class="choice-chip' + (recurrence.endType !== 'date' ? ' active' : '') + '" onclick="setPublishRecurrenceEndType(\'count\')">指定次数</button>' +
+                  '<button type="button" class="choice-chip' + (recurrence.endType === 'date' ? ' active' : '') + '" onclick="setPublishRecurrenceEndType(\'date\')">指定日期</button>' +
+                '</div>' +
+              '</div>';
+            if (recurrence.endType === 'date') {
+              html += '<input id="publishEndDate" class="form-input" type="date" value="' + esc(recurrence.endDate || '') + '" aria-label="结束日期" oninput="onPublishRecurrenceInput(\'endDate\', this.value)">';
+            } else {
+              html += '<div class="repeat-line">' +
+                '<span class="repeat-caption">共</span>' +
+                '<div class="repeat-inline">' +
+                  '<input id="publishCount" class="form-input repeat-number" type="number" min="1" max="100" value="' + esc(recurrence.count) + '" aria-label="重复次数" oninput="onPublishRecurrenceInput(\'count\', this.value)">' +
+                  '<span class="repeat-suffix">次</span>' +
+                '</div>' +
+              '</div>';
+            }
+            html += '</div>';
+          }
+
+          const reminderValue = publish.reminder == null ? '' : String(publish.reminder);
+          const reminderOptions = [
+            { value: '', label: '不提醒' },
+            { value: '0', label: '准时' },
+            { value: '10', label: '10 分钟前' },
+            { value: '30', label: '30 分钟前' },
+            { value: '60', label: '1 小时前' }
+          ];
+          html += '<div class="field">' +
+            '<span class="field-label">默认提醒</span>' +
+            '<div class="choice-row">' +
+              reminderOptions.map(function (option) {
+                return '<button type="button" class="choice-chip' + (reminderValue === option.value ? ' active' : '') + '" onclick="setPublishReminder(\'' + option.value + '\')">' + option.label + '</button>';
+              }).join('') +
+            '</div>' +
+          '</div>';
+        }
+      } else {
+        html += '<div class="field"><label class="field-label" for="publishDue">截止时间</label><input id="publishDue" class="form-input" type="datetime-local" value="' + esc(publish.due) + '" oninput="onPublishInput(\'due\', this.value)"></div>' +
+          '<div class="field"><label class="field-label" for="publishNotes">备注</label><textarea id="publishNotes" class="form-textarea" placeholder="选填" oninput="onPublishInput(\'notes\', this.value)">' + esc(publish.notes || '') + '</textarea></div>';
+      }
+      if (!occurrenceOnly) {
+        html += '<div class="field">' +
+          '<span class="field-label">可见范围</span>' +
+          '<div class="choice-row">' +
+            '<button type="button" class="choice-chip' + (publish.scope === 'all' ? ' active' : '') + '" onclick="setPublishScope(\'all\')">全部成员</button>' +
+            '<button type="button" class="choice-chip' + (publish.scope === 'partial' ? ' active' : '') + '" onclick="setPublishScope(\'partial\')">指定成员</button>' +
+          '</div>' +
+          (publish.scope === 'partial' ? '<button class="select-row compact" onclick="push(\'memberPicker\')"><span class="select-value">' + (selectedCount ? '已选 ' + selectedCount + ' 人' : '选择成员') + '</span>' + ic('arrow', 18) + '</button>' : '') +
+        '</div>';
+      }
+      html += renderAttachmentField(publish);
+      html += (publish.error ? '<div class="inline-error" id="publishError">' + esc(publish.error) + '</div>' : '<div class="inline-error" id="publishError" style="display:none"></div>') +
+      '</div>';
+      return html;
+    }
+
+    function memberPickerPage() {
+      const group = currentGroup();
+      const selected = state.publish.memberIds;
+      const me = getGroupMe(group);
+      let html = subHead('选择成员');
+      html += '<div class="list-card">' + group.members.map(function (member, index) {
+        if (member.name === me) return '';
+        const checked = selected.indexOf(index) >= 0;
+        return '<label class="member-row clickable" style="cursor:pointer">' +
+          avatarHtml(member.name, index, 'small') +
+          '<span class="row-body"><span class="row-title">' + esc(member.name) + '</span><span class="row-meta">' + roleLabel(member.role) + '</span></span>' +
+          '<input type="checkbox" style="width:20px;height:20px;accent-color:#222" ' + (checked ? 'checked' : '') + ' onchange="togglePickerMember(' + index + ', this.checked)">' +
+        '</label>';
+      }).join('') + '</div>';
+      html += '<button id="pickerConfirm" class="primary-btn button-gap" ' + (selected.length ? '' : 'disabled') + ' onclick="confirmMemberPicker()">' + (selected.length ? '确定（已选 ' + selected.length + ' 人）' : '确定') + '</button>';
+      return html;
+    }
+
+    function togglePickerMember(index, checked) {
+      const selected = state.publish.memberIds;
+      if (checked) {
+        if (selected.indexOf(index) < 0) selected.push(index);
+      } else {
+        state.publish.memberIds = selected.filter(function (value) { return value !== index; });
+      }
+      const button = document.getElementById('pickerConfirm');
+      const count = state.publish.memberIds.length;
+      if (button) {
+        button.disabled = !count;
+        button.textContent = count ? '确定（已选 ' + count + ' 人）' : '确定';
+      }
+    }
+
+    function confirmMemberPicker() {
+      if (!state.publish.memberIds.length) return;
+      goBack();
+    }
+
+    function formatDateTime(value) {
+      if (!value) return '';
+      const parts = value.split('T');
+      if (parts.length !== 2) return value;
+      const dateParts = parts[0].split('-');
+      if (dateParts.length !== 3) return value;
+      const date = new Date(Number(dateParts[0]), Number(dateParts[1]) - 1, Number(dateParts[2]), Number(parts[1].slice(0, 2)), Number(parts[1].slice(3, 5)));
+      const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      return (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + weekdays[date.getDay()] + ' ' + parts[1].slice(0, 5);
+    }
+
+    function formatRange(start, end) {
+      if (start && end) {
+        const sameDay = start.slice(0, 10) === end.slice(0, 10);
+        return formatDateTime(start) + ' — ' + (sameDay ? end.slice(11, 16) : formatDateTime(end));
+      }
+      if (start) return '开始 ' + formatDateTime(start);
+      if (end) return '结束 ' + formatDateTime(end);
+      return '';
+    }
+
+    function deleteEventPage(page) {
+      const group = currentGroup();
+      const item = group.items.find(function (entry) { return entry.id === page.id && entry.kind === 'event'; });
+      if (!item) {
+        return subHead('删除日程') + '<div class="empty-card">日程不存在或已被删除。</div>';
+      }
+      const occurrences = getItemOccurrences(item);
+      const recurring = occurrences.length > 1;
+      const occurrence = page.occurrenceDate ? getOccurrenceByDate(item, page.occurrenceDate) : getDefaultOccurrence(item);
+      const occurrenceDate = occurrence ? occurrence.date : '';
+      const title = occurrence ? getOccurrenceValue(item, occurrence, 'title') : item.title;
+      const timeText = occurrence ? getOccurrenceRange(item, occurrence) : item.time;
+      let html = subHead('删除日程') +
+        '<section class="detail-card">' +
+          '<h3 class="detail-title">' + esc(title) + '</h3>' +
+          '<div class="info-row"><span class="info-icon">' + ic('clock', 16) + '</span><span class="info-copy"><span class="info-label">时间</span><span class="info-value">' + esc(timeText) + '</span></span></div>' +
+        '</section>';
+      if (recurring) {
+        const options = [
+          { value: 'occurrence', icon: 'calendar', label: '仅删除本次', desc: '其他日期不受影响，已读记录照常保留' },
+          { value: 'future', icon: 'repeat', label: '删除本次及以后', desc: '保留此前日程与已读记录' },
+          { value: 'series', icon: 'close', label: '删除整个系列', desc: '历史与未来日程一并删除' }
+        ];
+        html += '<div class="section-label">选择删除范围</div><div class="list-card">' + options.map(function (option) {
+          const action = 'deleteItemWithScope(' + item.id + ', \'' + occurrenceDate + '\', \'' + option.value + '\')';
+          return '<button class="manage-row" onclick="' + action + '">' +
+            '<span class="manage-icon">' + ic(option.icon, 17) + '</span>' +
+            '<span class="delete-scope-copy"><span class="row-title">' + option.label + '</span><span class="row-meta">' + option.desc + '</span></span>' +
+            '<span class="row-tail">' + ic('arrow', 18) + '</span>' +
+          '</button>';
+        }).join('') + '</div><p class="helper">删除后不可恢复。</p>';
+      } else {
+        html += '<section class="status-card">' +
+          '<p class="helper" style="margin-top:0">删除后，接收成员将无法再查看该日程，且不可恢复。</p>' +
+          '<button class="danger-btn button-gap" onclick="deleteItemWithScope(' + item.id + ', \'' + occurrenceDate + '\', \'series\')">确认删除日程</button>' +
+        '</section>';
+      }
+      return html;
+    }
+
+    function submitPublish() {
+      const group = currentGroup();
+      const publish = state.publish;
+      const title = publish.title.trim();
+      if (!title) {
+        publish.error = '请输入标题';
+        render();
+        const input = document.getElementById('publishTitle');
+        if (input) input.focus();
+        return;
+      }
+      const isEvent = publish.kind === 'event';
+      const editing = publish.mode === 'edit' && publish.editId != null;
+      const original = editing
+        ? group.items.find(function (entry) { return entry.id === publish.editId && entry.kind === 'event'; })
+        : null;
+      if (editing && !original) {
+        publish.error = '日程不存在或已被删除';
+        render();
+        return;
+      }
+      const originalOccurrences = original && isEvent ? getItemOccurrences(original) : [];
+      const originalRecurring = !!(original && originalOccurrences.length > 1);
+      const editScope = originalRecurring ? (publish.recurrenceScope || 'occurrence') : 'series';
+      const occurrenceOnly = editing && originalRecurring && editScope === 'occurrence';
+      if (!occurrenceOnly && publish.scope === 'partial' && !publish.memberIds.length) {
+        publish.error = '请选择至少一位成员';
+        render();
+        return;
+      }
+      if (isEvent && !publish.start && !publish.end) {
+        publish.error = '请至少填写开始时间或结束时间';
+        render();
+        return;
+      }
+      if (!isEvent && !publish.due) {
+        publish.error = '请选择截止时间';
+        render();
+        return;
+      }
+      if (isEvent && !occurrenceOnly) {
+        const recurrenceError = validatePublishRecurrence(publish);
+        if (recurrenceError) {
+          publish.error = recurrenceError;
+          render();
+          return;
+        }
+      }
+      const recurrence = isEvent ? normalizeRecurrence(publish.recurrence) : defaultRecurrence();
+      recurrence.endedEarly = false;
+      const notes = (publish.notes || '').trim();
+      const place = isEvent ? (publish.place || '').trim() : '';
+      const reminderMinutes = isEvent ? normalizeReminderValue(publish.reminder) : null;
+      const scope = occurrenceOnly ? (original.scope || 'all') : publish.scope;
+      const memberIndices = occurrenceOnly
+        ? (Array.isArray(original.memberIndices) ? original.memberIndices.slice() : null)
+        : (publish.scope === 'partial' ? publish.memberIds.slice() : null);
+      const attachments = cloneAttachments(publish.attachments || []);
+
+      if (editing && original) {
+        const selectedOccurrence = publish.occurrenceDate
+          ? getOccurrenceByDate(original, publish.occurrenceDate)
+          : (originalRecurring ? getDefaultOccurrence(original) : null);
+        if (occurrenceOnly && selectedOccurrence) {
+          selectedOccurrence.title = title;
+          selectedOccurrence.start = publish.start;
+          selectedOccurrence.end = publish.end;
+          selectedOccurrence.date = publish.start ? publish.start.slice(0, 10) : selectedOccurrence.date;
+          selectedOccurrence.place = place;
+          selectedOccurrence.notes = notes;
+          selectedOccurrence.readBy = [];
+          selectedOccurrence.remindedReadBy = [];
+          original.attachments = attachments;
+          original.occurrences = getItemOccurrences(original);
+          goBack();
+          showToast('已保存本次修改，本次已读记录已重置');
+          return;
+        }
+
+        if (originalRecurring && editScope === 'future') {
+          const sorted = getItemOccurrences(original);
+          const selectedIndex = selectedOccurrence
+            ? sorted.findIndex(function (entry) { return entry.date === selectedOccurrence.date; })
+            : 0;
+          const cutIndex = selectedIndex >= 0 ? selectedIndex : 0;
+          const before = sorted.slice(0, cutIndex);
+          before.forEach(function (previousOccurrence) {
+            if (!Object.prototype.hasOwnProperty.call(previousOccurrence, 'title')) previousOccurrence.title = original.title;
+            if (!Object.prototype.hasOwnProperty.call(previousOccurrence, 'place')) previousOccurrence.place = original.place || '';
+            if (!Object.prototype.hasOwnProperty.call(previousOccurrence, 'notes')) previousOccurrence.notes = original.notes || '';
+          });
+          const regenerated = publish.start ? buildOccurrenceList(publish.start, publish.end, recurrence) : [];
+          if (recurrence.enabled && !regenerated.length) {
+            publish.error = '重复规则未生成任何日程，请检查结束日期';
+            render();
+            return;
+          }
+          original.title = title;
+          original.end = publish.end;
+          original.place = place;
+          original.notes = notes;
+          original.recurrence = recurrence;
+          original.defaultReminderMinutes = reminderMinutes;
+          original.scope = scope;
+          original.memberIndices = memberIndices;
+          original.attachments = attachments;
+          original.occurrences = before.concat(regenerated);
+          original.time = recurrence.enabled ? recurrenceSummary(recurrence) : formatRange(publish.start, publish.end);
+          goBack();
+          showToast('已保存本次及以后修改，此前日程和已读记录已保留');
+          return;
+        }
+
+        const regenerated = publish.start ? buildOccurrenceList(publish.start, publish.end, recurrence) : [];
+        if (recurrence.enabled && !regenerated.length) {
+          publish.error = '重复规则未生成任何日程，请检查结束日期';
+          render();
+          return;
+        }
+        original.title = title;
+        original.start = publish.start;
+        original.end = publish.end;
+        original.place = place;
+        original.notes = notes;
+        original.recurrence = recurrence;
+        original.defaultReminderMinutes = reminderMinutes;
+        original.scope = scope;
+        original.memberIndices = memberIndices;
+        original.attachments = attachments;
+        original.occurrences = regenerated;
+        original.readBy = [];
+        original.remindedReadBy = [];
+        original.time = recurrence.enabled ? recurrenceSummary(recurrence) : formatRange(publish.start, publish.end);
+        goBack();
+        showToast(originalRecurring ? '已保存整个系列修改，历史日程已同步更新' : '日程已更新');
+        return;
+      }
+
+      const occurrences = isEvent && publish.start ? buildOccurrenceList(publish.start, publish.end, recurrence) : [];
+      if (isEvent && recurrence.enabled && !occurrences.length) {
+        publish.error = '重复规则未生成任何日程，请检查结束日期';
+        render();
+        return;
+      }
+      const nextId = group.items.reduce(function (max, item) { return Math.max(max, item.id); }, 0) + 1;
+      const item = {
+        id: nextId,
+        kind: publish.kind,
+        title: title,
+        scope: scope,
+        time: isEvent
+          ? (recurrence.enabled ? recurrenceSummary(recurrence) : formatRange(publish.start, publish.end))
+          : formatDateTime(publish.due) + ' 截止',
+        start: isEvent ? publish.start : '',
+        end: isEvent ? publish.end : '',
+        due: isEvent ? '' : publish.due,
+        place: place,
+        notes: notes,
+        attachments: attachments,
+        author: getGroupMe(group),
+        memberIndices: memberIndices,
+        defaultReminderMinutes: reminderMinutes,
+        memberReminders: {},
+        recurrence: isEvent ? recurrence : null,
+        occurrences: occurrences,
+        readBy: [],
+        completedBy: [],
+        remindedReadBy: [],
+        remindedCompletedBy: []
+      };
+      group.items.unshift(item);
+      state.groupTab = publish.kind;
+      goBack();
+      showToast(isEvent && recurrence.enabled ? '已发布重复日程' : ('已发布' + (isEvent ? '日程' : '待办')));
+    }
+
+    function deleteItemWithScope(itemId, occurrenceDate, scope) {
+      const group = currentGroup();
+      const itemIndex = group.items.findIndex(function (entry) { return entry.id === itemId; });
+      if (itemIndex < 0) return;
+      const item = group.items[itemIndex];
+      const occurrences = getItemOccurrences(item);
+      let message = '已删除日程';
+      if (item.kind === 'event' && occurrences.length) {
+        if (scope === 'occurrence') {
+          item.occurrences = occurrences.filter(function (entry) { return entry.date !== occurrenceDate; });
+          clearItemMessages(group.id, item.kind, item.id, occurrenceDate);
+          if (!item.occurrences.length) {
+            group.items.splice(itemIndex, 1);
+            clearItemMessages(group.id, item.kind, item.id);
+          }
+          message = '已删除本次日程，其余日期不变';
+        } else if (scope === 'future') {
+          const cutIndex = occurrences.findIndex(function (entry) { return entry.date === occurrenceDate; });
+          if (cutIndex >= 0) {
+            item.occurrences = occurrences.slice(0, cutIndex);
+            clearItemMessagesAfter(group.id, item.kind, item.id, occurrenceDate);
+            if (!item.occurrences.length) {
+              group.items.splice(itemIndex, 1);
+              clearItemMessages(group.id, item.kind, item.id);
+            } else {
+              item.recurrence = Object.assign({}, normalizeRecurrence(item.recurrence), { endedEarly: true });
+              message = '已删除本次及以后日程，此前日程和已读记录已保留';
+            }
+          }
+        } else {
+          group.items.splice(itemIndex, 1);
+          clearItemMessages(group.id, item.kind, item.id);
+          message = '已删除整个日程系列';
+        }
+      } else {
+        group.items.splice(itemIndex, 1);
+        clearItemMessages(group.id, item.kind, item.id);
+      }
+      stack = [{ screen: 'groups' }, { screen: 'groupDetail' }];
+      render();
+      showToast(message);
+    }
+
+    function managePage() {
+      const group = currentGroup();
+      const manager = isManager(group);
+      const requestCount = state.requests.filter(function (request) { return request.groupId === group.id; }).length;
+      let html = subHead('群组管理');
+      html += '<div class="profile-card">' +
+        avatarHtml(group.name, group.id) +
+        '<div class="row-body">' +
+          '<div class="row-title">' + esc(group.name) + '</div>' +
+          '<div class="row-meta">' + group.members.length + ' 位成员 · ' + roleLabel(group.role) + '</div>' +
+        '</div>' +
+      '</div>';
+      html += '<div class="section-label">群组</div><div class="list-card">';
+      html += manageRow('info', '群信息', 'openGroupInfo()');
+      html += manageRow('megaphone', '群公告', 'openAnnouncement()');
+      if (manager) {
+        html += manageRow('request', '入群申请', 'push(\'requests\')', requestCount);
+        html += manageRow('members', '成员管理', 'push(\'members\')');
+        html += manageRow('link', '邀请成员', 'push(\'invite\')');
+      }
+      html += '</div>';
+      html += '<div class="section-label">通知</div><div class="list-card">' +
+        manageRow('sliders', '消息通知', 'push(\'notifications\')') +
+      '</div>';
+      html += '<div class="section-label">其他</div><div class="list-card">' +
+        '<button class="manage-row danger" onclick="push(\'leaveConfirm\')">' +
+          '<span class="manage-icon">' + ic('exit', 17) + '</span>' +
+          '<span class="manage-label">' + (group.role === 'owner' ? '解散群组' : '退出群组') + '</span>' +
+          '<span class="row-tail">' + ic('arrow', 18) + '</span>' +
+        '</button>' +
+      '</div>';
+      return html;
+    }
+
+    function manageRow(iconName, label, action, badge) {
+      return '<button class="manage-row" onclick="' + action + '">' +
+        '<span class="manage-icon">' + ic(iconName, 17) + '</span>' +
+        '<span class="manage-label">' + esc(label) + '</span>' +
+        (badge ? '<span class="manage-badge">' + badge + '</span>' : '') +
+        '<span class="row-tail">' + ic('arrow', 18) + '</span>' +
+      '</button>';
+    }
+
+    function openRequests(groupId) {
+      if (groupId) state.groupId = groupId;
+      push('requests');
+    }
+
+    function openGroupInfo() {
+      const group = currentGroup();
+      state.infoDraft = {
+        name: group.name,
+        description: group.description,
+        joinMode: group.joinMode,
+        error: ''
+      };
+      push('groupInfo');
+    }
+
+    function groupInfoPage() {
+      const group = currentGroup();
+      const manager = isManager(group);
+      if (!state.infoDraft) {
+        state.infoDraft = { name: group.name, description: group.description, joinMode: group.joinMode, error: '' };
+      }
+      const draft = state.infoDraft;
+      if (!manager) {
+        return subHead('群信息') +
+          '<section class="detail-card">' +
+            '<div class="info-row"><span class="info-icon">' + ic('groups', 16) + '</span><span class="info-copy"><span class="info-label">群名称</span><span class="info-value">' + esc(group.name) + '</span></span></div>' +
+            '<div class="info-row"><span class="info-icon">' + ic('info', 16) + '</span><span class="info-copy"><span class="info-label">群简介</span><span class="info-value">' + esc(group.description || '未填写') + '</span></span></div>' +
+            '<div class="info-row"><span class="info-icon">' + ic('enter', 16) + '</span><span class="info-copy"><span class="info-label">加入方式</span><span class="info-value">' + joinModeLabel(group.joinMode) + '</span></span></div>' +
+            '<div class="info-row"><span class="info-icon">' + ic('members', 16) + '</span><span class="info-copy"><span class="info-label">成员数量</span><span class="info-value">' + group.members.length + ' 人</span></span></div>' +
+          '</section>';
+      }
+      return subHead('群信息') +
+        '<div class="form-card">' +
+          '<div class="field">' +
+            '<label class="field-label" for="infoName">群名称</label>' +
+            '<input id="infoName" class="form-input' + (draft.error ? ' invalid' : '') + '" value="' + esc(draft.name) + '" placeholder="请输入群名称" oninput="onGroupInfoInput(\'name\', this.value)">' +
+          '</div>' +
+          '<div class="field">' +
+            '<label class="field-label" for="infoDescription">群简介</label>' +
+            '<textarea id="infoDescription" class="form-textarea" placeholder="选填，简单说明这个群组" oninput="onGroupInfoInput(\'description\', this.value)">' + esc(draft.description) + '</textarea>' +
+          '</div>' +
+          '<div class="field">' +
+            '<span class="field-label">加入方式</span>' +
+            '<button class="select-row" onclick="openJoinModeSheet(\'info\')">' +
+              '<span class="select-value">' + joinModeLabel(draft.joinMode) + '</span>' +
+              ic('arrow', 18) +
+            '</button>' +
+          '</div>' +
+          (draft.error ? '<div class="inline-error" id="infoError">' + esc(draft.error) + '</div>' : '<div class="inline-error" id="infoError" style="display:none"></div>') +
+        '</div>' +
+        '<button class="primary-btn" onclick="saveGroupInfo()">保存</button>';
+    }
+
+    function onGroupInfoInput(key, value) {
+      if (!state.infoDraft) return;
+      state.infoDraft[key] = value;
+      state.infoDraft.error = '';
+      clearInlineError('infoName', 'infoError');
+    }
+
+    function saveGroupInfo() {
+      const group = currentGroup();
+      const draft = state.infoDraft;
+      if (!draft) return;
+      const name = draft.name.trim();
+      if (!name) {
+        draft.error = '请输入群名称';
+        render();
+        const input = document.getElementById('infoName');
+        if (input) input.focus();
+        return;
+      }
+      group.name = name;
+      group.description = draft.description.trim();
+      group.joinMode = draft.joinMode;
+      goBack();
+      showToast('群信息已保存');
+    }
+
+    function openAnnouncement() {
+      const group = currentGroup();
+      state.announcementDraft = group.notice || '';
+      state.announcementError = '';
+      push('announcement');
+    }
+
+    function announcementPage() {
+      const group = currentGroup();
+      const manager = isManager(group);
+      let html = subHead('群公告');
+      if (manager) {
+        html += '<div class="form-card">' +
+          '<div class="field">' +
+            '<label class="field-label" for="announcementDraft">当前公告</label>' +
+            '<textarea id="announcementDraft" class="form-textarea" placeholder="写一条群公告" oninput="onAnnouncementInput(this.value)">' + esc(state.announcementDraft) + '</textarea>' +
+            '<p class="helper">发布或修改后会通知全体成员。</p>' +
+          '</div>' +
+        '</div>' +
+        '<button class="primary-btn" onclick="saveAnnouncement()">保存公告</button>';
+      } else {
+        html += group.notice
+          ? '<div class="notice-read">' + esc(group.notice) + '</div>'
+          : '<div class="empty-card">暂无群公告</div>';
+      }
+      if (group.noticeHistory.length) {
+        html += '<div class="section-label">历史公告</div><div class="list-card">' +
+          group.noticeHistory.slice(0, 4).map(function (item) {
+            return '<div class="history-row"><div class="history-date">' + esc(item.date) + '</div><div class="history-text">' + esc(item.text) + '</div></div>';
+          }).join('') +
+        '</div>';
+      }
+      return html;
+    }
+
+    function onAnnouncementInput(value) {
+      state.announcementDraft = value;
+    }
+
+    function saveAnnouncement() {
+      const group = currentGroup();
+      const next = state.announcementDraft.trim();
+      const previous = group.notice || '';
+      if (next !== previous) {
+        if (previous) {
+          group.noticeHistory.unshift({ date: group.noticeDate || '之前', text: previous });
+        }
+        group.notice = next;
+        group.noticeDate = next ? '刚刚' : '';
+      }
+      goBack();
+      showToast(next ? '公告已保存' : '公告已清除');
+    }
+
+    function requestsPage() {
+      const group = currentGroup();
+      const requests = state.requests.filter(function (request) { return request.groupId === group.id; });
+      let html = subHead('入群申请');
+      if (!requests.length) {
+        return html + '<div class="empty-card"><strong>暂无入群申请</strong>新的申请会出现在这里。</div>';
+      }
+      html += requests.map(function (request) {
+        return '<article class="request-card">' +
+          '<div class="request-main">' +
+            avatarHtml(request.name, request.id) +
+            '<div class="request-copy">' +
+              '<div class="request-name">' + esc(request.name) + '</div>' +
+              '<div class="request-meta">' + esc(request.source) + ' · ' + esc(request.time) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="request-actions">' +
+            '<button class="mini-btn" onclick="rejectRequest(' + request.id + ')">拒绝</button>' +
+            '<button class="mini-btn primary" onclick="approveRequest(' + request.id + ')">同意</button>' +
+          '</div>' +
+        '</article>';
+      }).join('');
+      return html;
+    }
+
+    function approveRequest(id) {
+      const request = state.requests.find(function (entry) { return entry.id === id; });
+      if (!request) return;
+      const group = groupById(request.groupId);
+      state.requests = state.requests.filter(function (entry) { return entry.id !== id; });
+      state.messages.forEach(function (message) {
+        if (message.type === 'request' && (message.requestId === request.id || (message.requestId == null && message.groupId === request.groupId))) {
+          message.unread = false;
+        }
+      });
+      if (group) group.members.push({ name: request.name, role: 'member' });
+      render();
+      showToast('已同意加入');
+    }
+
+    function rejectRequest(id) {
+      const request = state.requests.find(function (entry) { return entry.id === id; });
+      if (request) {
+        state.messages.forEach(function (message) {
+          if (message.type === 'request' && (message.requestId === request.id || (message.requestId == null && message.groupId === request.groupId))) {
+            message.unread = false;
+          }
+        });
+      }
+      state.requests = state.requests.filter(function (entry) { return entry.id !== id; });
+      render();
+      showToast('已拒绝申请');
+    }
+
+    function membersPage() {
+      const group = currentGroup();
+      let html = subHead('成员管理');
+      if (!isManager(group)) {
+        return html + renderMembersList(group, false);
+      }
+      html += '<p class="helper" style="margin:0 0 10px 2px">' +
+        (group.role === 'owner' ? '群主可设置管理员、移出成员或转让群主。' : '管理员只能移出普通成员，管理员身份由群主设置。') +
+      '</p>';
+      html += renderMembersList(group, true);
+      if (group.role === 'owner') {
+        html += '<button class="secondary-btn button-gap" onclick="openTransferOwner()">转让群主</button>';
+      }
+      return html;
+    }
+
+    function toggleMemberActions(index) {
+      const group = currentGroup();
+      const member = group.members[index];
+      if (!canManageMemberRole(group, member) && !canRemoveMember(group, member)) return;
+      state.expandedMember = state.expandedMember === index ? null : index;
+      render();
+    }
+
+    function setMemberRole(index) {
+      const group = currentGroup();
+      const member = group.members[index];
+      if (!canManageMemberRole(group, member)) {
+        showToast('仅群主可调整管理员身份');
+        return;
+      }
+      member.role = member.role === 'admin' ? 'member' : 'admin';
+      state.expandedMember = null;
+      render();
+      showToast(member.role === 'admin' ? '已设为管理员' : '已设为普通成员');
+    }
+
+    function removeMember(index) {
+      const group = currentGroup();
+      const member = group.members[index];
+      if (!canRemoveMember(group, member)) {
+        showToast(member && member.role !== 'member' ? '仅群主可移出管理员' : '无权移出该成员');
+        return;
+      }
+      group.members.splice(index, 1);
+      state.expandedMember = null;
+      render();
+      showToast('已移出成员');
+    }
+
+    function openTransferOwner() {
+      const group = currentGroup();
+      if (group.role !== 'owner') {
+        showToast('仅群主可转让群主');
+        return;
+      }
+      state.transferTarget = null;
+      push('transferOwner');
+    }
+
+    function transferOwnerPage() {
+      const group = currentGroup();
+      if (group.role !== 'owner') {
+        return subHead('转让群主') + '<div class="empty-card"><strong>仅群主可转让群主</strong></div>';
+      }
+      const candidates = group.members.map(function (member, index) {
+        return { member: member, index: index };
+      }).filter(function (entry) { return entry.member.role !== 'owner'; });
+      let html = subHead('转让群主') +
+        '<p class="helper" style="margin:0 0 10px 2px">选择一位成员接任群主，转让后你将成为管理员。</p>';
+      if (!candidates.length) {
+        return html + '<div class="empty-card"><strong>暂无可转让的成员</strong>先邀请其他成员加入群组。</div>';
+      }
+      html += '<div class="list-card">' + candidates.map(function (entry) {
+        const member = entry.member;
+        const selected = state.transferTarget === entry.index;
+        return '<button class="member-row clickable' + (selected ? ' selected' : '') + '" onclick="selectTransferOwner(' + entry.index + ')">' +
+          avatarHtml(member.name, entry.index, 'small') +
+          '<span class="row-body"><span class="row-title">' + esc(member.name) + '</span><span class="row-meta">' + (selected ? '将接任群主' : roleLabel(member.role)) + '</span></span>' +
+          (selected ? '<span class="transfer-check">' + ic('check', 19) + '</span>' : '<span class="role-tag ' + member.role + '">' + roleLabel(member.role) + '</span>') +
+        '</button>';
+      }).join('') + '</div>';
+      if (state.transferTarget != null && group.members[state.transferTarget] && group.members[state.transferTarget].role !== 'owner') {
+        html += '<div class="confirm-card" style="margin-top:14px">' +
+          '<h3>转让给 ' + esc(group.members[state.transferTarget].name) + '？</h3>' +
+          '<p>确认后对方成为群主，你将变为管理员。</p>' +
+        '</div>' +
+        '<button class="primary-btn button-gap" onclick="confirmTransferOwner()">确认转让</button>';
+      }
+      return html;
+    }
+
+    function selectTransferOwner(index) {
+      const group = currentGroup();
+      const member = group.members[index];
+      if (group.role !== 'owner' || !member || member.role === 'owner') return;
+      state.transferTarget = index;
+      render();
+    }
+
+    function confirmTransferOwner() {
+      const group = currentGroup();
+      if (group.role !== 'owner' || state.transferTarget == null) return;
+      const target = group.members[state.transferTarget];
+      if (!target || target.role === 'owner') return;
+      const previousOwner = group.members.find(function (member) { return member.role === 'owner'; });
+      if (previousOwner) previousOwner.role = 'admin';
+      target.role = 'owner';
+      group.role = 'admin';
+      state.transferTarget = null;
+      state.expandedMember = null;
+      goBack();
+      showToast('已将群主转让给 ' + target.name);
+    }
+
+    function invitePage() {
+      const group = currentGroup();
+      if (!isManager(group)) {
+        return subHead('邀请成员') + '<div class="empty-card"><strong>仅群主和管理员可邀请</strong></div>';
+      }
+      return subHead('邀请成员') +
+        '<div class="invite-identity">' +
+          avatarHtml(group.name, group.id, 'large') +
+          '<div class="row-body">' +
+            '<div class="row-title">' + esc(group.name) + '</div>' +
+            '<div class="row-meta">' + group.members.length + ' 位成员 · 邀请新成员加入</div>' +
+          '</div>' +
+        '</div>' +
+        '<section class="share-card">' +
+          '<div class="share-card-head">' +
+            '<span class="share-title">扫码或邀请码加入</span>' +
+            '<span class="share-note">长期有效</span>' +
+          '</div>' +
+          '<div class="share-layout">' +
+            '<div class="qr-frame compact">' + qrSvg(group.inviteCode) + '</div>' +
+            '<div class="share-code">' +
+              '<div class="code-label">群邀请码</div>' +
+              '<div class="invite-code">' + esc(group.inviteCode) + '</div>' +
+              '<div class="code-actions">' +
+                '<button class="mini-btn" onclick="copyInviteCode()">' + ic('copy', 14) + '复制</button>' +
+                '<button class="mini-btn" onclick="showToast(\'已打开分享面板\')">' + ic('share', 14) + '分享</button>' +
+              '</div>' +
+              '<button class="text-link reset-link" onclick="resetInviteCode()">重置邀请码</button>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+        '<section class="invite-id-card">' +
+          '<div class="invite-card-title">用时纪号邀请</div>' +
+          '<div class="invite-input-row">' +
+            '<input id="inviteTimeId" class="form-input" placeholder="请输入时纪号" autocomplete="off">' +
+            '<button class="invite-send-btn" onclick="inviteByTimeId()">邀请</button>' +
+          '</div>' +
+        '</section>';
+    }
+
+    function inviteByTimeId() {
+      const input = document.getElementById('inviteTimeId');
+      if (!input) return;
+      const value = input.value.trim();
+      if (!value) {
+        input.classList.add('invalid');
+        input.focus();
+        showToast('请输入时纪号');
+        return;
+      }
+      input.classList.remove('invalid');
+      input.value = '';
+      showToast('已向 ' + value + ' 发出邀请');
+    }
+
+    function copyInviteCode() {
+      copyText(currentGroup().inviteCode, '邀请码已复制');
+    }
+
+    function resetInviteCode() {
+      const group = currentGroup();
+      group.inviteCode = makeInviteCode(group.id);
+      render();
+      showToast('邀请码已重置');
+    }
+
+    function copyText(text, okMessage) {
+      const done = function () { showToast(okMessage || '已复制'); };
+      const fallback = function () {
+        try {
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand('copy');
+          document.body.removeChild(area);
+          done();
+        } catch (error) {
+          showToast('复制失败，请手动选择');
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
+
+    function notificationsPage() {
+      return subHead('消息通知') +
+        '<div class="list-card">' +
+          toggleRow('push', '系统推送', '应用关闭时也能收到重要群通知') +
+          toggleRow('notice', '群公告', '公告发布或修改时提醒') +
+          toggleRow('content', '日程和待办', '发布、修改或临近时提醒') +
+          toggleRow('feedback', '待办反馈与打回', '管理员反馈或打回时提醒') +
+        '</div>' +
+        '<p class="helper" style="margin:11px 3px 0">关闭系统推送后，应用内通知仍会保留。</p>';
+    }
+
+    function toggleRow(key, title, subtitle) {
+      const checked = state.notifications[key];
+      return '<label class="toggle-row">' +
+        '<span class="toggle-copy"><span class="toggle-title">' + esc(title) + '</span><span class="toggle-sub">' + esc(subtitle) + '</span></span>' +
+        '<span class="switch"><input type="checkbox" ' + (checked ? 'checked' : '') + ' onchange="setNotification(\'' + key + '\', this.checked)"><span class="switch-track"></span></span>' +
+      '</label>';
+    }
+
+    function setNotification(key, checked) {
+      state.notifications[key] = checked;
+      showToast('通知设置已更新');
+    }
+
+    function leaveConfirmPage() {
+      const group = currentGroup();
+      const isOwner = group.role === 'owner';
+      const title = isOwner ? '解散群组' : '退出群组';
+      const description = isOwner
+        ? '解散后，群内日程、待办及附件将直接删除，且无法恢复。'
+        : '退出后你将无法继续查看群内内容，已读和完成记录会保留。';
+      return subHead(title) +
+        '<div class="confirm-card">' +
+          '<div class="confirm-icon">' + ic('exit', 21) + '</div>' +
+          '<h3>' + (isOwner ? '确定解散「' + esc(group.name) + '」？' : '确定退出「' + esc(group.name) + '」？') + '</h3>' +
+          '<p>' + description + '</p>' +
+        '</div>' +
+        '<button class="secondary-btn button-gap" onclick="goBack()">取消</button>' +
+        '<button class="danger-btn button-gap" onclick="confirmLeave()">' + (isOwner ? '确认解散' : '确认退出') + '</button>';
+    }
+
+    function confirmLeave() {
+      const group = currentGroup();
+      const name = group.name;
+      const wasOwner = group.role === 'owner';
+      state.groups = state.groups.filter(function (entry) { return entry.id !== group.id; });
+      state.requests = state.requests.filter(function (request) { return request.groupId !== group.id; });
+      resetStack('groups');
+      showToast(wasOwner ? '已解散「' + name + '」' : '已退出「' + name + '」');
+    }
+
+    function makeInviteCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'CF';
+      for (let index = 0; index < 4; index += 1) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function qrSvg(text) {
+      const size = 21;
+      const grid = Array.from({ length: size }, function () { return Array(size).fill(0); });
+      const fixed = Array.from({ length: size }, function () { return Array(size).fill(false); });
+      function setCell(row, col, value) {
+        if (row < 0 || row >= size || col < 0 || col >= size) return;
+        grid[row][col] = value ? 1 : 0;
+        fixed[row][col] = true;
+      }
+      function finder(top, left) {
+        for (let row = -1; row <= 7; row += 1) {
+          for (let col = -1; col <= 7; col += 1) {
+            const targetRow = top + row;
+            const targetCol = left + col;
+            if (row === -1 || row === 7 || col === -1 || col === 7) {
+              setCell(targetRow, targetCol, 0);
+              continue;
+            }
+            const border = row === 0 || row === 6 || col === 0 || col === 6;
+            const inner = row >= 2 && row <= 4 && col >= 2 && col <= 4;
+            setCell(targetRow, targetCol, border || inner);
+          }
+        }
+      }
+      finder(0, 0);
+      finder(0, 14);
+      finder(14, 0);
+      let seed = 0;
+      for (let index = 0; index < text.length; index += 1) {
+        seed = ((seed * 31) + text.charCodeAt(index)) >>> 0;
+      }
+      function rand() {
+        seed = ((seed * 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      for (let row = 0; row < size; row += 1) {
+        for (let col = 0; col < size; col += 1) {
+          if (fixed[row][col]) continue;
+          if (row === 6 || col === 6) {
+            grid[row][col] = (row + col) % 2 === 0 ? 1 : 0;
+            continue;
+          }
+          grid[row][col] = rand() > 0.56 ? 1 : 0;
+        }
+      }
+      let rects = '';
+      for (let row = 0; row < size; row += 1) {
+        for (let col = 0; col < size; col += 1) {
+          if (grid[row][col]) {
+            rects += '<rect x="' + (col + 2) + '" y="' + (row + 2) + '" width="1" height="1"/>';
+          }
+        }
+      }
+      return '<svg viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" fill="#222" shape-rendering="crispEdges">' + rects + '</svg>';
+    }
+
+    function initApp() {
+      document.getElementById('navHome').innerHTML = ICONS.home;
+      document.getElementById('navTodo').innerHTML = ICONS.todo;
+      document.getElementById('navGroups').innerHTML = ICONS.groups;
+      document.getElementById('navProfile').innerHTML = ICONS.user;
+      state = makeInitialState();
+      stack = [{ screen: 'groups' }];
+      render();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>

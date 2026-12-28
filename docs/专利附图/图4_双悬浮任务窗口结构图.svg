@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .frame{fill:#fff;stroke:#000;stroke-width:2}
+      .win{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .plain{fill:none;stroke:#000;stroke-width:2}
+      .dash{fill:none;stroke:#000;stroke-width:2;stroke-dasharray:7 5}
+      .label{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:18px;fill:#000;text-anchor:middle}
+      .small{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .note{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:start}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1500" height="1000" fill="#fff"/>
+
+  <rect class="frame" x="230" y="60" width="820" height="880" rx="28"/>
+  <text class="label" x="640" y="102">移动设备显示区域</text>
+  <rect class="dash" x="270" y="125" width="740" height="775" rx="4"/>
+
+  <line x1="270" y1="145" x2="1010" y2="145" stroke="#000" stroke-width="2" stroke-dasharray="8 5"/>
+  <text class="small" x="640" y="135">固定顶部锚点</text>
+
+  <rect class="win" x="330" y="155" width="640" height="64" rx="6"/>
+  <text class="label" x="650" y="193">主任务条窗口（长期复用，固定高度）</text>
+  <line x1="470" y1="155" x2="470" y2="219" stroke="#000" stroke-width="2"/>
+  <line x1="650" y1="155" x2="650" y2="219" stroke="#000" stroke-width="2"/>
+  <line x1="830" y1="155" x2="830" y2="219" stroke="#000" stroke-width="2"/>
+
+  <rect class="win" x="330" y="245" width="640" height="390" rx="8"/>
+  <text class="label" x="650" y="282">独立展开卡片窗口</text>
+  <line x1="330" y1="300" x2="970" y2="300" stroke="#000" stroke-width="1.5"/>
+  <text class="small" x="470" y="338">个人事务</text>
+  <text class="small" x="470" y="382">群组事务</text>
+  <text class="small" x="470" y="426">日程 / 待办详情</text>
+  <line x1="330" y1="350" x2="970" y2="350" stroke="#000" stroke-width="1.5"/>
+  <line x1="330" y1="394" x2="970" y2="394" stroke="#000" stroke-width="1.5"/>
+  <line x1="330" y1="438" x2="970" y2="438" stroke="#000" stroke-width="1.5"/>
+  <text class="small" x="650" y="486">内容区高度随任务数量变化</text>
+  <text class="small" x="650" y="520">卡片不改变主任务条窗口尺寸</text>
+  <line x1="330" y1="560" x2="970" y2="560" stroke="#000" stroke-width="1.5"/>
+  <text class="small" x="650" y="596">底边位置不得超过最大高度预测量</text>
+
+  <path class="plain" d="M290 155 V219 M280 155 H300 M280 219 H300"/>
+  <text class="small" x="300" y="250">H_bar</text>
+
+  <path class="plain" d="M1000 245 V870 M990 245 H1010 M990 870 H1010"/>
+  <text class="small" x="1005" y="560" transform="rotate(-90 1005 560)">H_max 最大高度预测量</text>
+
+  <rect class="win" x="1130" y="120" width="320" height="70" rx="4"/>
+  <text class="label" x="1290" y="151">固定顶部锚点</text>
+  <text class="small" x="1290" y="175">窗口不随内容上移或下移</text>
+  <path class="line" d="M1130 155 H1010"/>
+
+  <rect class="win" x="1130" y="245" width="320" height="90" rx="4"/>
+  <text class="label" x="1290" y="278">主任务条窗口长期复用</text>
+  <text class="small" x="1290" y="304">固定高度 H_bar，不随任务重建</text>
+  <path class="line" d="M1130 285 H1080 V187 H970"/>
+
+  <rect class="win" x="1130" y="390" width="320" height="90" rx="4"/>
+  <text class="label" x="1290" y="423">独立展开卡片窗口</text>
+  <text class="small" x="1290" y="449">按展开状态创建、更新或销毁</text>
+  <path class="line" d="M1130 430 H970"/>
+
+  <rect class="win" x="1130" y="530" width="320" height="115" rx="4"/>
+  <text class="label" x="1290" y="563">最大高度预测量</text>
+  <text class="small" x="1290" y="590">H_max = min(内容高度,</text>
+  <text class="small" x="1290" y="614">安全区高度 − H_bar − 间距)</text>
+  <path class="line" d="M1130 585 H1010"/>
+
+  <rect class="win" x="1130" y="700" width="320" height="105" rx="4"/>
+  <text class="label" x="1290" y="733">内容签名去重</text>
+  <text class="small" x="1290" y="760">签名相同：复用现有卡片</text>
+  <text class="small" x="1290" y="784">签名不同：更新窗口内容</text>
+  <path class="line" d="M1130 750 H970 V510"/>
+
+  <rect class="win" x="1130" y="850" width="320" height="70" rx="4"/>
+  <text class="label" x="1290" y="881">双窗口分层管理</text>
+  <text class="small" x="1290" y="905">主条稳定 + 卡片独立更新</text>
+
+  <text class="figure" x="750" y="982">图4 双悬浮任务窗口结构图</text>
+</svg>

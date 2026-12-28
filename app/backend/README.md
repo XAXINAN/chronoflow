@@ -1,6 +1,6 @@
 # 后端模块（app/backend）
 
-`app/backend` 是后端模块目录，各模块按业务边界划分：`common`、`attachment`、`auth`、`event`、`todo`、`platform`、`admin`、`server` 组成 Maven reactor（Java 21 / Spring Boot 3.5），`server` 是唯一可执行的装配模块；`ai` 是与它们并列的后端快捷识别模块（Python/FastAPI），随全量部署一起启动，**不是可选组件**。`ai` 不参与 Maven reactor，使用自己的 Python 测试与构建入口。
+`app/backend` 是后端模块目录，各模块按业务边界划分：`common`、`attachment`、`auth`、`event`、`todo`、`org`、`platform`、`admin`、`server` 组成 Maven reactor（Java 21 / Spring Boot 3.5），`server` 是唯一可执行的装配模块；`ai` 是与它们并列的后端快捷识别模块（Python/FastAPI），随全量部署一起启动，**不是可选组件**。`ai` 不参与 Maven reactor，使用自己的 Python 测试与构建入口。
 
 ## 模块一览
 
@@ -11,12 +11,13 @@
 | `auth` / `chronoflow-auth` | 账户、登录与令牌、资料、验证码、实名认证、头像、注销 | `common`、`attachment` | `AuthService`、`UserTokenVersions`、`RoutePolicy` |
 | `event` / `chronoflow-event` | 日程、重复规则、跳过日期、批量创建幂等 | `common`、`attachment` | `EventService`、`EventBatchService` |
 | `todo` / `chronoflow-todo` | 待办 CRUD 与完成状态 | `common`、`attachment` | `TodoService` |
+| `org` / `chronoflow-org` | 新版权限模型下的群组：成员与角色、邀请/审核、群公告、群日程、群待办、已读回执、逐成员完成与反馈/打回、应用内群通知与系统推送 | `common`、`attachment`、`event` | `GroupService`、`GroupEventService`、`GroupTodoService`、`GroupNotificationService`、`GroupPushService` |
 | `platform` / `chronoflow-platform` | 平台账户状态、管理员管理、审计查询 | `common`、`auth` | `PlatformAccountService`、`PlatformManagementService` |
 | `admin` / `chronoflow-admin` | 管理员登录会话与管理 API（`/admin/*`），复用 platform 的领域服务 | `common`、`auth`、`platform` | `AdminService`、`AdminController` |
 | `server` / `chronoflow-business` | 唯一可执行装配模块：`ChronoFlowApplication`、`config`、`web`、`application.yaml`、`app_version.json`、健康检查、Dockerfile | 其余全部 Maven 模块 | `java -jar server/target/chronoflow-business-1.0.0.jar` |
 | `ai` / —（Python/FastAPI） | 与其它后端模块一起全量部署；日程/待办快捷识别，只读取身份与令牌版本表 | 不依赖 Java 模块 | `uvicorn app.main:app` |
 
-Maven reactor 顺序：`common → attachment → auth → event → todo → platform → admin → server`；`ai` 是同一后端中的业务模块，但使用 Python 工具链，不参与 Maven reactor。全量 Compose 部署同时启动 `server` 与 `ai`，两者都是必选进程。
+Maven reactor 顺序：`common → attachment → auth → event → todo → org → platform → admin → server`；`ai` 是同一后端中的业务模块，但使用 Python 工具链，不参与 Maven reactor。全量 Compose 部署同时启动 `server` 与 `ai`，两者都是必选进程。
 
 ## 多人协作约束
 

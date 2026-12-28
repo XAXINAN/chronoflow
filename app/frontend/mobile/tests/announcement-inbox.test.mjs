@@ -83,7 +83,7 @@ test('公告子页面展示已关闭提醒的公告，并可打开详情', async
   assert.equal(text(renderer, '服务公告'), true);
   assert.equal(text(renderer, '系统维护通知'), true);
   assert.equal(text(renderer, '旧版更新公告'), true, '已是最新版本时仍能查看旧公告');
-  assert.equal(text(renderer, '当前已是最新版本，无需更新。'), true);
+  assert.equal(text(renderer, '当前已是最新版本。'), true);
   assert.throws(() => button(renderer, '查看并更新软件公告'));
   await act(async () => { button(renderer, '查看公告：服务公告').props.onPress(); });
   assert.equal(text(renderer, '系统维护通知'), true);

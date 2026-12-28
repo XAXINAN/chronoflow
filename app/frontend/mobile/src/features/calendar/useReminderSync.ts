@@ -21,7 +21,7 @@ export function useReminderSync(events: EventItem[], token: string | null, accou
       reminderLimitShown.current = true;
       Alert.alert(
         '提醒排定数量有限',
-        '为保证系统通知可靠，最多预排未来 30 天内的 60 条提醒。超出部分会在你下次打开应用、回到前台或点击任一提醒时自动补充；长时间不打开应用时，较远的提醒可能收不到。',
+        '系统最多预排未来 30 天内的 60 条提醒。未排程的提醒会在下次打开应用或回到前台时补充。',
       );
     }
   }, [Alert]);

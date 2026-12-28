@@ -5,7 +5,7 @@ import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'r
 import DatePicker from 'react-native-date-picker';
 import { accent, ink, line } from '../styles/theme';
 
-type Target = 'startDate' | 'startTime' | 'recurrenceEnd';
+type Target = 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'recurrenceEnd';
 type Props = { target: Target | null; value: Date; minimumDate?: Date; title?: string; onChange: (value: Date) => void; onCancel: () => void; onConfirm: () => void };
 
 export function DateTimePickerSheet({ target, value, minimumDate, title, onChange, onCancel, onConfirm }: Props) {
@@ -15,7 +15,7 @@ export function DateTimePickerSheet({ target, value, minimumDate, title, onChang
       <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="关闭选择器" accessibilityRole="button" />
       <View style={styles.sheet}>
         {!!title && <Text style={styles.title}>{title}</Text>}
-        {target && <DatePicker date={value} mode={target === 'startTime' ? 'time' : 'date'} locale="zh" is24hourSource="locale" minimumDate={target === 'recurrenceEnd' ? minimumDate : undefined} dividerColor={themeTokens.borderPicker} onDateChange={onChange} style={{ width: Math.min(width - 88, 430), height: 210, alignSelf: 'center' }} />}
+        {target && <DatePicker date={value} mode={target === 'startTime' || target === 'endTime' ? 'time' : 'date'} locale="zh" is24hourSource="locale" minimumDate={target === 'recurrenceEnd' ? minimumDate : undefined} dividerColor={themeTokens.borderPicker} onDateChange={onChange} style={{ width: Math.min(width - 88, 430), height: 210, alignSelf: 'center' }} />}
         <View style={styles.actions}>
           <Pressable onPress={onCancel} style={styles.cancel} accessibilityRole="button"><Text style={styles.cancelText}>取消</Text></Pressable>
           <Pressable onPress={onConfirm} style={styles.confirm} accessibilityRole="button"><Text style={styles.confirmText}>确定</Text></Pressable>

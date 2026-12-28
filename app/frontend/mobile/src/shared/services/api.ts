@@ -58,10 +58,11 @@ function parseFieldErrors(detail: unknown): FieldError[] {
   return detail.flatMap(item => {
     if (!item || typeof item !== 'object') return [];
     const record = item as { loc?: unknown; msg?: unknown };
-    if (!Array.isArray(record.loc)) return [];
-    // loc 形如 ["body", "phone"] / ["query", "page"]；取最后一个非作用域片段作为字段名。
-    const field = record.loc.filter(part => typeof part === 'string' && part !== 'body' && part !== 'query').pop();
-    if (typeof field !== 'string') return [];
+    // 后端也可能返回 loc=["body"] 的整条请求错误；这类错误没有字段名，但必须保留 msg。
+    const location = Array.isArray(record.loc) ? record.loc : [];
+    const field = location.filter(part => typeof part === 'string' && part !== 'body' && part !== 'query').pop()
+      ?? location.filter(part => typeof part === 'string').pop()
+      ?? '';
     return [{ field, message: typeof record.msg === 'string' ? record.msg : '格式不正确' }];
   });
 }

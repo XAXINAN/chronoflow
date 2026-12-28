@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import { getOccurrences } from './schedule';
+import { eventAnchorTime, getOccurrences } from './schedule';
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -18,19 +18,22 @@ export function useCalendarSearch(events: EventItem[], todos: TodoItem[], select
   const searchText = useDebouncedValue(searchQuery, 200).trim().toLocaleLowerCase();
   const eventSearchIndex = useMemo(() => events.map(event => ({
     event,
-    haystack: [event.title, event.notes, event.place_name, event.address]
+    haystack: [event.title, event.notes, event.place_name, event.address, event.group_name]
       .filter((value): value is string => typeof value === 'string')
       .map(value => value.toLocaleLowerCase())
       .join('\u0000'),
   })), [events]);
   const todoSearchIndex = useMemo(() => todos.map(todo => ({
     todo,
-    haystack: todo.title.toLocaleLowerCase(),
+    haystack: [todo.title, todo.group_name]
+      .filter((value): value is string => typeof value === 'string')
+      .map(value => value.toLocaleLowerCase())
+      .join('\u0000'),
   })), [todos]);
   const eventSearchResults = useMemo(
     () => (searchText
       ? eventSearchIndex.filter(entry => entry.haystack.includes(searchText)).map(entry => entry.event)
-        .sort((a, b) => b.start_at.localeCompare(a.start_at))
+        .sort((a, b) => eventAnchorTime(b) - eventAnchorTime(a))
       : []),
     [eventSearchIndex, searchText],
   );

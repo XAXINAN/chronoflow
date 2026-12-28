@@ -87,8 +87,8 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
     if (!updateSupported) {
       setUpdateChecked(true);
       if (!automatic) {
-        if (Platform.OS === 'ios') Alert.alert('请前往 App Store 更新', 'iOS 版本由 App Store 负责更新。');
-        else Alert.alert('请通过应用商店更新', '当前安装包由应用商店负责更新，请前往应用商店获取新版本。');
+        if (Platform.OS === 'ios') Alert.alert('请前往 App Store 更新');
+        else Alert.alert('请通过应用商店更新');
       }
       return false;
     }
@@ -154,7 +154,7 @@ export function useAppUpdateController({ booting, policyAccepted, ageConfirmed, 
           autoInstallWhenReady.current = true;
         } else {
           autoInstallWhenReady.current = false;
-          Alert.alert('请允许安装应用', '在系统设置中允许时纪流安装应用，返回后在“关于”中检查更新，再在更新公告中点击“立即安装”。');
+          Alert.alert('请允许安装应用', '允许后返回，再点「立即安装」。');
         }
       }
     } catch (error) {

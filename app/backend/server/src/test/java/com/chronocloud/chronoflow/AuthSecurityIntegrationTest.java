@@ -172,6 +172,19 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
+    void loginAcceptsLegacyPolicyVersionForUpgrade() throws Exception {
+        String phone = "13800139937";
+        issueCode(phone, "123456", Instant.now().plusSeconds(300));
+
+        assertEquals(200, post("/auth/verify", Map.of("phone", phone, "code", "123456",
+                "age_confirmed", true, "legal_policy_version", "1.1")).getStatusCode().value());
+
+        issueCode(phone, "123456", Instant.now().plusSeconds(300));
+        assertEquals(200, post("/auth/verify", Map.of("phone", phone, "code", "123456",
+                "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
+    }
+
+    @Test
     void consentRejectsOlderEqualAndFutureAcceptedTimes() throws Exception {
         long userId = createUser("13800139933");
         String accessToken = versionedToken(userId, userTokenVersions.currentVersion(userId));

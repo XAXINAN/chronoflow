@@ -10,7 +10,7 @@ const native = isAndroid() ? getNativeModule('ChronoflowTaskBar') : null;
 export const taskBarNativeAvailable = Boolean(native);
 
 function requireNative(): TaskBarNativeModule {
-  if (!native) throw new Error('当前安装包还没有包含任务条原生模块，请安装最新 Android 开发包。');
+  if (!native) throw new Error('当前版本暂不支持任务条，请更新应用。');
   return native;
 }
 
@@ -76,6 +76,15 @@ export async function isTaskBarOverlayRunning() {
 
 export async function isTaskBarUserStopped() {
   return native ? native.isUserStopped() : false;
+}
+
+export async function getTaskBarKeepAliveEnabled() {
+  return native ? native.getKeepAliveEnabled() : false;
+}
+
+export async function setTaskBarKeepAliveEnabled(enabled: boolean) {
+  if (!native) return false;
+  return native.setKeepAliveEnabled(enabled);
 }
 
 export async function getTaskBarLockScreenPrivacy() {

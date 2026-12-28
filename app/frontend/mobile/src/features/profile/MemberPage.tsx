@@ -17,13 +17,12 @@ export function MemberPage() {
         <View style={styles.heroIcon}><MaterialDesignIcons name="crown-outline" size={25} color={theme.surface} /></View>
         <Text style={styles.heroTag}>当前免费</Text>
       </View>
-      <Text style={styles.heroTitle}>用心安排每一天</Text>
-      <Text style={styles.heroDescription}>目前所有功能均免费，无需开通会员。</Text>
+      <Text style={styles.heroTitle}>全部功能可用</Text>
+      <Text style={styles.heroDescription}>当前无需开通会员。</Text>
     </View>
 
     <View style={styles.heading}>
-      <Text style={styles.headingTitle}>可以使用的功能</Text>
-      <Text style={styles.headingHint}>随时记录，轻松安排</Text>
+      <Text style={styles.headingTitle}>包含功能</Text>
     </View>
     <View style={styles.card}>
       {features.map((feature, index) => <View key={feature.title} style={[styles.row, index === features.length - 1 && styles.lastRow]}>
@@ -47,7 +46,6 @@ const styles = StyleSheet.create({
   heroDescription: { color: theme.borderDisabled, fontSize: 13, lineHeight: 21, marginTop: 8 },
   heading: { marginTop: 25, marginBottom: 11, marginHorizontal: 3 },
   headingTitle: { color: theme.ink, fontSize: 15, fontWeight: '700' },
-  headingHint: { color: theme.muted, fontSize: 12, marginTop: 5 },
   card: { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 20, paddingHorizontal: 15 },
   row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.line },
   lastRow: { borderBottomWidth: 0 },

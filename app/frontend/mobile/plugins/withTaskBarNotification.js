@@ -155,6 +155,12 @@ module.exports = function withTaskBarNotification(config) {
       for (const entry of fs.readdirSync(SOURCE_ROOT).filter(name => name.endsWith('.kt'))) {
         fs.copyFileSync(path.join(SOURCE_ROOT, entry), path.join(javaRoot, entry));
       }
+      const securityRoot = path.join(projectRoot, 'app', 'src', 'main', 'java', 'com', 'chronocloud', 'chronoflow', 'security');
+      fs.mkdirSync(securityRoot, { recursive: true });
+      fs.copyFileSync(
+        path.join(SOURCE_ROOT, '..', 'security', 'SnapshotCipher.java'),
+        path.join(securityRoot, 'SnapshotCipher.java'),
+      );
       copyTree(path.join(SOURCE_ROOT, 'res'), path.join(projectRoot, 'app', 'src', 'main', 'res'));
       return cfg;
     },

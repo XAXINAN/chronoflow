@@ -284,6 +284,7 @@ export const formStyles = StyleSheet.create({
   attachmentSection: { marginTop: 25, borderTopWidth: 1, borderColor: line },
   attachmentSectionHeader: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   attachmentSectionTitle: { color: ink, fontSize: 13, fontWeight: '700' },
+  attachmentHint: { color: muted, fontSize: 11, lineHeight: 17, marginBottom: 4 },
   attachmentAdd: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 10 },
   attachmentAddText: { color: ink, fontSize: 13, fontWeight: '600' },
   attachmentRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: line },

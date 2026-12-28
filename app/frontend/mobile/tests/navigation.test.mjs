@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { back, canNavigate, initialNavigation, navigate, navigateTab, routeTitle } from '../src/app/navigation.ts';
+import { back, canNavigate, deepLinkNavigation, initialNavigation, navigate, navigateTab, routeTitle } from '../src/app/navigation.ts';
 
 let state = navigate(initialNavigation, { tab: '我的' });
 state = navigate(state, { tab: '我的', profileSubpage: '设置' });
@@ -101,4 +101,38 @@ assert.equal(announcementFlow.current.profileSubpage, '公告');
 assert.equal(routeTitle(announcementFlow.current), '公告');
 assert.equal(back(announcementFlow).current.profileSubpage, null);
 assert.equal(canNavigate(inSettings.current, { tab: '我的', profileSubpage: '公告' }), false, '公告只能从我的主页进入');
+
+// —— 群组标签：主页、子页、返回与跨标签切换 ——
+let groupFlow = navigate(initialNavigation, { tab: '群组' });
+assert.equal(groupFlow.current.tab, '群组');
+assert.equal(groupFlow.current.groupSubpage, null);
+assert.equal(groupFlow.history[0].tab, '日历');
+assert.equal(canNavigate(groupFlow.current, { tab: '群组', groupSubpage: '创建群组' }), false, '创建群组只能从添加群组进入');
+assert.equal(canNavigate(groupFlow.current, { tab: '群组', groupSubpage: '加入群组' }), false, '加入群组只能从添加群组进入');
+assert.equal(canNavigate(groupFlow.current, { tab: '群组', groupSubpage: '群详情' }), true);
+assert.equal(canNavigate(groupFlow.current, { tab: '群组', groupSubpage: '群通知' }), true);
+
+groupFlow = navigate(groupFlow, { tab: '群组', groupSubpage: '添加群组' });
+groupFlow = navigate(groupFlow, { tab: '群组', groupSubpage: '创建群组' });
+assert.equal(routeTitle(groupFlow.current), '创建群组');
+groupFlow = back(groupFlow);
+assert.equal(groupFlow.current.groupSubpage, '添加群组');
+groupFlow = back(groupFlow);
+assert.equal(groupFlow.current.tab, '群组');
+assert.equal(groupFlow.current.groupSubpage, null);
+groupFlow = back(groupFlow);
+assert.equal(groupFlow.current.tab, '日历');
+
+const groupRoot = navigate(groupFlow, { tab: '群组' });
+const groupNotice = navigate(groupRoot, { tab: '群组', groupSubpage: '群通知' });
+assert.equal(canNavigate(groupNotice.current, { tab: '群组', groupSubpage: '加入群组' }), false, '群通知不能横跳到加入群组');
+assert.equal(routeTitle(groupNotice.current), '群组通知');
+
+const directGroupDetail = deepLinkNavigation({ tab: '群组', groupSubpage: '群详情' });
+assert.equal(back(directGroupDetail).current.tab, '群组');
+assert.equal(back(directGroupDetail).current.groupSubpage, null, '无历史时从群组子页返回群组主页');
+
+const switchingToGroup = navigateTab(initialNavigation, '群组');
+assert.equal(switchingToGroup.current.tab, '群组');
+assert.equal(switchingToGroup.current.groupSubpage, null);
 

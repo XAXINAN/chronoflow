@@ -5,14 +5,14 @@ import { api } from '../../shared/services/api';
 import { saveSessionToken } from '../../shared/services/sessionStorage';
 
 type Options = {
-  token: string | null; setToken: (token: string | null) => void;
-  setLoadError: Dispatch<SetStateAction<boolean>>; policyAccepted: boolean; ageConfirmed: boolean;
+  setToken: (token: string | null) => void; setLoadError: Dispatch<SetStateAction<boolean>>;
+  policyAccepted: boolean; ageConfirmed: boolean;
   setConsentDeclined: Dispatch<SetStateAction<boolean>>; load: (token: string) => Promise<void>;
   legalPolicyVersion: string;
   sessionGeneration: { current: number };
 };
 
-export function useLoginController({ token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion, sessionGeneration }: Options) {
+export function useLoginController({ setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined, load, legalPolicyVersion, sessionGeneration }: Options) {
   const Alert = useAppDialog();
   const [phone, setPhone] = useState(''); const [code, setCode] = useState('');
   const [password, setPassword] = useState(''); const [loginMode, setLoginMode] = useState<'code' | 'password'>('code');
@@ -41,6 +41,7 @@ export function useLoginController({ token, setToken, setLoadError, policyAccept
     signingIn.current = true;
     const generation = sessionGeneration.current;
     setBusy(true); setError('');
+    let loggedIn = false;
     try {
       const path = loginMode === 'password' ? '/auth/password' : '/auth/verify';
       const body = { phone: phone.trim(), ...(loginMode === 'password' ? { password } : { code: code.trim() }), age_confirmed: ageConfirmed, legal_policy_version: legalPolicyVersion };
@@ -49,9 +50,14 @@ export function useLoginController({ token, setToken, setLoadError, policyAccept
       if (generation !== sessionGeneration.current) return;
       await saveSessionToken(result.access_token);
       if (generation !== sessionGeneration.current) return;
+      loggedIn = true;
       setToken(result.access_token); await load(result.access_token);
     }
-    catch (e) { if (generation === sessionGeneration.current) { setError(e instanceof Error ? e.message : '登录失败'); if (token === null) setLoadError(true); } } finally { signingIn.current = false; setBusy(false); }
+    catch (e) {
+      if (generation !== sessionGeneration.current) return;
+      if (loggedIn) setLoadError(true);
+      else setError(e instanceof Error ? e.message : '登录失败');
+    } finally { signingIn.current = false; setBusy(false); }
   }
   return { phone, setPhone, code, setCode, password, setPassword, loginMode, setLoginMode, busy, setBusy, codeSending, setCodeSending, codeCooldown, setCodeCooldown, codeMessage, setCodeMessage, error, setError, requestCode, signIn };
 }

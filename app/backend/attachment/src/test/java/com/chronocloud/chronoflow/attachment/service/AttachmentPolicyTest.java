@@ -62,4 +62,8 @@ class AttachmentPolicyTest {
         assertEquals(10 * 1024 * 1024, AttachmentPolicy.clampMaxBytes(10 * 1024 * 1024));
         assertEquals(AttachmentPolicy.MAX_BYTES, 15 * 1024 * 1024);
     }
+
+    @Test void groupAttachmentsHaveFiftyMiBTotalBudget() {
+        assertEquals(50 * 1024 * 1024, AttachmentPolicy.MAX_GROUP_TOTAL_BYTES);
+    }
 }

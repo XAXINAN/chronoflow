@@ -1,5 +1,5 @@
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import { addDays, dateKey, getOccurrences } from '../calendar/schedule';
+import { addDays, dateKey, eventAnchor, getOccurrences } from '../calendar/schedule';
 import { orderWidgetEvents } from '../../shared/domain/widgetDisplay';
 export { formatWidgetDay, formatWidgetDue, formatWidgetTime } from '../../shared/domain/widgetDisplay';
 
@@ -60,9 +60,10 @@ function truncateTitle(title: string): string {
   return points.length <= WIDGET_TITLE_MAX ? trimmed : `${points.slice(0, WIDGET_TITLE_MAX).join('')}…`;
 }
 
-/** 重复日程只保留开始时刻，日期换成 occurrences 命中的那一天。 */
+/** 重复日程只保留锚点时刻（有开始时间用开始，否则用结束），日期换成 occurrences 命中的那一天。 */
 function occurrenceAt(event: EventItem, day: Date): string {
-  const start = new Date(event.start_at);
+  const start = eventAnchor(event);
+  if (!start) return new Date(day).toISOString();
   const at = new Date(day);
   at.setHours(start.getHours(), start.getMinutes(), 0, 0);
   return at.toISOString();

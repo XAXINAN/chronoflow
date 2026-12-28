@@ -20,6 +20,8 @@ public final class AttachmentPolicy {
     public static final int MAX_CONTENT_TYPE = 100;
     /** Hard ceiling for a single attachment (15 MiB), regardless of configuration. */
     public static final int MAX_BYTES = 15 * 1024 * 1024;
+    /** Total budget for all attachments on one group event or group todo (50 MiB). */
+    public static final int MAX_GROUP_TOTAL_BYTES = 50 * 1024 * 1024;
 
     private static final Map<String, String> EXTENSIONS = extensions();
 

@@ -24,6 +24,7 @@ import type { LegalPage } from '../features/auth/legalPages';
 import { clearSystemCalendarEvents } from '../features/calendar/systemCalendar';
 import { clearWidgetData } from '../features/widget/publishWidget';
 import { clearSharedImage } from '../features/share/sharedImage';
+import type { TaskBarShutdown } from '../features/taskbar/useTaskBar';
 
 type Options = {
   token: string | null;
@@ -33,7 +34,8 @@ type Options = {
   load: (token: string) => Promise<void>;
   clear: () => void;
   mapConsent: { withdraw: () => unknown };
-  taskBarShutdownRef: RefObject<() => Promise<void>>;
+  taskBarShutdownRef: RefObject<TaskBarShutdown>;
+  groupPushUnregisterRef: RefObject<() => Promise<void>>;
   resetNavigationRef: RefObject<() => void>;
   onSessionCleared: (skipRestore: boolean) => void;
   skipSessionRestore: boolean;
@@ -45,7 +47,7 @@ type Options = {
  */
 export function useAppSession({
   token, setToken, currentToken, sessionGeneration, load, clear, mapConsent,
-  taskBarShutdownRef, resetNavigationRef, onSessionCleared, skipSessionRestore,
+  taskBarShutdownRef, groupPushUnregisterRef, resetNavigationRef, onSessionCleared, skipSessionRestore,
 }: Options) {
   const Alert = useAppDialog();
   const [booting, setBooting] = useState(true);
@@ -58,14 +60,15 @@ export function useAppSession({
   const [legalPage, setLegalPage] = useState<LegalPage | null>(null);
 
   const login = useLoginController({
-    token, setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined,
+    setToken, setLoadError, policyAccepted, ageConfirmed, setConsentDeclined,
     load, legalPolicyVersion: LEGAL_POLICY_VERSION, sessionGeneration,
   });
   const { setPhone, setCode, setError, setCodeMessage, setCodeCooldown } = login;
 
   async function clearLocalSession(clearConsent = false) {
     // 必须在 setToken(null) 之前启动：shutdown 需要旧 token 提交悬浮条上的离线勾选。
-    const taskBarShutdown = taskBarShutdownRef.current().catch(() => undefined);
+    const taskBarShutdown = taskBarShutdownRef.current({ preservePreferences: !clearConsent }).catch(() => undefined);
+    const groupPushUnregister = groupPushUnregisterRef.current().catch(() => undefined);
     sessionGeneration.current++;
     setBooting(true);
     setToken(null);
@@ -74,7 +77,7 @@ export function useAppSession({
     // 撤回 / 退出时同时收回地图同意，下次进入重新说明。
     void mapConsent.withdraw();
     const result = await clearPersistedSession(removeSessionToken, async () => {
-      await taskBarShutdown;
+      await Promise.allSettled([taskBarShutdown, groupPushUnregister]);
       await clearMapConsentStorage();
       if (clearConsent) await clearConsentStorage();
       // 跨账号边界：清空组件快照/待同步、系统日历专用日历与待处理分享。

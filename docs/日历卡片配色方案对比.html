@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时纪流 · 日程与待办群色卡片</title>
+<style>
+  :root {
+    --bg: #e9e9e4;
+    --paper: #f6f6f6;
+    --surface: #ffffff;
+    --ink: #222222;
+    --muted: #707070;
+    --subtle: #999994;
+    --line: #e5e5e5;
+    --black: #171817;
+    --shadow: 0 18px 50px rgba(30, 32, 28, .13);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 34px 26px 60px;
+  }
+
+  button { font: inherit; }
+
+  .page-head { max-width: 560px; margin: 0 auto 26px; }
+  .eyebrow {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+  }
+  h1 {
+    margin: 8px 0 8px;
+    font-size: 25px;
+    letter-spacing: -.6px;
+  }
+  .page-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .identity-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .62);
+    color: #65655f;
+    font-size: 11px;
+  }
+  .identity-label { margin-right: 2px; font-weight: 800; color: #4c4c47; }
+  .identity-swatches { display: inline-flex; align-items: center; gap: 5px; }
+  .identity-swatch { width: 12px; height: 12px; border-radius: 50%; }
+  .shuffle-btn {
+    height: 28px;
+    margin-left: auto;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: #171817;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 9px rgba(0, 0, 0, .09);
+  }
+  .identity-note { color: #85857f; font-size: 10px; }
+
+  .view-switch {
+    width: max-content;
+    margin: 0 auto 18px;
+    padding: 3px;
+    display: flex;
+    gap: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .66);
+  }
+  .view-btn {
+    height: 30px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #7c7c76;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .view-btn.active {
+    background: #fff;
+    color: #171817;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
+  }
+
+  .grid {
+    max-width: 600px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+  }
+  .variant-card {
+    width: 340px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .variant-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .variant-title { font-size: 13px; font-weight: 800; letter-spacing: -.1px; }
+  .variant-tag {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .7);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .phone-mount { width: 100%; height: 720px; flex: 0 0 720px; position: relative; }
+  .phone {
+    width: 100%;
+    height: 100%;
+    border-radius: 28px;
+    overflow: hidden;
+    position: relative;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+  }
+  .phone-screen {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    overflow: hidden;
+  }
+
+  .top-bar {
+    padding: 22px 17px 8px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex: none;
+  }
+  .top-title { font-size: 19px; font-weight: 800; letter-spacing: -.2px; color: var(--ink); }
+  .top-count { color: var(--muted); font-size: 10.5px; }
+
+  .cal-month-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 20px 8px;
+  }
+  .cal-month-title { color: #222; font-size: 13px; font-weight: 800; }
+  .cal-arrow {
+    width: 27px;
+    height: 27px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+    color: #55554f;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+  }
+  .cal-weekdays {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    padding: 0 20px 4px;
+  }
+  .cal-weekdays span { text-align: center; color: #9a9a94; font-size: 9.5px; font-weight: 700; }
+  .cal-grid {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    margin: 0 17px;
+    padding: 7px 3px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .04);
+  }
+  .cal-cell {
+    position: relative;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .cal-day {
+    width: 27px;
+    height: 27px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #2c2c2a;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .cal-cell.muted .cal-day { color: #c4c4c0; }
+  .cal-cell.active .cal-day { background: var(--black); color: #fff; font-weight: 800; }
+  .cal-dot {
+    position: absolute;
+    bottom: 1px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #6d6d66;
+  }
+
+  .cal-list-area {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 17px 86px;
+    scrollbar-width: none;
+  }
+  .cal-list-area::-webkit-scrollbar { display: none; }
+  .cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 1px 10px;
+  }
+  .cal-day-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .cal-day-title { color: #222; font-size: 13px; font-weight: 800; white-space: nowrap; }
+  .list-count {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border: 1px solid #e5e5df;
+    border-radius: 999px;
+    background: #fff;
+    color: #777770;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cal-day-sub { color: #8f8f89; font-size: 10px; font-weight: 700; white-space: nowrap; }
+
+  .inline-filter-btn {
+    height: 28px;
+    max-width: 156px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 1px;
+    border: 0;
+    background: transparent;
+    color: #9a9a94;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .inline-filter-btn .filter-prefix { flex: none; color: #9a9a94; }
+  .inline-filter-btn .source-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #60605a;
+  }
+  .inline-filter-btn.active .source-label { color: #171817; font-weight: 800; }
+  .inline-filter-btn .chevron { flex: none; font-size: 8px; opacity: .55; }
+
+  .cal-event-card {
+    display: flex;
+    align-items: stretch;
+    gap: 9px;
+    min-height: 54px;
+    padding: 10px 11px 9px 9px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  }
+  .event-rail { width: 3px; flex: none; border-radius: 999px; }
+  .event-body { flex: 1; min-width: 0; }
+  .event-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .event-time { flex: none; color: #5d5d57; font-size: 10px; font-weight: 800; }
+  .event-title {
+    margin-top: 4px;
+    color: #292926;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .event-group {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #777770;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .todo-card {
+    display: flex;
+    align-items: stretch;
+    gap: 9px;
+    min-height: 60px;
+    padding: 10px 11px 9px 9px;
+    margin-bottom: 8px;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  }
+  .todo-check {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1.6px solid #c9c9c2;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+  }
+  .todo-check svg { width: 10px; height: 10px; color: #fff; }
+  .todo-body { flex: 1; min-width: 0; }
+  .todo-card.done .event-title { color: #9f9f98; text-decoration: line-through; }
+  .todo-card.done .event-time { color: #aaa9a3; }
+  .empty {
+    padding: 44px 0 30px;
+    text-align: center;
+    color: #9a9a94;
+    font-size: 11px;
+  }
+  .empty-icon {
+    width: 30px;
+    height: 30px;
+    margin: 0 auto 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.4px solid #b8b8b1;
+    border-radius: 6px;
+    color: #a5a59e;
+  }
+
+  .fab {
+    position: absolute;
+    right: 17px;
+    bottom: 76px;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--black);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 300;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .22);
+    z-index: 3;
+  }
+  .bottom-nav {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    border-top: 1px solid #ededeb;
+    background: rgba(250, 250, 248, .96);
+    backdrop-filter: blur(8px);
+    z-index: 3;
+  }
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    color: #9a9a94;
+    font-size: 8.5px;
+    font-weight: 700;
+  }
+  .nav-item.active { color: #242424; }
+  .nav-item svg { width: 17px; height: 17px; }
+
+  .subpage-head {
+    flex: none;
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    align-items: center;
+    padding: 18px 12px 8px;
+  }
+  .subpage-back {
+    justify-self: start;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #262624;
+    font-size: 25px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .subpage-title { text-align: center; color: #242422; font-size: 14px; font-weight: 800; }
+  .subpage-action {
+    justify-self: end;
+    padding: 6px 2px;
+    border: 0;
+    background: transparent;
+    color: #262624;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .subpage-search-wrap { flex: none; padding: 0 17px 8px; }
+  .subpage-search {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 11px 0 12px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  }
+  .subpage-search-icon { width: 15px; height: 15px; flex: none; color: #9a9a94; }
+  .subpage-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #262624;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .subpage-search-input::placeholder { color: #aaa9a3; font-weight: 600; }
+  .subpage-search-input::-webkit-search-cancel-button { display: none; }
+  .subpage-search-clear {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #efefec;
+    color: #777770;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .subpage-search-clear[hidden] { display: none; }
+  .subpage-subhead {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 18px 10px;
+  }
+  .subpage-summary {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #85857f;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .subpage-select-all {
+    flex: none;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: #5f5f59;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .subpage-select-all:disabled { opacity: .35; cursor: default; }
+  .subpage-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 17px 20px;
+    scrollbar-width: none;
+  }
+  .subpage-body::-webkit-scrollbar { display: none; }
+  .source-list-card {
+    overflow: hidden;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+  }
+  .source-row {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 13px;
+    border: 0;
+    background: #fff;
+    color: #2f2f2c;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .source-row + .source-row { border-top: 1px solid #f0f0ed; }
+  .source-row.active { font-weight: 800; }
+  .source-row-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .source-row .checkbox {
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    flex: none;
+    position: relative;
+    border: 1.6px solid #c9c9c2;
+    border-radius: 6px;
+    background: #fff;
+  }
+  .source-row.active .checkbox { border-color: #222; background: #222; }
+  .source-row.active .checkbox::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 1.5px;
+    width: 5px;
+    height: 9px;
+    border: solid #fff;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg);
+  }
+  .source-row-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+  }
+  .source-row[hidden], .source-empty[hidden] { display: none; }
+  .source-empty {
+    padding: 18px 12px 20px;
+    border-top: 1px solid #f0f0ed;
+    text-align: center;
+    color: #9a9a94;
+    font-size: 11px;
+  }
+
+  .notes {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #deded8;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .55);
+    color: #6f6f68;
+    font-size: 11px;
+    line-height: 1.65;
+  }
+  .notes b { color: #3b3b37; }
+  .footnote {
+    max-width: 560px;
+    margin: 22px auto 0;
+    color: #7b7b75;
+    font-size: 11px;
+    line-height: 1.7;
+    text-align: center;
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 22px 12px 42px; }
+    h1 { font-size: 21px; }
+    .variant-card { width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <header class="page-head">
+    <div class="eyebrow">CHRONOFLOW · SCHEDULE & TODO</div>
+    <h1>日程 / 待办 · 群色卡片</h1>
+    <p>白底卡片只保留群身份色：左侧竖条和群名同色，群组放在时间后面，标题下一行。来源筛选进入独立子页，支持搜索和滚动勾选；切换“日程 / 待办”时筛选共享。</p>
+    <div class="identity-bar">
+      <span class="identity-label">群身份色板</span>
+      <span class="identity-swatches" id="identity-swatches"></span>
+      <button class="shuffle-btn" id="shuffle-colors">随机换一组</button>
+      <span class="identity-note">个人事项使用中性灰</span>
+    </div>
+  </header>
+
+  <div class="view-switch" id="view-switch">
+    <button class="view-btn active" data-view="calendar">日程</button>
+    <button class="view-btn" data-view="todo">待办</button>
+  </div>
+  <main class="grid" id="grid"></main>
+  <p class="footnote">点击“来源”进入独立子页，可按群名搜索并自由组合“个人 + 任意几个群组”；待办勾选、日期切换、随机换色都可以直接点。</p>
+
+  <script>
+    const IDENTITY_PALETTE = [
+      { color: '#4F6FD8', text: '#4F6FD8' },
+      { color: '#267D68', text: '#267D68' },
+      { color: '#A85E14', text: '#A85E14' },
+      { color: '#7755C2', text: '#7755C2' },
+      { color: '#C04F6E', text: '#C04F6E' },
+      { color: '#267A8C', text: '#267A8C' },
+      { color: '#617432', text: '#617432' },
+      { color: '#995A37', text: '#995A37' },
+      { color: '#3E6FA3', text: '#3E6FA3' },
+      { color: '#8A5A9C', text: '#8A5A9C' },
+      { color: '#2F7B52', text: '#2F7B52' },
+      { color: '#A34C3E', text: '#A34C3E' },
+    ];
+
+    const GROUPS = [
+      { id: 'g1', name: '产品组', short: '产' },
+      { id: 'g2', name: 'QA_UI_Group_2215', short: 'QA' },
+      { id: 'g3', name: '周末徒步', short: '周' },
+      { id: 'g4', name: '读书打卡', short: '读' },
+      { id: 'g5', name: '产品运营协作群', short: '运' },
+      { id: 'g6', name: '前端开发组', short: '前' },
+      { id: 'g7', name: '设计评审群', short: '设' },
+      { id: 'g8', name: '周末羽毛球', short: '羽' },
+      { id: 'g9', name: '家庭群', short: '家' },
+      { id: 'g10', name: '旅行计划', short: '旅' },
+      { id: 'g11', name: '项目验收群', short: '验' },
+      { id: 'g12', name: '读书分享', short: '享' },
+    ];
+
+    const INITIAL_COLOR_ORDER = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    GROUPS.forEach((group, index) => {
+      const color = IDENTITY_PALETTE[INITIAL_COLOR_ORDER[index] % IDENTITY_PALETTE.length];
+      group.color = color.color;
+      group.text = color.text;
+    });
+
+    const EVENTS = [
+      { year: 2026, month: 12, day: 29, time: '09:00', title: '整理会议纪要', source: 'personal', groupId: null },
+      { year: 2026, month: 12, day: 29, time: '10:00', title: '回归测试群组通知', source: 'group', groupId: 'g2' },
+      { year: 2026, month: 12, day: 29, time: '13:00', title: '完成首页交互评审', source: 'group', groupId: 'g1' },
+      { year: 2026, month: 12, day: 29, time: '15:00', title: '准备徒步装备', source: 'group', groupId: 'g3' },
+      { year: 2026, month: 12, day: 29, time: '17:00', title: '整理本周读书笔记', source: 'group', groupId: 'g4' },
+      { year: 2026, month: 12, day: 29, time: '19:00', title: '确认活动排期', source: 'group', groupId: 'g5' },
+      { year: 2026, month: 12, day: 28, time: '18:00', title: '整理下周项目计划', source: 'personal', groupId: null },
+      { year: 2026, month: 12, day: 28, time: '20:00', title: '完成首页交互评审', source: 'group', groupId: 'g1' },
+      { year: 2026, month: 12, day: 30, time: '11:00', title: '确认活动排期', source: 'group', groupId: 'g5' },
+      { year: 2026, month: 12, day: 30, time: '15:00', title: '前端联调', source: 'group', groupId: 'g6' },
+      { year: 2026, month: 12, day: 31, time: '14:00', title: '产品周会', source: 'group', groupId: 'g1' },
+      { year: 2026, month: 12, day: 31, time: '10:00', title: '视觉稿确认', source: 'group', groupId: 'g7' },
+      { year: 2027, month: 1, day: 1, time: '16:30', title: '预约牙医复查', source: 'personal', groupId: null },
+      { year: 2027, month: 1, day: 2, time: '09:00', title: '准备徒步装备', source: 'group', groupId: 'g3' },
+      { year: 2027, month: 1, day: 3, time: '20:00', title: '整理本周读书笔记', source: 'group', groupId: 'g4' },
+    ];
+
+    const TODOS = [
+      { id: 't1', title: '整理下周项目计划', due: '今天 18:00', source: 'personal', groupId: null, completed: false },
+      { id: 't2', title: '完成首页交互评审', due: '今天 20:00', source: 'group', groupId: 'g1', completed: false },
+      { id: 't3', title: '回归测试群组通知', due: '明天 10:00', source: 'group', groupId: 'g2', completed: false },
+      { id: 't4', title: '确认活动排期', due: '周三 11:00', source: 'group', groupId: 'g5', completed: false },
+      { id: 't5', title: '准备徒步装备', due: '周五 09:00', source: 'group', groupId: 'g3', completed: false },
+      { id: 't6', title: '预约牙医复查', due: '周五 16:30', source: 'personal', groupId: null, completed: false },
+      { id: 't7', title: '整理本周读书笔记', due: '周日 20:00', source: 'group', groupId: 'g4', completed: false },
+      { id: 't8', title: '前端联调', due: '明天 15:00', source: 'group', groupId: 'g6', completed: false },
+      { id: 't9', title: '视觉稿确认', due: '周四 10:00', source: 'group', groupId: 'g7', completed: false },
+    ];
+
+    let currentView = 'calendar';
+
+    function allGroupIds() { return GROUPS.map(group => group.id); }
+
+    function allSourcesSelection() {
+      return { personal: true, groups: allGroupIds() };
+    }
+
+    function isAllSources(selection) {
+      return selection.personal && selection.groups.length === GROUPS.length;
+    }
+
+    function isAllGroups(selection) {
+      return selection.groups.length === GROUPS.length;
+    }
+
+    function selectionLabel(selection) {
+      if (isAllSources(selection)) return '全部';
+      const hasGroups = selection.groups.length > 0;
+      if (!selection.personal && !hasGroups) return '未选';
+      if (selection.personal && !hasGroups) return '个人';
+      if (!selection.personal) {
+        if (isAllGroups(selection)) return '全部群组';
+        if (selection.groups.length === 1) {
+          return GROUPS.find(group => group.id === selection.groups[0])?.name || '群组';
+        }
+        return `${selection.groups.length} 个群组`;
+      }
+      return `个人 + ${selection.groups.length} 群`;
+    }
+
+    function matches(item, selection) {
+      if (item.source !== 'group') return selection.personal;
+      return selection.groups.includes(item.groupId);
+    }
+
+    function normalizeSourceQuery(value) {
+      return String(value || '').trim().toLowerCase();
+    }
+
+    function sourceNameMatches(name, query) {
+      return !query || name.toLowerCase().includes(query);
+    }
+
+    function visibleSources(state) {
+      const query = normalizeSourceQuery(state.sourceQuery);
+      return {
+        personal: !query,
+        groupIds: GROUPS.filter(group => sourceNameMatches(group.name, query)).map(group => group.id),
+      };
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character]);
+    }
+
+    function calendarDayKey(year, month, day) {
+      return `${year}-${month}-${day}`;
+    }
+
+    function buildCalendarCells(year, month) {
+      const first = new Date(year, month - 1, 1);
+      const offset = (first.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const cells = [];
+      for (let index = offset; index > 0; index -= 1) {
+        const date = new Date(year, month - 1, 1 - index);
+        cells.push({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate(), inMonth: false });
+      }
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        cells.push({ year, month, day, inMonth: true });
+      }
+      let next = new Date(year, month - 1, daysInMonth + 1);
+      while (cells.length % 7 !== 0) {
+        cells.push({ year: next.getFullYear(), month: next.getMonth() + 1, day: next.getDate(), inMonth: false });
+        next = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1);
+      }
+      return cells;
+    }
+
+    function shiftCalendarMonth(state, delta) {
+      const date = new Date(state.calYear, state.calMonth - 1 + delta, 1);
+      state.calYear = date.getFullYear();
+      state.calMonth = date.getMonth() + 1;
+      state.calSelected = calendarDayKey(state.calYear, state.calMonth, 1);
+    }
+
+    function eventCardHtml(item) {
+      const group = item.source === 'group' ? GROUPS.find(entry => entry.id === item.groupId) : null;
+      const groupColor = group ? group.color : '#b8b8b1';
+      const groupText = group ? group.text : '#777770';
+      const groupLabel = group ? group.name : '个人';
+      return `
+        <div class="cal-event-card">
+          <span class="event-rail" style="background:${groupColor}"></span>
+          <div class="event-body">
+            <div class="event-line">
+              <span class="event-time">${item.time}</span>
+              <span class="event-group" style="color:${groupText}">${groupLabel}</span>
+            </div>
+            <div class="event-title">${item.title}</div>
+          </div>
+        </div>`;
+    }
+
+    function sourceSummary(selection, items) {
+      const total = items.filter(item => matches(item, selection)).length;
+      if (!selection.personal && selection.groups.length === 0) return '未选择来源';
+      if (isAllSources(selection)) return `全部来源 · ${total} 项`;
+      const parts = [];
+      if (selection.personal) parts.push('个人');
+      if (isAllGroups(selection)) parts.push('全部群组');
+      else if (selection.groups.length === 1) {
+        parts.push(GROUPS.find(group => group.id === selection.groups[0])?.name || '群组');
+      } else if (selection.groups.length > 1) {
+        parts.push(`${selection.groups.length} 个群组`);
+      }
+      return `${parts.join(' + ')} · ${total} 项`;
+    }
+
+    function sourcePageHtml(state, items) {
+      const selection = state.filter;
+      const query = state.sourceQuery || '';
+      const hasQuery = normalizeSourceQuery(query).length > 0;
+      const visible = visibleSources(state);
+      const showPersonal = !hasQuery;
+      const visibleGroupCount = visible.groupIds.length;
+      const allVisibleSelected = hasQuery
+        ? visibleGroupCount > 0 && visible.groupIds.every(groupId => selection.groups.includes(groupId))
+        : isAllSources(selection);
+      const sourceRows = [
+        `<button class="source-row ${selection.personal ? 'active' : ''}" type="button" data-toggle-personal aria-pressed="${selection.personal}"${showPersonal ? '' : ' hidden'}>
+          <span class="source-row-dot" style="background:#9b9b94"></span>
+          <span class="source-row-name">个人</span>
+          <span class="checkbox"></span>
+        </button>`,
+        ...GROUPS.map(group => {
+          const checked = selection.groups.includes(group.id);
+          const shown = visible.groupIds.includes(group.id);
+          return `<button class="source-row ${checked ? 'active' : ''}" type="button" data-toggle-group="${group.id}" data-source-name="${group.name}" aria-pressed="${checked}"${shown ? '' : ' hidden'}>
+            <span class="source-row-dot" style="background:${group.color}"></span>
+            <span class="source-row-name">${group.name}</span>
+            <span class="checkbox"></span>
+          </button>`;
+        }),
+      ].join('');
+      return `
+        <div class="subpage-head">
+          <button class="subpage-back" type="button" data-close-source-page aria-label="返回">‹</button>
+          <div class="subpage-title">来源</div>
+          <button class="subpage-action" type="button" data-close-source-page>完成</button>
+        </div>
+        <div class="subpage-search-wrap" role="search">
+          <div class="subpage-search">
+            <svg class="subpage-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
+            <input class="subpage-search-input" type="search" placeholder="搜索群组" aria-label="搜索群组" autocomplete="off" enterkeyhint="search" value="${escapeHtml(query)}">
+            <button class="subpage-search-clear" type="button" data-clear-source-query aria-label="清空搜索"${query ? '' : ' hidden'}>×</button>
+          </div>
+        </div>
+        <div class="subpage-subhead">
+          <span class="subpage-summary">${sourceSummary(selection, items)}</span>
+          <button class="subpage-select-all" type="button" data-toggle-all-sources${hasQuery && visibleGroupCount === 0 ? ' disabled' : ''}>${allVisibleSelected ? '清空' : '全选'}</button>
+        </div>
+        <div class="subpage-body">
+          <div class="source-list-card">
+            ${sourceRows}
+            <div class="source-empty" data-source-empty${visibleGroupCount === 0 ? '' : ' hidden'}>没有找到相关群组</div>
+          </div>
+        </div>`;
+    }
+
+    function inlineSourceTriggerHtml(state) {
+      const selection = state.filter;
+      const label = selectionLabel(selection);
+      return `<button class="inline-filter-btn ${!isAllSources(selection) ? 'active' : ''}" type="button" data-open-source-page aria-label="按来源筛选">
+        <span class="filter-prefix">来源</span>
+        <span class="source-label">${label}</span>
+        <span class="chevron">▾</span>
+      </button>`;
+    }
+
+    function calendarPageHtml(state) {
+      if (state.sourcePageOpen) return sourcePageHtml(state, EVENTS);
+      const year = state.calYear;
+      const month = state.calMonth;
+      const selectedKey = state.calSelected;
+      const [selYear, selMonth, selDay] = selectedKey.split('-').map(Number);
+      const visibleEvents = EVENTS.filter(item => matches(item, state.filter));
+      const monthEvents = visibleEvents.filter(item => item.year === year && item.month === month);
+      const dotDays = new Set(visibleEvents.map(item => calendarDayKey(item.year, item.month, item.day)));
+      const selectedEvents = visibleEvents.filter(item => calendarDayKey(item.year, item.month, item.day) === selectedKey);
+      const selectedDate = new Date(selYear, selMonth - 1, selDay);
+      const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const cells = buildCalendarCells(year, month).map(cell => {
+        const key = calendarDayKey(cell.year, cell.month, cell.day);
+        const active = key === selectedKey;
+        const hasEvent = dotDays.has(key);
+        return `<button class="cal-cell ${cell.inMonth ? '' : 'muted'} ${active ? 'active' : ''}" data-cal-day="${key}" aria-label="${cell.month}月${cell.day}日">
+          <span class="cal-day">${cell.day}</span>
+          ${hasEvent ? '<span class="cal-dot"></span>' : ''}
+        </button>`;
+      }).join('');
+      return `
+        <div class="top-bar"><div class="top-title">日历</div><span class="top-count">${month}月 · ${monthEvents.length} 项</span></div>
+        <div class="cal-month-row">
+          <button class="cal-arrow" data-cal-prev aria-label="上个月">‹</button>
+          <div class="cal-month-title">${year}年${month}月</div>
+          <button class="cal-arrow" data-cal-next aria-label="下个月">›</button>
+        </div>
+        <div class="cal-weekdays">${['一', '二', '三', '四', '五', '六', '日'].map(day => `<span>${day}</span>`).join('')}</div>
+        <div class="cal-grid">${cells}</div>
+        <div class="cal-list-area">
+          <div class="cal-day-head">
+            <div class="cal-day-heading">
+              <span class="cal-day-title">${selMonth}月${selDay}日</span>
+              <span class="list-count">${selectedEvents.length}</span>
+              <span class="cal-day-sub">${weekNames[selectedDate.getDay()]}</span>
+            </div>
+            ${inlineSourceTriggerHtml(state)}
+          </div>
+          ${selectedEvents.length
+            ? selectedEvents.map(item => eventCardHtml(item)).join('')
+            : '<div class="empty"><div class="empty-icon">✓</div>暂无日程</div>'}
+        </div>
+        ${navHtml('首页')}`;
+    }
+
+    function todoCardHtml(item) {
+      const group = item.source === 'group' ? GROUPS.find(entry => entry.id === item.groupId) : null;
+      const groupColor = group ? group.color : '#b8b8b1';
+      const groupText = group ? group.text : '#777770';
+      const groupLabel = group ? group.name : '个人';
+      const checkStyle = item.completed ? ` style="background:${groupColor};border-color:${groupColor}"` : '';
+      const checkIcon = item.completed
+        ? '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.7 9.6 3.6"/></svg>'
+        : '';
+      return `
+        <div class="todo-card ${item.completed ? 'done' : ''}">
+          <span class="event-rail" style="background:${groupColor}"></span>
+          <button class="todo-check" type="button" data-toggle-todo="${item.id}" aria-label="${item.completed ? '标记为未完成' : '标记为已完成'}"${checkStyle}>${checkIcon}</button>
+          <div class="todo-body">
+            <div class="event-line">
+              <span class="event-time">${item.due}</span>
+              <span class="event-group" style="color:${groupText}">${groupLabel}</span>
+            </div>
+            <div class="event-title">${item.title}</div>
+          </div>
+        </div>`;
+    }
+
+    function todoPageHtml(state) {
+      if (state.sourcePageOpen) return sourcePageHtml(state, TODOS);
+      const visibleTodos = TODOS.filter(item => matches(item, state.filter));
+      const sortedTodos = [...visibleTodos].sort((left, right) => Number(left.completed) - Number(right.completed));
+      return `
+        <div class="top-bar"><div class="top-title">待办</div></div>
+        <div class="cal-list-area">
+          <div class="cal-day-head">
+            <div class="cal-day-heading">
+              <span class="cal-day-title">全部</span>
+              <span class="list-count">${visibleTodos.length}</span>
+            </div>
+            ${inlineSourceTriggerHtml(state)}
+          </div>
+          ${sortedTodos.length
+            ? sortedTodos.map(item => todoCardHtml(item)).join('')
+            : '<div class="empty"><div class="empty-icon">✓</div>暂无待办</div>'}
+        </div>
+        ${navHtml('待办')}`;
+    }
+
+    function navHtml(activeTab = '首页') {
+      const navClass = label => label === activeTab ? 'nav-item active' : 'nav-item';
+      return `
+        <div class="fab">＋</div>
+        <nav class="bottom-nav">
+          <div class="${navClass('首页')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9 20v-6h6v6"/></svg>
+            <span>首页</span>
+          </div>
+          <div class="${navClass('待办')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            <span>待办</span>
+          </div>
+          <div class="${navClass('群组')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c.7-3 2.6-4.5 5.5-4.5s4.8 1.5 5.5 4.5"/><circle cx="17" cy="8" r="2.2"/><path d="M15.7 13.8c2.7-.2 4.3 1.2 4.8 4.2"/></svg>
+            <span>群组</span>
+          </div>
+          <div class="${navClass('我的')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.1"/><path d="M5 20c.7-4 3-6 7-6s6.3 2 7 6"/></svg>
+            <span>我的</span>
+          </div>
+        </nav>`;
+    }
+
+    const VARIANTS = [
+      {
+        id: 'after',
+        title: '方案 A · 时间后跟随',
+        tag: '已选',
+        desc: '<b>规则：</b>白底卡片，群色只放在左侧竖条和群名文字上；日程与待办共用同一套群色和来源筛选。',
+        render(state) { return currentView === 'todo' ? todoPageHtml(state) : calendarPageHtml(state); },
+      },
+    ];
+
+    const grid = document.getElementById('grid');
+
+    function initialCalendarState() {
+      return {
+        filter: allSourcesSelection(),
+        sourcePageOpen: false,
+        sourceQuery: '',
+        calYear: 2026,
+        calMonth: 12,
+        calSelected: '2026-12-29',
+      };
+    }
+
+    function mountVariant(mount, variant, state) {
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      const previousList = mount.querySelector('.cal-list-area');
+      const previousListScroll = previousList ? previousList.scrollTop : 0;
+      const previousSourceBody = mount.querySelector('.subpage-body');
+      const previousSourceScroll = previousSourceBody ? previousSourceBody.scrollTop : 0;
+      mount.innerHTML = `<div class="phone"><div class="phone-screen">${variant.render(state)}</div></div>`;
+      const nextList = mount.querySelector('.cal-list-area');
+      if (nextList) nextList.scrollTop = previousListScroll;
+      const nextSourceBody = mount.querySelector('.subpage-body');
+      if (nextSourceBody) nextSourceBody.scrollTop = previousSourceScroll;
+      if (window.scrollX !== pageScrollX || window.scrollY !== pageScrollY) {
+        window.scrollTo(pageScrollX, pageScrollY);
+      }
+    }
+
+    function renderAll() {
+      grid.innerHTML = VARIANTS.map(variant => `
+        <section class="variant-card" data-variant="${variant.id}">
+          <div class="variant-head">
+            <div class="variant-title">${variant.title}</div>
+            <div class="variant-tag">${variant.tag}</div>
+          </div>
+          <div class="phone-mount" data-mount="${variant.id}"></div>
+          <div class="notes">${variant.desc}</div>
+        </section>`).join('');
+      for (const variant of VARIANTS) {
+        const card = grid.querySelector(`[data-variant="${variant.id}"]`);
+        const mount = grid.querySelector(`[data-mount="${variant.id}"]`);
+        const state = initialCalendarState();
+        card._state = state;
+        mountVariant(mount, variant, state);
+      }
+      bindEvents();
+    }
+
+    function rerenderVariant(card, variant, state) {
+      const mount = card.querySelector(`[data-mount="${variant.id}"]`);
+      mountVariant(mount, variant, state);
+      bindEvents(card);
+    }
+
+    function findState(card) {
+      return card._state || (card._state = initialCalendarState());
+    }
+
+    function syncSourceSearch(card, state) {
+      const query = state.sourceQuery || '';
+      const normalizedQuery = normalizeSourceQuery(query);
+      const hasQuery = normalizedQuery.length > 0;
+      const personalRow = card.querySelector('[data-toggle-personal]');
+      if (personalRow) personalRow.hidden = hasQuery;
+      const rows = Array.from(card.querySelectorAll('.source-row[data-toggle-group]'));
+      let visibleGroupCount = 0;
+      let allVisibleGroupsSelected = true;
+      rows.forEach(row => {
+        const shown = sourceNameMatches(row.dataset.sourceName || '', normalizedQuery);
+        row.hidden = !shown;
+        if (!shown) return;
+        visibleGroupCount += 1;
+        if (!row.classList.contains('active')) allVisibleGroupsSelected = false;
+      });
+      const allVisibleSelected = hasQuery
+        ? visibleGroupCount > 0 && allVisibleGroupsSelected
+        : isAllSources(state.filter);
+      const empty = card.querySelector('[data-source-empty]');
+      if (empty) empty.hidden = visibleGroupCount > 0;
+      const clearButton = card.querySelector('[data-clear-source-query]');
+      if (clearButton) clearButton.hidden = query.length === 0;
+      const selectAll = card.querySelector('[data-toggle-all-sources]');
+      if (selectAll) {
+        selectAll.disabled = hasQuery && visibleGroupCount === 0;
+        selectAll.textContent = allVisibleSelected ? '清空' : '全选';
+      }
+      const body = card.querySelector('.subpage-body');
+      if (body) body.scrollTop = 0;
+    }
+
+    function bindEvents(onlyCard) {
+      const cards = onlyCard ? [onlyCard] : Array.from(grid.querySelectorAll('.variant-card'));
+      cards.forEach(card => {
+        const variant = VARIANTS.find(item => item.id === card.dataset.variant);
+        const state = findState(card);
+
+        card.querySelectorAll('[data-open-source-page]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.sourcePageOpen = true;
+            state.sourceQuery = '';
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-close-source-page]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.sourcePageOpen = false;
+            state.sourceQuery = '';
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('.subpage-search-input').forEach(input => {
+          input.addEventListener('input', () => {
+            state.sourceQuery = input.value;
+            syncSourceSearch(card, state);
+          });
+        });
+
+        card.querySelectorAll('[data-clear-source-query]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.sourceQuery = '';
+            const input = card.querySelector('.subpage-search-input');
+            if (input) {
+              input.value = '';
+              input.focus();
+            }
+            syncSourceSearch(card, state);
+          });
+        });
+
+        card.querySelectorAll('[data-toggle-personal]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.filter.personal = !state.filter.personal;
+            state.sourcePageOpen = true;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-toggle-all-sources]').forEach(button => {
+          button.addEventListener('click', () => {
+            const hasQuery = normalizeSourceQuery(state.sourceQuery).length > 0;
+            const visible = visibleSources(state);
+            const visibleGroupCount = visible.groupIds.length;
+            if (hasQuery && visibleGroupCount === 0) return;
+            const allVisibleSelected = hasQuery
+              ? visible.groupIds.every(groupId => state.filter.groups.includes(groupId))
+              : isAllSources(state.filter);
+            if (allVisibleSelected) {
+              if (!hasQuery) state.filter.personal = false;
+              const remaining = new Set(state.filter.groups);
+              visible.groupIds.forEach(groupId => remaining.delete(groupId));
+              state.filter.groups = allGroupIds().filter(groupId => remaining.has(groupId));
+            } else {
+              if (!hasQuery) state.filter.personal = true;
+              const selected = new Set(state.filter.groups);
+              visible.groupIds.forEach(groupId => selected.add(groupId));
+              state.filter.groups = allGroupIds().filter(groupId => selected.has(groupId));
+            }
+            state.sourcePageOpen = true;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-toggle-group]').forEach(button => {
+          button.addEventListener('click', () => {
+            const groupId = button.dataset.toggleGroup;
+            const selected = new Set(state.filter.groups);
+            if (selected.has(groupId)) selected.delete(groupId);
+            else selected.add(groupId);
+            state.filter.groups = allGroupIds().filter(id => selected.has(id));
+            state.sourcePageOpen = true;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-day]').forEach(button => {
+          button.addEventListener('click', () => {
+            const [year, month, day] = button.dataset.calDay.split('-').map(Number);
+            state.calYear = year;
+            state.calMonth = month;
+            state.calSelected = calendarDayKey(year, month, day);
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-prev]').forEach(button => {
+          button.addEventListener('click', () => {
+            shiftCalendarMonth(state, -1);
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-next]').forEach(button => {
+          button.addEventListener('click', () => {
+            shiftCalendarMonth(state, 1);
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-toggle-todo]').forEach(button => {
+          button.addEventListener('click', () => {
+            const todo = TODOS.find(item => item.id === button.dataset.toggleTodo);
+            if (!todo) return;
+            todo.completed = !todo.completed;
+            rerenderVariant(card, variant, state);
+          });
+        });
+      });
+    }
+
+    function renderIdentitySwatches() {
+      const swatches = document.getElementById('identity-swatches');
+      swatches.innerHTML = IDENTITY_PALETTE.map(entry =>
+        `<span class="identity-swatch" style="background:${entry.color}"></span>`
+      ).join('');
+    }
+
+    function shuffledPalette() {
+      const order = [...IDENTITY_PALETTE];
+      for (let index = order.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [order[index], order[swapIndex]] = [order[swapIndex], order[index]];
+      }
+      return order;
+    }
+
+    function shuffleGroupColors() {
+      const previous = GROUPS.map(group => group.color).join('|');
+      let order = shuffledPalette();
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const next = GROUPS.map((_, index) => order[index % order.length].color).join('|');
+        const allChanged = GROUPS.every((group, index) => order[index % order.length].color !== group.color);
+        if (allChanged && next !== previous) break;
+        order = shuffledPalette();
+      }
+      GROUPS.forEach((group, index) => {
+        const entry = order[index % order.length];
+        group.color = entry.color;
+        group.text = entry.text;
+      });
+      for (const variant of VARIANTS) {
+        const card = grid.querySelector(`[data-variant="${variant.id}"]`);
+        rerenderVariant(card, variant, findState(card));
+      }
+    }
+
+    function bindColorControls() {
+      renderIdentitySwatches();
+      document.getElementById('shuffle-colors').addEventListener('click', shuffleGroupColors);
+    }
+
+    function bindViewSwitch() {
+      const buttons = Array.from(document.querySelectorAll('[data-view]'));
+      buttons.forEach(button => {
+        button.addEventListener('click', () => {
+          currentView = button.dataset.view;
+          buttons.forEach(item => item.classList.toggle('active', item === button));
+          const variant = VARIANTS[0];
+          const card = grid.querySelector(`[data-variant="${variant.id}"]`);
+          rerenderVariant(card, variant, findState(card));
+        });
+      });
+    }
+
+    renderAll();
+    bindColorControls();
+    bindViewSwitch();
+  </script>
+</body>
+</html>

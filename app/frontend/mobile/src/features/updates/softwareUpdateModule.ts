@@ -30,7 +30,7 @@ export async function installedApkSha256(): Promise<string | null> {
 }
 
 export async function startUpdate(info: UpdateInfo, currentVersion: number, installedBaseSha256: string | null = null) {
-  if (!native) throw new Error('当前安装包不支持此更新方式');
+  if (!native) throw new Error('当前版本不支持应用内更新');
   const base = installedBaseSha256 ?? await installedApkSha256();
   const delta = selectDelta(info.deltas, currentVersion, info.size_bytes, base);
   if (delta && native.startDelta) {
@@ -50,6 +50,6 @@ export async function pauseUpdate() {
 
 // 安装时把期望的哈希与大小交给原生层复核：即使 JS 状态被旧数据污染，原生也不会安装与请求版本不符的包。
 export async function installUpdate(info: UpdateInfo) {
-  if (!native) throw new Error('当前安装包不支持此更新方式');
+  if (!native) throw new Error('当前版本不支持应用内更新');
   return native.install(info.sha256, info.size_bytes);
 }

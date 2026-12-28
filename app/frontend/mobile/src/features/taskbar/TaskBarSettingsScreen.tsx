@@ -6,16 +6,6 @@ import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-
 import { useAppDialog } from '../../shared/components/AppDialog';
 import { accent, ink, line, muted, success, urgencyColors } from '../../shared/styles/theme';
 import { URGENCY_BANDS } from '../../shared/domain/urgency';
-import { identifyTaskBarDevice } from './deviceGuide';
-
-const ANDROID_DEVICE = Platform.OS === 'android'
-  ? (Platform.constants as unknown as { Manufacturer?: string; Brand?: string; Model?: string })
-  : {};
-const CURRENT_DEVICE_GUIDE = identifyTaskBarDevice({
-  manufacturer: ANDROID_DEVICE.Manufacturer,
-  brand: ANDROID_DEVICE.Brand,
-  model: ANDROID_DEVICE.Model,
-});
 
 type Props = {
   available: boolean;
@@ -41,21 +31,28 @@ type Props = {
   onRetryPending: () => Promise<void>;
 };
 
-function PermissionRow({ label, granted, onPress, last }: {
+function PermissionRow({ label, granted, onPress, last, grantedLabel = '已授权', actionLabel = '去授权', accessibilityLabel }: {
   label: string;
   granted: boolean;
   onPress: () => void;
   last?: boolean;
+  grantedLabel?: string;
+  actionLabel?: string;
+  accessibilityLabel?: string;
 }) {
   return <View style={[styles.permissionRow, styles.compactPermissionRow, last && styles.lastRow]}>
     <Text style={styles.permissionLabel}>{label}</Text>
     <Pressable
       onPress={onPress}
-      style={[styles.permissionButton, granted && styles.permissionButtonGranted]}
+      style={({ pressed }) => [
+        styles.permissionButton,
+        granted && styles.permissionButtonGranted,
+        pressed && styles.permissionButtonPressed,
+      ]}
       accessibilityRole="button"
-      accessibilityLabel={granted ? `${label}已授权，打开系统设置` : `去授权${label}`}
+      accessibilityLabel={accessibilityLabel ?? (granted ? `${label}${grantedLabel}，打开系统设置` : `${actionLabel}${label}`)}
     >
-      <Text style={[styles.permissionButtonText, granted && styles.permissionButtonTextGranted]}>{granted ? '已授权' : '去授权'}</Text>
+      <Text style={[styles.permissionButtonText, granted && styles.permissionButtonTextGranted]}>{granted ? grantedLabel : actionLabel}</Text>
     </Pressable>
   </View>;
 }
@@ -98,10 +95,11 @@ export function TaskBarSettingsScreen(props: Props) {
   };
 
   return <View style={styles.page}>
-    {!android && <Text style={styles.warning}>iPhone 暂不支持悬浮窗与通知，可使用桌面小组件。</Text>}
-    {android && !props.available && <Text style={styles.warning}>当前版本暂不支持悬浮窗与通知。</Text>}
-    {android && props.available && desktopWarning && <Text style={styles.warning}>桌面悬浮条已开启，但缺少悬浮窗权限；状态栏与锁屏入口不受影响。</Text>}
-    {android && props.available && statusWarning && <Text style={styles.warning}>状态栏与锁屏任务卡需要通知权限，请前往下方权限设置授权。</Text>}
+    {!android && <Text style={styles.warning}>iPhone 暂不支持任务条，可使用桌面小组件。</Text>}
+    {android && !props.available && <Text style={styles.warning}>当前版本暂不支持任务条，请更新应用。</Text>}
+    {android && props.available && desktopWarning && <Text style={styles.warning}>桌面悬浮条缺少悬浮窗权限，暂时无法显示。</Text>}
+    {android && props.available && statusWarning && <Text style={styles.warning}>状态栏与锁屏缺少通知权限，暂时无法显示任务卡。</Text>}
+    {android && props.available && enabled && !props.batteryOptimizationIgnored && <Text style={styles.warning}>电池优化可能清理任务条，建议设为不限制。</Text>}
 
     <Text style={styles.sectionTitle}>显示入口</Text>
     <View style={styles.card}>
@@ -169,40 +167,47 @@ export function TaskBarSettingsScreen(props: Props) {
       </View>)}
     </View>
 
-    <Text style={styles.sectionTitle}>权限设置</Text>
-    <View style={styles.card}>
-      <PermissionRow
-        label="悬浮窗"
-        granted={props.overlayPermission}
-        onPress={() => handlePermission(props.overlayPermission, props.onRequestOverlay)}
-      />
-      <PermissionRow
-        label="通知权限"
-        granted={props.notificationsAllowed}
-        onPress={() => handlePermission(props.notificationsAllowed, props.onRequestNotification)}
-      />
-      <PermissionRow
-        label="使用情况访问"
-        granted={props.usageAccess}
-        onPress={() => handlePermission(props.usageAccess, props.onRequestUsage)}
-      />
-      <PermissionRow
-        label="电池优化"
-        granted={props.batteryOptimizationIgnored}
-        onPress={handleBatteryOptimization}
-      />
-      <PermissionRow
-        label="自启动 / 后台运行"
-        granted={false}
-        onPress={handleBackgroundSettings}
-      />
-      <View style={styles.deviceRow}>
-        <Text style={styles.deviceBrand}>本机指引 · {CURRENT_DEVICE_GUIDE.brand}</Text>
-        {CURRENT_DEVICE_GUIDE.steps.map((step, index) => <Text key={step} style={styles.devicePath}>
-          {index + 1}. {step}
-        </Text>)}
+    {android && props.available && <>
+      <Text style={styles.sectionTitle}>权限设置</Text>
+      <View style={styles.card}>
+        <PermissionRow
+          label="悬浮窗"
+          granted={props.overlayPermission}
+          onPress={() => handlePermission(props.overlayPermission, props.onRequestOverlay)}
+        />
+        <PermissionRow
+          label="通知权限"
+          granted={props.notificationsAllowed}
+          onPress={() => handlePermission(props.notificationsAllowed, props.onRequestNotification)}
+        />
+        <PermissionRow
+          label="使用情况访问"
+          granted={props.usageAccess}
+          onPress={() => handlePermission(props.usageAccess, props.onRequestUsage)}
+          last
+        />
       </View>
-    </View>
+
+      <Text style={styles.sectionTitle}>后台保活</Text>
+      <View style={styles.card}>
+        <PermissionRow
+          label="电池优化"
+          granted={props.batteryOptimizationIgnored}
+          grantedLabel="不限制"
+          actionLabel="去设置"
+          onPress={handleBatteryOptimization}
+          accessibilityLabel={props.batteryOptimizationIgnored ? '电池优化已设为不限制，打开系统设置' : '去设置电池优化'}
+        />
+        <PermissionRow
+          label="本机后台设置"
+          granted={false}
+          actionLabel="去设置"
+          onPress={handleBackgroundSettings}
+          accessibilityLabel="打开本机后台设置"
+          last
+        />
+      </View>
+    </>}
 
     <Text style={styles.sectionTitle}>锁屏与隐私</Text>
     <View style={styles.card}>
@@ -225,9 +230,6 @@ export function TaskBarSettingsScreen(props: Props) {
 
 const styles = StyleSheet.create({
   page: { paddingBottom: 28 },
-  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 15, borderRadius: 20, borderWidth: 1, borderColor: line, backgroundColor: surface },
-  heroTitle: { color: ink, fontSize: 18, fontWeight: '700' },
-  heroBody: { color: muted, fontSize: 12, lineHeight: 19, marginTop: 5 },
   warning: { color: themeTokens.warningText, backgroundColor: themeTokens.warningSoft, borderRadius: 12, padding: 12, fontSize: 12, lineHeight: 18, marginTop: 12 },
   sectionTitle: { color: ink, fontSize: 13, fontWeight: '700', marginTop: 22, marginBottom: 9 },
   card: { backgroundColor: surface, borderRadius: 20, borderWidth: 1, borderColor: line, paddingHorizontal: 15 },
@@ -245,7 +247,6 @@ const styles = StyleSheet.create({
   colorDot: { width: 10, height: 10, borderRadius: 5 },
   colorLabel: { color: ink, fontSize: 13, fontWeight: '600', flex: 1 },
   colorRange: { color: muted, fontSize: 12 },
-  caption: { color: themeTokens.textTertiaryMuted, fontSize: 10.5, lineHeight: 17, marginTop: 7, paddingHorizontal: 2 },
   permissionRow: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line, paddingVertical: 9 },
   permissionText: { flex: 1 },
   compactPermissionRow: { minHeight: 52, paddingVertical: 6, justifyContent: 'space-between' },
@@ -253,14 +254,7 @@ const styles = StyleSheet.create({
   permissionHint: { color: muted, fontSize: 10.5, lineHeight: 16, marginTop: 4 },
   permissionButton: { minWidth: 64, height: 30, paddingHorizontal: 10, borderRadius: 15, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   permissionButtonGranted: { backgroundColor: themeTokens.surfaceGreenTint5 },
+  permissionButtonPressed: { opacity: 0.72 },
   permissionButtonText: { color: surface, fontSize: 10.5, fontWeight: '700' },
   permissionButtonTextGranted: { color: success },
-  deviceRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: line },
-  deviceBrand: { color: ink, fontSize: 12, fontWeight: '600', marginBottom: 3 },
-  devicePath: { color: themeTokens.textOliveDeep, fontSize: 11.5, lineHeight: 18 },
-  settingsButton: { height: 44, marginTop: 10, borderRadius: 14, backgroundColor: surface, borderWidth: StyleSheet.hairlineWidth, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  settingsButtonPressed: { opacity: 0.72 },
-  settingsButtonText: { color: ink, fontSize: 13, fontWeight: '600' },
-  linkRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  linkLabel: { color: ink, fontSize: 13, fontWeight: '600' },
 });

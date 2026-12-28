@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { back, canGoBack, canNavigate, deepLinkNavigation, initialNavigation, navigate, navigateTab, routeTitle } from './navigation';
-import type { AppTab, NavigationState, ProfileSubpage, RouteInput } from './navigation';
-export type { ProfileSubpage } from './navigation';
+import type { AppTab, GroupSubpage, NavigationState, ProfileSubpage, RouteInput } from './navigation';
+export type { GroupSubpage, ProfileSubpage } from './navigation';
 
 /**
  * 统一的进入 / 退出入口：所有跳转都经过这里，越级或跨标签子页面跳转会被忽略。
@@ -9,44 +9,52 @@ export type { ProfileSubpage } from './navigation';
  */
 export function useAppNavigation(onLeaveTodos: () => void) {
   const [state, setState] = useState<NavigationState>(initialNavigation);
-  // 离开「待办」时收起输入框等临时界面，避免切走后残留。
-  const leave = useCallback((from: NavigationState) => {
-    if (from.current.tab === '待办') onLeaveTodos();
-  }, [onLeaveTodos]);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const onLeaveTodosRef = useRef(onLeaveTodos);
+  onLeaveTodosRef.current = onLeaveTodos;
+
+  /**
+   * 离开「待办」时收起输入框等临时界面，避免切走后残留。
+   * 必须放在 state updater 之外同步执行：否则同一事件里先 openDeepLink
+   * 再 openTodoEditor 时，延迟执行的 onLeaveTodos 会把刚打开的编辑页关掉。
+   */
+  const commit = useCallback((next: NavigationState) => {
+    const previous = stateRef.current;
+    if (next === previous) return;
+    stateRef.current = next;
+    if (previous.current.tab === '待办' && next.current.tab !== '待办') onLeaveTodosRef.current();
+    setState(next);
+  }, []);
   function navigateToRoute(route: RouteInput) {
-    setState(current => {
-      if (!canNavigate(current.current, route)) return current;
-      leave(current);
-      return navigate(current, route);
-    });
+    const current = stateRef.current;
+    if (!canNavigate(current.current, route)) return;
+    commit(navigate(current, route));
   }
   function navigateTabTo(tab: AppTab) {
-    setState(current => {
-      if (current.current.tab === tab && current.current.profileSubpage === null) return current;
-      leave(current);
-      return navigateTab(current, tab);
-    });
+    commit(navigateTab(stateRef.current, tab));
   }
   /** 外部深链入口：直接替换到目标页面，避免残留上一次停留的标签或子页面。 */
   function openDeepLink(route: RouteInput) {
-    setState(current => {
-      leave(current);
-      return deepLinkNavigation(route);
-    });
+    commit(deepLinkNavigation(route));
   }
   function goBack() {
-    setState(current => {
-      if (!canGoBack(current)) return current;
-      leave(current);
-      return back(current);
-    });
+    const current = stateRef.current;
+    if (!canGoBack(current)) return;
+    commit(back(current));
   }
-  function resetNavigation() { setState(initialNavigation); }
-  const showBack = state.current.tab !== '日历' || state.current.profileSubpage !== null || state.current.calendarSubpage !== null;
+  function resetNavigation() {
+    if (stateRef.current.current.tab === '待办') onLeaveTodosRef.current();
+    stateRef.current = initialNavigation;
+    setState(initialNavigation);
+  }
+  const showBack = state.current.tab !== '日历' || state.current.profileSubpage !== null
+    || state.current.calendarSubpage !== null || state.current.groupSubpage !== null;
   return {
     tab: state.current.tab,
     profileSubpage: state.current.profileSubpage as ProfileSubpage | null,
     calendarSubpage: state.current.calendarSubpage,
+    groupSubpage: state.current.groupSubpage as GroupSubpage | null,
     routeHistory: state.history,
     navigationDirection: state.direction,
     title: routeTitle(state.current),

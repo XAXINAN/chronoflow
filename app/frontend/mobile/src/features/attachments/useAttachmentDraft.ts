@@ -5,11 +5,14 @@ import {
   ATTACHMENT_MAX_COUNT,
   attachmentDraftKey,
   attachmentLimitMessage,
+  attachmentTotalBytes,
+  attachmentTotalSizeMessage,
   createPendingAttachment,
+  fitAttachmentsWithinBudget,
   isPendingAttachment,
   remainingAttachmentSlots,
 } from '../../shared/domain/attachments';
-import type { DraftAttachment } from '../../shared/domain/attachments';
+import type { AttachmentSource, DraftAttachment } from '../../shared/domain/attachments';
 import type { PickedAttachment } from '../../shared/services/attachments';
 import {
   attachmentErrorMessage,
@@ -21,13 +24,15 @@ import {
   uploadPickedAttachments,
 } from '../../shared/services/attachments';
 
-type AttachmentSource = 'images' | 'camera' | 'documents';
+type UseAttachmentDraftOptions = {
+  maxTotalBytes?: number;
+};
 
 /**
  * 日程与待办共用的附件草稿状态：选择/拍照/文档、上传、会话隔离、保存前补传和回滚删除。
  * 控制器只负责把它们接到具体业务保存流程。
  */
-export function useAttachmentDraft(token: string | null, savedAttachments?: readonly AttachmentItem[]) {
+export function useAttachmentDraft(token: string | null, savedAttachments?: readonly AttachmentItem[], options: UseAttachmentDraftOptions = {}) {
   const Alert = useAppDialog();
   const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
@@ -36,16 +41,32 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
   const attachmentSession = useRef(0);
   const savedRef = useRef(savedAttachments);
   savedRef.current = savedAttachments;
+  const attachmentsRef = useRef<DraftAttachment[]>([]);
+  const maxTotalBytes = options.maxTotalBytes;
+
+  function updateAttachments(next: DraftAttachment[]) {
+    attachmentsRef.current = next;
+    setAttachments(next);
+  }
+
+  function fitPickedWithinBudget(picked: readonly PickedAttachment[], current: readonly DraftAttachment[]): {
+    accepted: PickedAttachment[];
+    skipped: number;
+  } {
+    if (!maxTotalBytes) return { accepted: [...picked], skipped: 0 };
+    return fitAttachmentsWithinBudget(picked, attachmentTotalBytes(current), item => item.size, maxTotalBytes);
+  }
 
   async function addAttachments(source: AttachmentSource) {
     if (!token || attachmentBusyRef.current) return;
     const session = attachmentSession.current;
-    if (attachments.length >= ATTACHMENT_MAX_COUNT) {
+    const current = attachmentsRef.current;
+    if (current.length >= ATTACHMENT_MAX_COUNT) {
       Alert.alert('附件数量已达上限', attachmentLimitMessage());
       return;
     }
     try {
-      const remaining = remainingAttachmentSlots(attachments.length);
+      const remaining = remainingAttachmentSlots(current.length);
       let picked: Awaited<ReturnType<typeof pickAttachmentImages>>;
       if (source === 'images') picked = await pickAttachmentImages(remaining);
       else if (source === 'documents') picked = await pickAttachmentDocuments(remaining);
@@ -54,17 +75,26 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
         picked = photo ? [photo] : [];
       }
       if (!picked.length) return;
+      const { accepted, skipped } = fitPickedWithinBudget(picked, current);
+      if (!accepted.length) {
+        Alert.alert('附件总大小超限', attachmentTotalSizeMessage(maxTotalBytes));
+        return;
+      }
       attachmentBusyRef.current = true;
       setAttachmentBusy(true);
-      setAttachmentProgress(`上传中 0/${picked.length}`);
-      const result = await uploadPickedAttachments(token, picked,
+      setAttachmentProgress(`上传中 0/${accepted.length}`);
+      const result = await uploadPickedAttachments(token, accepted,
         (current, total) => setAttachmentProgress(`上传中 ${current}/${total}`));
       if (session === attachmentSession.current) {
-        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+        updateAttachments([...attachmentsRef.current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
       }
+      const notices: string[] = [];
+      if (skipped) notices.push(`${skipped} 个附件超出总大小限制，未添加。`);
       if (result.failures.length) {
-        Alert.alert('部分附件上传失败', result.failures
-          .map(item => `${item.name}：${item.message}`).join('\n'));
+        notices.push(result.failures.map(item => `${item.name}：${item.message}`).join('\n'));
+      }
+      if (notices.length) {
+        Alert.alert(result.failures.length ? '部分附件上传失败' : '部分附件未添加', notices.join('\n'));
       }
     } catch (error) {
       Alert.alert('添加附件失败', attachmentErrorMessage(error));
@@ -78,22 +108,25 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
   async function addQuickAttachments(picked: PickedAttachment[]): Promise<{ picked: PickedAttachment; id: number }[]> {
     if (!token || attachmentBusyRef.current || !picked.length) return [];
     const session = attachmentSession.current;
-    const selected = picked.slice(0, remainingAttachmentSlots(attachments.length));
+    const selected = picked.slice(0, remainingAttachmentSlots(attachmentsRef.current.length));
     if (!selected.length) { Alert.alert('附件数量已达上限', attachmentLimitMessage()); return []; }
+    const { accepted: allowed, skipped } = fitPickedWithinBudget(selected, attachmentsRef.current);
+    if (!allowed.length) { Alert.alert('附件总大小超限', attachmentTotalSizeMessage(maxTotalBytes)); return []; }
+    if (skipped) Alert.alert('部分附件未添加', `${skipped} 个附件超出总大小限制，未添加。`);
     attachmentBusyRef.current = true;
     setAttachmentBusy(true);
     try {
       const accepted: { picked: PickedAttachment; id: number }[] = [];
-      for (let i = 0; i < selected.length; i += 1) {
-        setAttachmentProgress(`上传中 ${i + 1}/${selected.length}`);
-        const result = await uploadPickedAttachments(token, [selected[i]]);
+      for (let i = 0; i < allowed.length; i += 1) {
+        setAttachmentProgress(`上传中 ${i + 1}/${allowed.length}`);
+        const result = await uploadPickedAttachments(token, [allowed[i]]);
         if (session !== attachmentSession.current) {
           for (const item of result.added) void deleteUnboundAttachment(token, item.id);
           break;
         }
-        setAttachments(current => [...current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
-        if (result.added.length) accepted.push({ picked: selected[i], id: result.added[0].id });
-        if (result.failures.length) Alert.alert('附件上传失败', `${selected[i].name}：${result.failures[0].message}`);
+        updateAttachments([...attachmentsRef.current, ...result.added].slice(0, ATTACHMENT_MAX_COUNT));
+        if (result.added.length) accepted.push({ picked: allowed[i], id: result.added[0].id });
+        if (result.failures.length) Alert.alert('附件上传失败', `${allowed[i].name}：${result.failures[0].message}`);
       }
       return accepted;
     } finally {
@@ -104,7 +137,7 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
   }
 
   function removeAttachment(item: DraftAttachment) {
-    setAttachments(current => current.filter(existing => attachmentDraftKey(existing) !== attachmentDraftKey(item)));
+    updateAttachments(attachmentsRef.current.filter(existing => attachmentDraftKey(existing) !== attachmentDraftKey(item)));
     if (isPendingAttachment(item)) return;
     const alreadySaved = (savedRef.current ?? []).some(existing => existing.id === item.id);
     if (token && !alreadySaved) void deleteUnboundAttachment(token, item.id);
@@ -114,24 +147,34 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
   function addSharedAttachment(picked: PickedAttachment) {
     const session = attachmentSession.current;
     const pending = createPendingAttachment(picked);
-    setAttachments(current => session === attachmentSession.current && current.length < ATTACHMENT_MAX_COUNT
-      ? [...current, pending].slice(0, ATTACHMENT_MAX_COUNT)
-      : current);
+    const current = attachmentsRef.current;
+    if (maxTotalBytes && attachmentTotalBytes(current) + pending.size_bytes > maxTotalBytes) {
+      Alert.alert('附件总大小超限', attachmentTotalSizeMessage(maxTotalBytes));
+      return;
+    }
+    if (session === attachmentSession.current && current.length < ATTACHMENT_MAX_COUNT) {
+      updateAttachments([...current, pending].slice(0, ATTACHMENT_MAX_COUNT));
+    }
   }
 
   /** 保存前补传本地附件；失败会保留原图并阻止关闭编辑页。 */
   async function resolvePendingAttachments(): Promise<DraftAttachment[] | null> {
-    if (!token || !attachments.some(isPendingAttachment)) return attachments;
+    const current = attachmentsRef.current;
+    if (maxTotalBytes && attachmentTotalBytes(current) > maxTotalBytes) {
+      Alert.alert('附件总大小超限', attachmentTotalSizeMessage(maxTotalBytes));
+      return null;
+    }
+    if (!token || !current.some(isPendingAttachment)) return current;
     const session = attachmentSession.current;
-    const pendingCount = attachments.filter(isPendingAttachment).length;
+    const pendingCount = current.filter(isPendingAttachment).length;
     attachmentBusyRef.current = true;
     setAttachmentBusy(true);
     setAttachmentProgress(`上传附件 0/${pendingCount}`);
     try {
-      const result = await uploadPendingAttachments(token, attachments,
+      const result = await uploadPendingAttachments(token, current,
         (current, total) => setAttachmentProgress(`上传附件 ${current}/${total}`));
       if (session !== attachmentSession.current) return null;
-      setAttachments(result.attachments);
+      updateAttachments(result.attachments);
       if (!result.complete) {
         Alert.alert('附件上传失败', `${result.failures
           .map(item => `${item.name}：${item.message}`).join('\n')}\n\n原图已保留为本地附件，请联网后重试保存。`);
@@ -153,7 +196,7 @@ export function useAttachmentDraft(token: string | null, savedAttachments?: read
   /** 切换新建/编辑/关闭时重置草稿，并让进行中的旧上传结果失效。 */
   function resetAttachments(next: DraftAttachment[] = []) {
     attachmentSession.current += 1;
-    setAttachments(next);
+    updateAttachments(next);
     setAttachmentBusy(false);
     setAttachmentProgress(null);
     attachmentBusyRef.current = false;

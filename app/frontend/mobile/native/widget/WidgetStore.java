@@ -2,6 +2,7 @@ package com.chronocloud.chronoflow.widget;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import com.chronocloud.chronoflow.security.SnapshotCipher;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -14,6 +15,7 @@ import java.util.Set;
 final class WidgetStore {
     private static final String PREFS = "chronoflow_widget";
     private static final String KEY_SNAPSHOT = "snapshot";
+    private static final String SNAPSHOT_KEY_ALIAS = "chronoflow_widget_snapshot_v1";
     private static final String KEY_PENDING = "pending";
     private static final String KEY_CHECKING = "checking";
     private static final String KEY_CHECKING_AT = "checking_at";
@@ -26,7 +28,8 @@ final class WidgetStore {
     }
 
     static String snapshot(Context context) {
-        return prefs(context).getString(KEY_SNAPSHOT, "");
+        String raw = SnapshotCipher.read(prefs(context), KEY_SNAPSHOT, SNAPSHOT_KEY_ALIAS);
+        return raw == null ? "" : raw;
     }
 
     static JSONObject snapshotJson(Context context) {
@@ -41,7 +44,12 @@ final class WidgetStore {
     }
 
     static void setSnapshot(Context context, String json) {
-        prefs(context).edit().putString(KEY_SNAPSHOT, json).remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
+        if (json == null || json.isEmpty()) {
+            prefs(context).edit().remove(KEY_SNAPSHOT).remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
+            return;
+        }
+        SnapshotCipher.write(prefs(context), KEY_SNAPSHOT, json, SNAPSHOT_KEY_ALIAS, false);
+        prefs(context).edit().remove(KEY_CHECKING).remove(KEY_CHECKING_AT).apply();
     }
 
     /** 当前账号（从快照读取）；无快照时返回 0。 */

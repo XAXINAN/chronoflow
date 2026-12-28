@@ -4,7 +4,15 @@ import { useAppDialog } from '../shared/components/AppDialog';
 import { api, apiPage } from '../shared/services/api';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_FETCHES, collectPages } from '../shared/domain/pagination';
 import type { CollectedPages } from '../shared/domain/pagination';
-import type { AccountProfile, EventItem, TodoItem } from '../shared/models/api';
+import { settleOptionalCollection } from '../shared/domain/optionalCollection';
+import type { AccountProfile, EventItem, GroupEventItem, GroupInvitation, GroupNotification, GroupSummary, GroupTodoItem, TodoItem } from '../shared/models/api';
+import {
+  loadGroupEventsForViews,
+  loadGroupNotificationsForViews,
+  loadGroupsForViews,
+  loadGroupTodosForViews,
+  loadInvitationsForViews,
+} from '../features/groups/groupService';
 
 /**
  * 回到前台时，数据在这个时长内视为新鲜，不重复全量拉取。
@@ -19,6 +27,11 @@ export function useUserData(token: string | null) {
   const Alert = useAppDialog();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [groupEvents, setGroupEvents] = useState<GroupEventItem[]>([]);
+  const [groupTodos, setGroupTodos] = useState<GroupTodoItem[]>([]);
+  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groupInvitations, setGroupInvitations] = useState<GroupInvitation[]>([]);
+  const [groupNotifications, setGroupNotifications] = useState<GroupNotification[]>([]);
   const [fetching, setFetching] = useState(false);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   const generation = useRef(0);
@@ -50,16 +63,26 @@ export function useUserData(token: string | null) {
     setFetching(true);
     try {
       // 日程与待办都可能是多页（服务端每页最多 500 条），必须显式翻页后再合并。
-      const [eventsResult, todosResult, profile] = await Promise.all([
+      const [eventsResult, todosResult, profile, nextGroupEvents, nextGroupTodos, nextGroups, nextInvitations, nextNotifications] = await Promise.all([
         loadCollection<EventItem>(requestToken, '/events', isCurrent),
         loadCollection<TodoItem>(requestToken, '/todos', isCurrent),
         api<AccountProfile>('/auth/me', requestToken),
+        settleOptionalCollection(() => loadGroupEventsForViews(requestToken)),
+        settleOptionalCollection(() => loadGroupTodosForViews(requestToken)),
+        settleOptionalCollection(() => loadGroupsForViews(requestToken)),
+        settleOptionalCollection(() => loadInvitationsForViews(requestToken)),
+        settleOptionalCollection(() => loadGroupNotificationsForViews(requestToken)),
       ]);
 
       if (!isCurrent()) return;
       if (eventsResult.status === 'cancelled' || todosResult.status === 'cancelled') return;
       setEvents(eventsResult.items);
       setTodos(todosResult.items);
+      if (nextGroupEvents.ok) setGroupEvents(nextGroupEvents.items);
+      if (nextGroupTodos.ok) setGroupTodos(nextGroupTodos.items);
+      if (nextGroups.ok) setGroups(nextGroups.items);
+      if (nextInvitations.ok) setGroupInvitations(nextInvitations.items);
+      if (nextNotifications.ok) setGroupNotifications(nextNotifications.items);
       setAccount(profile);
       lastLoadedAt.current = Date.now();
 
@@ -67,8 +90,8 @@ export function useUserData(token: string | null) {
       if (truncated && !truncatedShown.current) {
         truncatedShown.current = true;
         Alert.alert(
-          '数据量较大，只加载了部分内容',
-          `日程或待办超过单次可加载上限（最多 ${MAX_PAGE_FETCHES * DEFAULT_PAGE_LIMIT} 条），日历与提醒可能不完整。请删除不再需要的日程或清理已完成待办后重试。`,
+          '日程和待办较多',
+          `单次最多加载 ${MAX_PAGE_FETCHES * DEFAULT_PAGE_LIMIT} 条，部分内容未显示。请清理后重试。`,
         );
       }
     } finally {
@@ -83,6 +106,11 @@ export function useUserData(token: string | null) {
     generation.current += 1;
     setEvents([]);
     setTodos([]);
+    setGroupEvents([]);
+    setGroupTodos([]);
+    setGroups([]);
+    setGroupInvitations([]);
+    setGroupNotifications([]);
     setAccount(null);
     truncatedShown.current = false;
     lastLoadedAt.current = 0;
@@ -100,5 +128,5 @@ export function useUserData(token: string | null) {
     return () => subscription.remove();
   }, [account, token, load]);
 
-  return { events, todos, account, setAccount, load, clear, fetching };
+  return { events, todos, groupEvents, groupTodos, groups, groupInvitations, groupNotifications, account, setAccount, load, clear, fetching };
 }

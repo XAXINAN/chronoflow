@@ -71,7 +71,7 @@ class EventOccurrenceTest {
     }
 
     @Test void recurrenceEndBeforeStartIsRejectedWithFourHundredTwentyTwo() {
-        var body = new EventRequest("title", OffsetDateTime.parse("2026-01-03T00:00:00+08:00"), null,
+        var body = new EventRequest("title", OffsetDateTime.parse("2026-01-03T00:00:00+08:00"), null, null,
                 "place", null, 0.0, 0.0,
                 rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-02")), null, null);
         var exception = assertThrows(ApiException.class, () -> service.create(1, body));
@@ -80,7 +80,7 @@ class EventOccurrenceTest {
     }
 
     @Test void timezoneEdgeIsComparedInTheOffsetsLocalDate() {
-        var body = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null,
+        var body = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null, null,
                 "place", null, 0.0, 0.0,
                 rule(1, "day", "date", json.getNodeFactory().textNode("2025-12-31")), null, null);
         var exception = assertThrows(ApiException.class, () -> service.create(1, body));
@@ -88,9 +88,9 @@ class EventOccurrenceTest {
 
         when(repository.create(anyLong(), any(), any(), any())).thenReturn(5L);
         when(repository.find(eq(1L), eq(5L))).thenReturn(new EventData(5, 1, "title",
-                OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null, "place", null, 0.0, 0.0,
+                OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null, null, "place", null, 0.0, 0.0,
                 null, null, json.getNodeFactory().arrayNode()));
-        var accepted = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null,
+        var accepted = new EventRequest("title", OffsetDateTime.parse("2026-01-01T00:30:00+14:00"), null, null,
                 "place", null, 0.0, 0.0,
                 rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-01")), null, null);
         assertEquals(5, service.create(1, accepted).id());
@@ -138,8 +138,34 @@ class EventOccurrenceTest {
         verify(attachments, never()).viewsForEvent(anyLong(), anyLong());
     }
 
+    @Test void eventRequiresAtLeastOneTimeAndEndCannotPrecedeStart() {
+        var missing = new EventRequest("title", null, null, null, null, null, null, null, null, null, null);
+        assertEquals(ApiException.Kind.UNPROCESSABLE,
+                assertThrows(ApiException.class, () -> service.create(1, missing)).kind());
+
+        var reversed = new EventRequest("title",
+                OffsetDateTime.parse("2026-01-02T10:00:00+08:00"),
+                OffsetDateTime.parse("2026-01-02T09:00:00+08:00"),
+                null, null, null, null, null, null, null, null);
+        assertEquals(ApiException.Kind.UNPROCESSABLE,
+                assertThrows(ApiException.class, () -> service.create(1, reversed)).kind());
+        verifyNoInteractions(repository);
+    }
+
+    @Test void endOnlyEventUsesEndTimeAsRecurrenceAnchor() {
+        OffsetDateTime end = OffsetDateTime.parse("2026-01-05T18:00:00+08:00");
+        when(repository.create(anyLong(), any(), any(), any())).thenReturn(6L);
+        when(repository.find(eq(1L), eq(6L))).thenReturn(new EventData(6, 1, "title", null, end,
+                null, null, null, null, null, null, null, json.getNodeFactory().arrayNode()));
+        var body = new EventRequest("title", null, end, null, null, null, null, null,
+                rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-05")), null, null);
+
+        assertEquals(6, service.create(1, body).id());
+        assertTrue(occurs(end, rule(1, "day", "date", json.getNodeFactory().textNode("2026-01-05")), "2026-01-05"));
+    }
+
     private EventData data(long id) {
-        return new EventData(id, 1, "title", OffsetDateTime.parse("2026-01-01T00:30:00Z"), null,
+        return new EventData(id, 1, "title", OffsetDateTime.parse("2026-01-01T00:30:00Z"), null, null,
                 null, null, null, null, null, null, json.getNodeFactory().arrayNode());
     }
 

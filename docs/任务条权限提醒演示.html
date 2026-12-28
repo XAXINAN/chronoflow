@@ -1,0 +1,1017 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时纪流 · 任务条权限提醒演示</title>
+<style>
+  :root {
+    --bg: #e9e9e4;
+    --paper: #f6f6f6;
+    --surface: #ffffff;
+    --ink: #222222;
+    --muted: #707070;
+    --line: #e5e5e5;
+    --hairline: #ededed;
+    --success: #2f8f5b;
+    --success-bg: #eef2ed;
+    --track-off: #d9dcd6;
+    --track-on: #9eaaa0;
+    --warning-bg: #fff5e8;
+    --warning-text: #9a5b20;
+    --shadow: 0 20px 55px rgba(30, 32, 28, .14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    padding: 34px 22px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+
+  .page { max-width: 900px; margin: 0 auto; }
+  .eyebrow {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+  }
+  h1 {
+    margin: 8px 0 8px;
+    font-size: 26px;
+    letter-spacing: -.7px;
+  }
+  .lead {
+    max-width: 700px;
+    margin: 0;
+    color: #66665f;
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 15px;
+  }
+  .reset-btn {
+    padding: 8px 13px;
+    border: 1px solid #d4d4cd;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .65);
+    color: #55554f;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .reset-btn:hover { background: #fff; }
+  .toolbar-hint {
+    color: #777770;
+    font-size: 11.5px;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 340px minmax(300px, 390px);
+    justify-content: center;
+    align-items: start;
+    gap: 36px;
+    margin-top: 25px;
+  }
+  .phone {
+    width: 340px;
+    height: 728px;
+    border: 1px solid rgba(255, 255, 255, .82);
+    border-radius: 30px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .phone-screen {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--paper);
+  }
+  .statusbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 27px;
+    padding: 0 19px;
+    color: #272727;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #444;
+    font-size: 9.5px;
+  }
+  .signal {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 9px;
+  }
+  .signal i {
+    display: block;
+    width: 2px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .signal i:nth-child(1) { height: 4px; }
+  .signal i:nth-child(2) { height: 6px; }
+  .signal i:nth-child(3) { height: 8px; }
+  .signal i:nth-child(4) { height: 9px; }
+  .battery {
+    position: relative;
+    width: 17px;
+    height: 9px;
+    border: 1.4px solid currentColor;
+    border-radius: 2.5px;
+  }
+  .battery::before {
+    content: "";
+    position: absolute;
+    inset: 1.3px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .battery::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: -3px;
+    width: 2px;
+    height: 4px;
+    border-radius: 0 1px 1px 0;
+    background: currentColor;
+  }
+  .navbar {
+    display: grid;
+    flex: none;
+    grid-template-columns: 30px 1fr 30px;
+    align-items: center;
+    min-height: 48px;
+    margin-bottom: 12px;
+    padding: 0 12px;
+  }
+  .nav-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+  }
+  .nav-title {
+    text-align: center;
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .screen-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1px 15px 30px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 120, 113, .26) transparent;
+  }
+  .screen-body::-webkit-scrollbar { width: 4px; }
+  .screen-body::-webkit-scrollbar-thumb {
+    border-radius: 99px;
+    background: rgba(120, 120, 113, .24);
+  }
+
+  .warning {
+    margin: 0 0 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--warning-bg);
+    color: var(--warning-text);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .section-title {
+    margin: 22px 0 9px;
+    padding-left: 2px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .card {
+    overflow: hidden;
+    padding: 0 15px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--surface);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 70px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .row.compact {
+    min-height: 56px;
+    padding: 8px 0;
+  }
+  .row.last { border-bottom: 0; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-label {
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .row-hint {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+  .switch {
+    position: relative;
+    flex: none;
+    width: 42px;
+    height: 25px;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--track-off);
+    cursor: pointer;
+    transition: background .18s ease;
+  }
+  .switch .knob {
+    display: block;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    transition: transform .18s ease;
+  }
+  .switch.on { background: var(--track-on); }
+  .switch.on .knob { transform: translateX(17px); }
+  .switch:disabled { opacity: .44; cursor: not-allowed; }
+  .pill {
+    flex: none;
+    min-width: 64px;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 15px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pill.granted {
+    background: var(--success-bg);
+    color: var(--success);
+  }
+  .pill:active { opacity: .75; }
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .color-row.last { border-bottom: 0; }
+  .color-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .color-label {
+    flex: 1;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .color-range {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 30px;
+    background: rgba(0, 0, 0, .38);
+  }
+  .dialog {
+    width: 100%;
+    max-width: 264px;
+    padding: 16px 16px 14px;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .22);
+    animation: dialog-in .16s ease-out;
+  }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .dialog-system .dialog {
+    border-radius: 16px;
+  }
+  .dialog-eyebrow {
+    display: inline-flex;
+    margin-bottom: 7px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: #f1f2ef;
+    color: #68716a;
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+  .dialog-title {
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.4;
+  }
+  .dialog-body {
+    margin-top: 6px;
+    color: #68716a;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .dialog-actions {
+    display: flex;
+    gap: 7px;
+    margin-top: 13px;
+  }
+  .dialog-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 11px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .dialog-btn.secondary { background: #f1f2ef; color: #555d57; }
+  .dialog-btn.primary { background: var(--ink); color: #fff; }
+  .dialog-btn:active { opacity: .72; }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .side-card {
+    padding: 16px;
+    border: 1px solid #d5d5ce;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .62);
+  }
+  .side-kicker {
+    color: #7b7b74;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+  }
+  .side-title {
+    margin: 5px 0 0;
+    font-size: 16px;
+    letter-spacing: -.2px;
+  }
+  .rules {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .rule {
+    display: flex;
+    gap: 10px;
+  }
+  .rule-index {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    background: #f0f0eb;
+    color: #55554f;
+    font-size: 10px;
+    font-weight: 800;
+  }
+  .rule-title {
+    color: #3d3d38;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.45;
+  }
+  .rule-body {
+    margin-top: 3px;
+    color: #66665f;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .flow-log {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .flow-log li {
+    position: relative;
+    padding-left: 15px;
+    color: #66665f;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .flow-log li::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 2px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #c5c5bd;
+  }
+  .flow-log li.latest {
+    color: #262622;
+    font-weight: 700;
+  }
+  .flow-log li.latest::before { background: var(--ink); }
+  .flow-log-empty {
+    color: #8b8b84;
+    font-size: 11.5px;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    z-index: 50;
+    max-width: calc(100vw - 40px);
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(28, 29, 27, .92);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 10px);
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 790px) {
+    body { padding: 24px 14px 52px; }
+    .layout { grid-template-columns: minmax(0, 340px); gap: 22px; }
+    .phone { width: min(340px, calc(100vw - 28px)); height: 700px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="eyebrow">CHRONOFLOW · PERMISSION FLOW</div>
+    <h1>开启任务条时的权限提醒</h1>
+    <p class="lead">点左侧「桌面悬浮条」开关开始演示。系统授权页、拒绝后的提示、可选权限和首次保活建议都可以直接操作。</p>
+    <div class="toolbar">
+      <button class="reset-btn" id="reset-btn">重置演示</button>
+      <span class="toolbar-hint">建议先试一次「不允许」，看看回到 App 后的处理。</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="phone">
+      <div class="phone-screen">
+        <div class="statusbar"><span>09:58</span><span class="status-icons"><span class="signal"><i></i><i></i><i></i><i></i></span><span>5G</span><span class="battery"></span></span></div>
+        <div class="navbar">
+          <span class="nav-back" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
+          <div class="nav-title">悬浮窗与通知</div>
+          <span></span>
+        </div>
+        <div class="screen-body" id="screen-body"></div>
+        <div id="phone-overlay"></div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <section class="side-card">
+        <div class="side-kicker">HOW IT WORKS</div>
+        <h2 class="side-title">提醒规则</h2>
+        <div class="rules">
+          <div class="rule">
+            <span class="rule-index">1</span>
+            <div>
+              <div class="rule-title">缺少必需权限：先跳系统授权</div>
+              <div class="rule-body">打开桌面悬浮条检查悬浮窗权限；打开状态栏与锁屏检查通知权限。</div>
+            </div>
+          </div>
+          <div class="rule">
+            <span class="rule-index">2</span>
+            <div>
+              <div class="rule-title">用户拒绝：开关不保持开启</div>
+              <div class="rule-body">从系统页返回后仍未授权，就弹一次提示；开关保持关闭，避免“看着开了但没显示”。</div>
+            </div>
+          </div>
+          <div class="rule">
+            <span class="rule-index">3</span>
+            <div>
+              <div class="rule-title">可选权限：只提示，不拦截</div>
+              <div class="rule-body">使用情况访问只影响自动收起；拒绝后任务条仍可正常开启。</div>
+            </div>
+          </div>
+          <div class="rule">
+            <span class="rule-index">4</span>
+            <div>
+              <div class="rule-title">保活建议：首次成功后提示一次</div>
+              <div class="rule-body">建议关闭电池优化；点“稍后”后不再反复弹窗，只在设置页保留提示。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="side-card">
+        <div class="side-kicker">LIVE FLOW</div>
+        <h2 class="side-title">当前流程</h2>
+        <ol class="flow-log" id="flow-log"></ol>
+      </section>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const URGENCY_BANDS = [
+    { label: '紧急', hint: '24 小时内', color: '#E85D4A' },
+    { label: '较急', hint: '1–3 天', color: '#F29E4C' },
+    { label: '近期', hint: '3–7 天', color: '#F2C14E' },
+    { label: '计划中', hint: '7–30 天', color: '#4F9D8F' },
+    { label: '远期', hint: '30 天以后', color: '#6C8AE4' },
+  ];
+
+  const DEFAULTS = {
+    desktopEnabled: false,
+    statusEnabled: false,
+    overlayPermission: false,
+    notificationsAllowed: false,
+    usageAccess: false,
+    batteryIgnored: false,
+    lockPrivacy: false,
+    batteryPromptShown: false,
+    systemPrompt: null,
+    appDialog: null,
+    log: ['等待操作：点击「桌面悬浮条」开关'],
+  };
+
+  let state = cloneDefaults();
+  let toastTimer = null;
+
+  function cloneDefaults() {
+    return { ...DEFAULTS, log: [...DEFAULTS.log] };
+  }
+
+  const chevronSvg = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
+
+  function addLog(text) {
+    state.log.push(text);
+    if (state.log.length > 8) state.log.shift();
+  }
+
+  function switchHtml(checked, action, disabled = false, label = '') {
+    return `<button class="switch ${checked ? 'on' : ''}" data-action="${action}" role="switch" aria-checked="${checked}" aria-label="${label}" ${disabled ? 'disabled' : ''}><span class="knob"></span></button>`;
+  }
+
+  function toggleRowHtml(label, hint, checked, action, last = false, disabled = false) {
+    return `<div class="row ${last ? 'last' : ''}">
+      <div class="row-main">
+        <div class="row-label">${label}</div>
+        <div class="row-hint">${hint}</div>
+      </div>
+      ${switchHtml(checked, action, disabled, label)}
+    </div>`;
+  }
+
+  function pillRowHtml(label, text, granted, action, last = false) {
+    return `<div class="row compact ${last ? 'last' : ''}">
+      <div class="row-main"><div class="row-label">${label}</div></div>
+      <button class="pill ${granted ? 'granted' : ''}" data-action="${action}">${text}</button>
+    </div>`;
+  }
+
+  function warningsHtml() {
+    const enabled = state.desktopEnabled || state.statusEnabled;
+    const items = [];
+    if (state.desktopEnabled && !state.overlayPermission) {
+      items.push('桌面悬浮条缺少悬浮窗权限，暂时无法显示。');
+    }
+    if (state.statusEnabled && !state.notificationsAllowed) {
+      items.push('状态栏与锁屏缺少通知权限，暂时无法显示任务卡。');
+    }
+    if (enabled && !state.batteryIgnored) {
+      items.push('电池优化可能清理任务条，建议设为不限制。');
+    }
+    return items.map(text => `<div class="warning">${text}</div>`).join('');
+  }
+
+  function renderSettings() {
+    return `${warningsHtml()}
+      <div class="section-title">显示入口</div>
+      <div class="card">
+        ${toggleRowHtml('桌面悬浮条', '显示在桌面和其他应用上方', state.desktopEnabled, 'toggle-desktop')}
+        ${toggleRowHtml('状态栏与锁屏', '在通知栏和锁屏显示任务卡', state.statusEnabled, 'toggle-status', true)}
+      </div>
+
+      <div class="section-title">五色规则</div>
+      <div class="card">
+        ${URGENCY_BANDS.map((band, index) => `<div class="color-row ${index === URGENCY_BANDS.length - 1 ? 'last' : ''}">
+          <span class="color-dot" style="background:${band.color}"></span>
+          <span class="color-label">${band.label}</span>
+          <span class="color-range">${band.hint}</span>
+        </div>`).join('')}
+      </div>
+
+      <div class="section-title">权限设置</div>
+      <div class="card">
+        ${pillRowHtml('悬浮窗', state.overlayPermission ? '已授权' : '去授权', state.overlayPermission, 'open-overlay')}
+        ${pillRowHtml('通知权限', state.notificationsAllowed ? '已授权' : '去授权', state.notificationsAllowed, 'open-notification')}
+        ${pillRowHtml('使用情况访问', state.usageAccess ? '已授权' : '去授权', state.usageAccess, 'open-usage', true)}
+      </div>
+
+      <div class="section-title">后台保活</div>
+      <div class="card">
+        ${pillRowHtml('电池优化', state.batteryIgnored ? '不限制' : '去设置', state.batteryIgnored, 'open-battery')}
+        ${pillRowHtml('本机后台设置', '去设置', false, 'open-background', true)}
+      </div>
+
+      <div class="section-title">锁屏与隐私</div>
+      <div class="card">
+        <div class="row last">
+          <div class="row-main"><div class="row-label">锁屏隐藏任务标题</div></div>
+          ${switchHtml(state.lockPrivacy, 'toggle-privacy', !state.statusEnabled, '锁屏隐藏任务标题')}
+        </div>
+      </div>`;
+  }
+
+  const SYSTEM_PROMPTS = {
+    overlay: {
+      eyebrow: '系统授权',
+      title: '允许显示在其他应用的上层？',
+      body: '“时纪流”需要悬浮窗权限，才能在桌面和其他应用上方显示任务条。',
+      secondary: '不允许',
+      primary: '允许',
+    },
+    notification: {
+      eyebrow: '系统授权',
+      title: '允许“时纪流”发送通知？',
+      body: '用于状态栏与锁屏任务卡，以及任务条运行提示。',
+      secondary: '不允许',
+      primary: '允许',
+    },
+    usage: {
+      eyebrow: '可选权限',
+      title: '允许访问使用情况？',
+      body: '仅用于判断当前是否在其他应用，从而自动把任务条收成细条；不会读取应用内容。',
+      secondary: '暂不开启',
+      primary: '允许',
+    },
+    battery: {
+      eyebrow: '系统设置',
+      title: '电池优化',
+      body: '选择“不限制”可以减少任务条在后台被系统清理。',
+      secondary: '返回',
+      primary: '不限制',
+    },
+  };
+
+  function renderSystemPrompt() {
+    if (!state.systemPrompt) return '';
+    const config = SYSTEM_PROMPTS[state.systemPrompt.kind];
+    return `<div class="overlay dialog-system" data-action="system-backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-label="${config.title}">
+        <div class="dialog-eyebrow">${config.eyebrow}</div>
+        <div class="dialog-title">${config.title}</div>
+        <div class="dialog-body">${config.body}</div>
+        <div class="dialog-actions">
+          <button class="dialog-btn secondary" data-action="system-secondary">${config.secondary}</button>
+          <button class="dialog-btn primary" data-action="system-primary">${config.primary}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderAppDialog() {
+    if (!state.appDialog) return '';
+    const dialog = state.appDialog;
+    return `<div class="overlay" data-action="dialog-backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-label="${dialog.title}">
+        <div class="dialog-title">${dialog.title}</div>
+        <div class="dialog-body">${dialog.message}</div>
+        <div class="dialog-actions">
+          <button class="dialog-btn secondary" data-action="dialog-secondary">${dialog.secondary}</button>
+          <button class="dialog-btn primary" data-action="dialog-primary">${dialog.primary}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderOverlay() {
+    const overlay = state.systemPrompt ? renderSystemPrompt() : state.appDialog ? renderAppDialog() : '';
+    document.getElementById('phone-overlay').innerHTML = overlay;
+  }
+
+  function renderLog() {
+    const log = document.getElementById('flow-log');
+    if (!state.log.length) {
+      log.innerHTML = '<li class="flow-log-empty">还没有操作</li>';
+      return;
+    }
+    log.innerHTML = state.log.map((entry, index) => `<li class="${index === state.log.length - 1 ? 'latest' : ''}">${entry}</li>`).join('');
+  }
+
+  function render() {
+    const body = document.getElementById('screen-body');
+    const scrollTop = body.scrollTop;
+    body.innerHTML = renderSettings();
+    body.scrollTop = scrollTop;
+    renderOverlay();
+    renderLog();
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+
+  function openSystemPrompt(kind, pending = null) {
+    state.appDialog = null;
+    state.systemPrompt = { kind, pending };
+    render();
+  }
+
+  function maybeShowBatteryHint() {
+    const enabled = state.desktopEnabled || state.statusEnabled;
+    if (!enabled || state.batteryIgnored || state.batteryPromptShown) return;
+    state.batteryPromptShown = true;
+    state.appDialog = {
+      kind: 'battery-hint',
+      title: '建议完成后台保活设置',
+      message: '关闭电池优化并允许本机后台运行，可以减少任务条被系统清理。',
+      secondary: '稍后',
+      primary: '去设置',
+      primaryAction: 'open-battery',
+    };
+    addLog('首次开启成功，提示一次后台保活建议');
+  }
+
+  function handleDesktopToggle() {
+    if (state.desktopEnabled) {
+      state.desktopEnabled = false;
+      addLog('已关闭桌面悬浮条');
+      render();
+      return;
+    }
+    if (state.overlayPermission) {
+      state.desktopEnabled = true;
+      addLog('桌面悬浮条已开启');
+      maybeShowBatteryHint();
+      render();
+      return;
+    }
+    addLog('尝试打开桌面悬浮条：缺少悬浮窗权限');
+    addLog('打开系统悬浮窗授权页');
+    openSystemPrompt('overlay', 'desktop');
+  }
+
+  function handleStatusToggle() {
+    if (state.statusEnabled) {
+      state.statusEnabled = false;
+      state.lockPrivacy = false;
+      addLog('已关闭状态栏与锁屏');
+      render();
+      return;
+    }
+    if (state.notificationsAllowed) {
+      state.statusEnabled = true;
+      addLog('状态栏与锁屏已开启');
+      maybeShowBatteryHint();
+      render();
+      return;
+    }
+    addLog('尝试打开状态栏与锁屏：缺少通知权限');
+    addLog('发出系统通知权限请求');
+    openSystemPrompt('notification', 'status');
+  }
+
+  function handleSystemPrimary() {
+    const prompt = state.systemPrompt;
+    if (!prompt) return;
+    if (prompt.kind === 'overlay') {
+      state.overlayPermission = true;
+      state.systemPrompt = null;
+      addLog('用户允许悬浮窗权限');
+      if (prompt.pending === 'desktop') {
+        state.desktopEnabled = true;
+        addLog('返回 App：桌面悬浮条已开启');
+        maybeShowBatteryHint();
+      }
+    } else if (prompt.kind === 'notification') {
+      state.notificationsAllowed = true;
+      state.systemPrompt = null;
+      addLog('用户允许通知权限');
+      if (prompt.pending === 'status') {
+        state.statusEnabled = true;
+        addLog('返回 App：状态栏与锁屏已开启');
+        maybeShowBatteryHint();
+      }
+    } else if (prompt.kind === 'usage') {
+      state.usageAccess = true;
+      state.systemPrompt = null;
+      addLog('已开启使用情况访问：自动收起可用');
+    } else if (prompt.kind === 'battery') {
+      state.batteryIgnored = true;
+      state.systemPrompt = null;
+      addLog('返回 App：电池优化已设为不限制');
+    }
+    render();
+  }
+
+  function handleSystemSecondary() {
+    const prompt = state.systemPrompt;
+    if (!prompt) return;
+    state.systemPrompt = null;
+    if (prompt.kind === 'overlay') {
+      addLog('用户未允许悬浮窗权限');
+      if (prompt.pending === 'desktop') {
+        state.desktopEnabled = false;
+        addLog('返回 App：桌面悬浮条保持关闭');
+        state.appDialog = {
+          kind: 'missing-overlay',
+          title: '缺少悬浮窗权限',
+          message: '桌面悬浮条暂时无法显示。授权后可以重新开启。',
+          secondary: '稍后',
+          primary: '去授权',
+          primaryAction: 'retry-overlay',
+        };
+      }
+    } else if (prompt.kind === 'notification') {
+      addLog('用户未允许通知权限');
+      if (prompt.pending === 'status') {
+        state.statusEnabled = false;
+        addLog('返回 App：状态栏与锁屏保持关闭');
+        state.appDialog = {
+          kind: 'missing-notification',
+          title: '缺少通知权限',
+          message: '状态栏与锁屏任务卡暂时无法显示。授权后可以重新开启。',
+          secondary: '稍后',
+          primary: '去授权',
+          primaryAction: 'retry-notification',
+        };
+      }
+    } else if (prompt.kind === 'usage') {
+      addLog('未开启使用情况访问（可选），不影响任务条');
+    } else if (prompt.kind === 'battery') {
+      addLog('暂不修改电池优化');
+    }
+    render();
+  }
+
+  function handleDialogPrimary() {
+    const dialog = state.appDialog;
+    if (!dialog) return;
+    state.appDialog = null;
+    if (dialog.primaryAction === 'retry-overlay') {
+      addLog('点击「去授权」，再次打开悬浮窗授权页');
+      openSystemPrompt('overlay', 'desktop');
+      return;
+    }
+    if (dialog.primaryAction === 'retry-notification') {
+      addLog('点击「去授权」，再次请求通知权限');
+      openSystemPrompt('notification', 'status');
+      return;
+    }
+    if (dialog.primaryAction === 'open-battery') {
+      addLog('点击「去设置」，打开电池优化');
+      openSystemPrompt('battery');
+      return;
+    }
+    render();
+  }
+
+  function handleDialogSecondary() {
+    const dialog = state.appDialog;
+    if (!dialog) return;
+    state.appDialog = null;
+    if (dialog.kind === 'battery-hint') addLog('点击「稍后」，本次不再弹保活建议');
+    else if (dialog.kind === 'missing-overlay') addLog('点击「稍后」，桌面悬浮条保持关闭');
+    else if (dialog.kind === 'missing-notification') addLog('点击「稍后」，状态栏与锁屏保持关闭');
+    render();
+  }
+
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-action]');
+    if (!target || target.disabled) return;
+    const action = target.dataset.action;
+    switch (action) {
+      case 'toggle-desktop': handleDesktopToggle(); return;
+      case 'toggle-status': handleStatusToggle(); return;
+      case 'toggle-privacy':
+        state.lockPrivacy = !state.lockPrivacy;
+        render();
+        return;
+      case 'open-overlay':
+        if (state.overlayPermission) addLog('悬浮窗权限已授权');
+        else {
+          addLog('点击悬浮窗权限：打开系统授权页');
+          openSystemPrompt('overlay');
+          return;
+        }
+        render();
+        return;
+      case 'open-notification':
+        if (state.notificationsAllowed) addLog('通知权限已授权');
+        else {
+          addLog('点击通知权限：请求系统授权');
+          openSystemPrompt('notification');
+          return;
+        }
+        render();
+        return;
+      case 'open-usage':
+        if (state.usageAccess) addLog('使用情况访问已授权');
+        else {
+          addLog('点击使用情况访问：打开可选权限页');
+          openSystemPrompt('usage');
+          return;
+        }
+        render();
+        return;
+      case 'open-battery':
+        if (state.batteryIgnored) addLog('电池优化已是不限制');
+        else {
+          addLog('点击电池优化：打开系统设置');
+          openSystemPrompt('battery');
+          return;
+        }
+        render();
+        return;
+      case 'open-background':
+        addLog('已模拟打开本机后台设置');
+        showToast('已模拟打开本机后台设置');
+        return;
+      case 'system-primary': handleSystemPrimary(); return;
+      case 'system-secondary': handleSystemSecondary(); return;
+      case 'dialog-primary': handleDialogPrimary(); return;
+      case 'dialog-secondary': handleDialogSecondary(); return;
+      case 'system-backdrop':
+        if (event.target.closest('.dialog') && !event.target.closest('button')) return;
+        handleSystemSecondary();
+        return;
+      case 'dialog-backdrop':
+        if (event.target.closest('.dialog') && !event.target.closest('button')) return;
+        handleDialogSecondary();
+        return;
+      default: return;
+    }
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    state = cloneDefaults();
+    render();
+    showToast('已重置演示');
+  });
+
+  render();
+</script>
+</body>
+</html>

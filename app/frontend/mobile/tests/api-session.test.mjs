@@ -46,6 +46,16 @@ try {
     return new Response('{}');
   };
   await api('/headers', 'current', { headers: [['X-Trace', 'trace-id'], ['Authorization', 'Bearer old']] });
+
+  // 后端整条请求的 422（loc 只有 body）也必须展示真实原因，不能被降级成空泛“请求失败”。
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    detail: [{ loc: ['body'], msg: '法律政策版本已更新，请重新同意并提交当前版本', type: 'value_error' }],
+  }), { status: 422 });
+  await assert.rejects(api('/auth/verify'), error => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, '法律政策版本已更新，请重新同意并提交当前版本');
+    return true;
+  });
 } finally {
   globalThis.fetch = originalFetch;
   setUnauthorizedHandler(null);

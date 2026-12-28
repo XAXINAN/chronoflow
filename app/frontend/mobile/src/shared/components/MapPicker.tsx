@@ -49,7 +49,7 @@ export default function MapPicker({ visible, onClose, onPick }: Props) {
   useEffect(() => {
     if (ready && coordinates) web.current?.injectJavaScript(`window.locate(${JSON.stringify(coordinates.longitude)},${JSON.stringify(coordinates.latitude)}); true;`);
   }, [coordinates, ready]);
-  // 地图 Key 由构建环境注入；缺失时只影响地图功能，诊断信息仅出现在开发构建。
+  // 地图 Key 由构建环境注入；缺失时仍可手动输入地点。
   const amapKey = (process.env.EXPO_PUBLIC_AMAP_KEY || '').trim();
   const html = useMemo(() => {
     const key = amapKey;
@@ -109,11 +109,10 @@ export default function MapPicker({ visible, onClose, onPick }: Props) {
       {!!amapKey && <WebView ref={web} source={{ html }} onMessage={event => { try { const data = JSON.parse(event.nativeEvent.data); if (data.type === 'ready') setReady(true); else if (data.type === 'location-error') setLocationMessage('定位失败，可搜索或拖动地图选点'); else if (typeof data.name === 'string' && Number.isFinite(data.latitude) && Number.isFinite(data.longitude)) { onPick(data); onClose(); } } catch { /* ignore malformed map payload */ } }} />}
       {!!locationMessage && <View style={styles.note}>{locationMessage === '正在获取当前位置…' ? <ActivityIndicator color={inkStrong} accessibilityLabel="加载中" /> : <Text style={styles.noteText}>{locationMessage}</Text>}{locationDenied && <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }}><Text style={[styles.noteText, { marginTop: 6, textDecorationLine: 'underline' }]}>打开系统设置</Text></Pressable>}</View>}
       {!amapKey && <View style={styles.note}>
-        <Text style={styles.noteText}>地图服务暂时不可用，请稍后重试。你仍可以直接输入地点名称后保存。</Text>
-        {process.env.NODE_ENV !== 'production' && <Text style={styles.diagnosticText}>开发诊断：未配置 EXPO_PUBLIC_AMAP_KEY（mobile/.env）。</Text>}
+        <Text style={styles.noteText}>地图暂不可用，可直接输入地点名称。</Text>
       </View>}
     </View></View>
   </Modal>;
 }
 
-const styles = StyleSheet.create({ backdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, backgroundColor: 'rgba(0,0,0,0.38)' }, root: { height: '80%', overflow: 'hidden', borderRadius: 22, backgroundColor: themeTokens.surfaceMutedAlt3 }, top: { height: 56, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, heading: { fontSize: 17, fontWeight: '700', color: themeTokens.inkDeep }, close: { color: themeTokens.inkDeep, fontWeight: '600' }, note: { padding: 12, backgroundColor: themeTokens.surfaceAltSoft }, noteText: { color: themeTokens.textDarkMutedAlt, textAlign: 'center' }, diagnosticText: { color: themeTokens.textTertiaryGray2, textAlign: 'center', fontSize: 11, marginTop: 6 } });
+const styles = StyleSheet.create({ backdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, backgroundColor: 'rgba(0,0,0,0.38)' }, root: { height: '80%', overflow: 'hidden', borderRadius: 22, backgroundColor: themeTokens.surfaceMutedAlt3 }, top: { height: 56, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, heading: { fontSize: 17, fontWeight: '700', color: themeTokens.inkDeep }, close: { color: themeTokens.inkDeep, fontWeight: '600' }, note: { padding: 12, backgroundColor: themeTokens.surfaceAltSoft }, noteText: { color: themeTokens.textDarkMutedAlt, textAlign: 'center' } });

@@ -20,6 +20,13 @@ for required in CHRONOFLOW_ANDROID_KEYSTORE CHRONOFLOW_ANDROID_KEYSTORE_PASSWORD
   fi
 done
 
+if [[ -z "${ANDROID_HOME:-}" && -z "${ANDROID_SDK_ROOT:-}" ]]; then
+  if [[ -d "${HOME}/Android/Sdk" ]]; then
+    ANDROID_HOME="${HOME}/Android/Sdk"
+  else
+    ANDROID_HOME="${HOME}/.android-sdk"
+  fi
+fi
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-${HOME}/.android-sdk}}"
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 
@@ -77,4 +84,45 @@ export CMAKE_BUILD_PARALLEL_LEVEL="${CHRONOFLOW_CMAKE_JOBS:-1}"
   "-Dorg.gradle.jvmargs=${CHRONOFLOW_GRADLE_JVM_ARGS:--Xmx1024m -XX:MaxMetaspaceSize=512m}" \
   "-Dkotlin.daemon.jvmargs=${CHRONOFLOW_KOTLIN_DAEMON_JVM_ARGS:--Xmx1024m}" \
   "-Pkotlin.compiler.execution.strategy=${CHRONOFLOW_KOTLIN_EXECUTION_STRATEGY:-in-process}"
-printf '\nAPK: %s\n' "$mobile_dir/android/app/build/outputs/apk/release/app-release.apk"
+
+apk_path="$mobile_dir/android/app/build/outputs/apk/release/app-release.apk"
+if [[ ! -f "$apk_path" ]]; then
+  echo "Release build blocked: app-release.apk was not produced." >&2
+  exit 1
+fi
+
+aapt2_bin="${CHRONOFLOW_AAPT2:-}"
+if [[ -z "$aapt2_bin" ]]; then
+  aapt2_bin="$(command -v aapt2 2>/dev/null || true)"
+fi
+if [[ -z "$aapt2_bin" ]]; then
+  for sdk_root in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "${HOME}/Android/Sdk" "/opt/android-sdk"; do
+    [[ -d "$sdk_root/build-tools" ]] || continue
+    candidate="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name aapt2 2>/dev/null | sort -V | tail -n 1)"
+    if [[ -n "$candidate" ]]; then
+      aapt2_bin="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$aapt2_bin" || ! -x "$aapt2_bin" ]]; then
+  echo "Release build blocked: aapt2 is required to verify the final APK manifest." >&2
+  exit 1
+fi
+
+if ! manifest_xml="$("$aapt2_bin" dump xmltree "$apk_path" --file AndroidManifest.xml)"; then
+  echo "Release build blocked: failed to inspect the final APK manifest." >&2
+  exit 1
+fi
+if ! grep -Eq 'android:usesCleartextTraffic\([^)]*\)=false([[:space:]]|$)' <<<"$manifest_xml"; then
+  rm -f "$apk_path"
+  echo "Release build blocked: final APK still allows cleartext traffic." >&2
+  exit 1
+fi
+if ! grep -Eq 'android:allowBackup\([^)]*\)=false([[:space:]]|$)' <<<"$manifest_xml"; then
+  rm -f "$apk_path"
+  echo "Release build blocked: final APK still allows Android backup." >&2
+  exit 1
+fi
+
+printf '\nAPK: %s\n' "$apk_path"

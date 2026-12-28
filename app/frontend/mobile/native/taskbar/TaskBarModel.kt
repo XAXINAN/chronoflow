@@ -30,6 +30,7 @@ object TaskBarModel {
         val key: String,
         val kind: String,
         val source: String,
+        val groupName: String?,
         val id: Long,
         val title: String,
         val at: Long?,
@@ -85,7 +86,11 @@ object TaskBarModel {
                     val title = row.stringOrNull("title") ?: continue
                     if (key.isBlank() || title.isBlank() || id <= 0L) continue
                     if (kind != "event" && kind != "todo") continue
-                    if (source != "personal") continue
+                    if (source != "personal" && source != "group") continue
+                    val groupName = row.stringOrNull("groupName")
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.take(100)
                     // 没有时间的事项不进任务条（含旧版本遗留的「待安排」条目）。
                     val atMillis = parseIsoMillis(row.stringOrNull("at")) ?: continue
                     add(
@@ -93,6 +98,7 @@ object TaskBarModel {
                             key = key,
                             kind = kind,
                             source = source,
+                            groupName = groupName,
                             id = id,
                             title = title,
                             at = atMillis,

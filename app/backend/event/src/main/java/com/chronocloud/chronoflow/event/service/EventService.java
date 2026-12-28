@@ -85,10 +85,12 @@ public class EventService {
     }
 
     private EventResponse createEvent(long userId, EventRequest body, List<Integer> attachmentIds) {
+        validateTimeRange(body.start_at(), body.end_at());
+        OffsetDateTime anchor = anchor(body.start_at(), body.end_at());
         String place = trimPlace(body.place_name());
         validatePlace(place, body.latitude(), body.longitude());
-        RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), body.start_at());
-        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, body.start_at());
+        RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), anchor);
+        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, anchor);
         long id = repository.create(userId, body, place, recurrence);
         if (attachmentIds != null) attachments.bindNewEvent(userId, id, attachmentIds);
         return findWithAttachments(userId, id);
@@ -96,14 +98,16 @@ public class EventService {
 
     @Transactional
     public EventResponse update(long userId, long eventId, EventRequest body) {
+        validateTimeRange(body.start_at(), body.end_at());
+        OffsetDateTime anchor = anchor(body.start_at(), body.end_at());
         String place = trimPlace(body.place_name());
         validatePlace(place, body.latitude(), body.longitude());
-        RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), body.start_at());
-        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, body.start_at());
+        RecurrenceRule rule = RecurrenceRule.parse(body.recurrence(), anchor);
+        String recurrence = RecurrenceRule.toStoredJson(mapper, rule, anchor);
         EventData current = repository.lock(userId, eventId);
         TreeSet<String> reconciled = new TreeSet<>();
         for (String date : SkippedDates.read(mapper, current.skipped_dates() == null ? null : current.skipped_dates().toString())) {
-            if (OccurrenceCalculator.isOccurrence(body.start_at(), rule, LocalDate.parse(date))) reconciled.add(date);
+            if (OccurrenceCalculator.isOccurrence(anchor, rule, LocalDate.parse(date))) reconciled.add(date);
         }
         repository.update(userId, eventId, body, place, recurrence, SkippedDates.write(mapper, reconciled));
         attachments.bindToEvent(userId, eventId, body.attachment_ids());
@@ -127,7 +131,8 @@ public class EventService {
             throw ApiException.unprocessable("日期无效");
         }
         EventData event = repository.lock(userId, eventId);
-        if (!OccurrenceCalculator.isOccurrence(event.start_at(), storedRule(event.recurrence(), event.start_at()), date)) {
+        OffsetDateTime anchor = anchor(event.start_at(), event.end_at());
+        if (!OccurrenceCalculator.isOccurrence(anchor, storedRule(event.recurrence(), anchor), date)) {
             throw ApiException.unprocessable("该日期不是重复日程的发生日期");
         }
         TreeSet<String> dates = SkippedDates.read(mapper, event.skipped_dates() == null ? null : event.skipped_dates().toString());
@@ -169,12 +174,25 @@ public class EventService {
         }
     }
 
+    private static OffsetDateTime anchor(OffsetDateTime startAt, OffsetDateTime endAt) {
+        return startAt != null ? startAt : endAt;
+    }
+
+    private static void validateTimeRange(OffsetDateTime startAt, OffsetDateTime endAt) {
+        if (startAt == null && endAt == null) {
+            throw ApiException.unprocessable("开始时间和结束时间至少填写一项");
+        }
+        if (startAt != null && endAt != null && endAt.isBefore(startAt)) {
+            throw ApiException.unprocessable("结束时间不能早于开始时间");
+        }
+    }
+
     private EventResponse withAttachments(long userId, EventData data) {
         return response(data, attachments.viewsForEvent(userId, data.id()));
     }
 
     private static EventResponse response(EventData data, List<AttachmentView> views) {
-        return new EventResponse(data.id(), data.user_id(), data.title(), data.start_at(), data.notes(),
+        return new EventResponse(data.id(), data.user_id(), data.title(), data.start_at(), data.end_at(), data.notes(),
                 data.place_name(), data.address(), data.latitude(), data.longitude(), data.recurrence(),
                 data.reminder_minutes(), data.skipped_dates(), views);
     }

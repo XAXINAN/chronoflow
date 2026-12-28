@@ -5,6 +5,9 @@
 //  - 密集日程被截断时必须报 truncated（界面据此说明产品约束）
 //  - 换个时间点重新计算即可补齐（这就是前台 / 通知响应时的 top-up 语义）
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   MAX_SCHEDULED_REMINDERS,
   REMINDER_HORIZON_MS,
@@ -102,5 +105,30 @@ assert.equal(REMINDER_HORIZON_MS, 30 * day);
   assert.ok(Array.isArray(list));
   assert.equal(list.length, 1);
 }
+
+// 个人与群日程数字 ID 相同、时间也相同时，本地通知标识不能互相覆盖。
+{
+  const start = new Date(now.getTime() + 3 * hour).toISOString();
+  const personal = event(42, { title: '同名事项', start_at: start });
+  const group = event(42, {
+    title: '同名事项',
+    start_at: start,
+    source: 'group',
+    group_id: 7,
+    group_event_id: 42,
+    occurrence_date: '2026-01-01',
+  });
+  const plan = planReminders([personal, group], now);
+  assert.equal(plan.candidates.length, 2);
+  assert.notEqual(plan.candidates[0].identifier, plan.candidates[1].identifier);
+}
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = relative => readFileSync(path.join(root, relative), 'utf8');
+assert.match(read('src/app/AppContent.tsx'), /useReminderSync\(mergedCalendarEvents, token, account\?\.id \?\? null\)/);
+assert.match(
+  read('src/features/groups/groupService.ts'),
+  /reminder_minutes: event\.in_audience && event\.my_reminder_enabled \? event\.my_reminder_minutes : null/,
+);
 
 console.log('reminder window tests passed');

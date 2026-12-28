@@ -84,13 +84,15 @@ public class EventBatchService {
     private Map<String, Object> normalize(EventBatchItem item) {
         Map<String, Object> node = new LinkedHashMap<>();
         node.put("title", item.title() == null ? null : item.title().trim());
-        node.put("start_at", item.start_at().toString());
+        node.put("start_at", item.start_at() == null ? null : item.start_at().toString());
+        node.put("end_at", item.end_at() == null ? null : item.end_at().toString());
         node.put("notes", item.notes());
         node.put("place_name", EventService.trimPlace(item.place_name()));
         node.put("address", item.address());
         node.put("latitude", item.latitude());
         node.put("longitude", item.longitude());
-        RecurrenceRule rule = RecurrenceRule.parse(item.recurrence(), item.start_at());
+        var anchor = item.start_at() != null ? item.start_at() : item.end_at();
+        RecurrenceRule rule = RecurrenceRule.parse(item.recurrence(), anchor);
         node.put("recurrence", rule == null ? null : rule.toNode(mapper));
         node.put("reminder_minutes", item.reminder_minutes());
         return node;

@@ -48,7 +48,7 @@ export const TASK_BAR_DEVICE_GUIDES: readonly TaskBarDeviceGuide[] = [
     aliases: ['vivo', 'iqoo', 'originos', 'funtouch'],
     steps: [
       '设置 → 应用与权限 → 应用管理 → 时纪流：允许自启动、关联启动和后台高耗电。',
-      '设置 → 电池 → 后台耗电管理 → 时纪流：允许后台运行（不同系统版本入口略有差异）。',
+      '设置 → 电池 → 后台耗电管理 → 时纪流：允许后台运行。',
       'i管家 → 应用管理 → 自启动管理：允许时纪流；最近任务中锁定。',
     ],
   },
@@ -78,7 +78,7 @@ export const TASK_BAR_DEVICE_GUIDES: readonly TaskBarDeviceGuide[] = [
     aliases: ['lenovo', 'motorola', 'moto', 'zui'],
     steps: [
       '设置 → 应用 → 时纪流 → 电池：选择「不限制」或关闭电池优化。',
-      '设置 → 电池 → 电池优化 → 所有应用 → 时纪流：不优化（原生摩托罗拉通常在此处）。',
+      '设置 → 电池 → 电池优化 → 所有应用 → 时纪流：不优化。',
       '允许悬浮窗和通知；如有自启动/后台管理开关一并允许。',
     ],
   },
@@ -118,7 +118,7 @@ export const TASK_BAR_DEVICE_GUIDES: readonly TaskBarDeviceGuide[] = [
     aliases: ['google', 'pixel', 'nothing'],
     steps: [
       '设置 → 应用 → 时纪流 → 电池：选择「不受限制」。',
-      '应用权限中允许悬浮窗和通知；Android 13+ 还需允许通知。',
+      '应用权限中允许悬浮窗和通知。',
       '部分原生系统可在最近任务中锁定应用；开启省电模式时可能延迟后台。',
     ],
   },
@@ -129,7 +129,6 @@ export const TASK_BAR_DEVICE_GUIDES: readonly TaskBarDeviceGuide[] = [
     steps: [
       '设置 → 应用 → 时纪流 → 电池：选择「不受限制」或关闭电池优化。',
       '允许悬浮窗和通知；在应用权限或系统管家中允许自启动/后台运行。',
-      '如找不到对应菜单，在系统设置搜索「自启动」「后台运行」「电池优化」「悬浮窗」。',
     ],
   },
 ] as const;
@@ -141,7 +140,7 @@ export const OTHER_ANDROID_GUIDE: TaskBarDeviceGuide = {
   steps: [
     '设置 → 应用 → 时纪流 → 电池：选择「不受限制」或关闭电池优化。',
     '允许悬浮窗和通知；如果系统有自启动、关联启动、后台运行开关，一并允许。',
-    '可在最近任务中尝试锁定；也可以在系统设置搜索「自启动」「后台运行」「电池优化」「悬浮窗」。',
+    '可在最近任务中锁定应用。',
   ],
 };
 

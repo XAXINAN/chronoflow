@@ -29,6 +29,7 @@ assert.equal(resolveNativeModule({}, 'ChronoflowTaskBar'), null);
 const completed = [
   { key: 'personal-todo:1', kind: 'todo', source: 'personal', id: 1 },
   { key: 'personal-event:2', kind: 'event', source: 'personal', id: 2 },
+  { key: 'group-todo:3', kind: 'todo', source: 'group', id: 3 },
 ];
 assert.deepEqual(
   parsePendingTaskBarCompletions(JSON.stringify([
@@ -98,6 +99,83 @@ assert.deepEqual(EMPTY_UPDATE_STATUS, {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contractsSource = readFileSync(path.join(root, 'src/shared/native/contracts.ts'), 'utf8');
 assert.match(contractsSource, /installedApkSha256\?\(\): Promise<string>;/);
+assert.match(contractsSource, /getKeepAliveEnabled\(\): Promise<boolean>;/);
+assert.match(contractsSource, /setKeepAliveEnabled\(enabled: boolean\): Promise<boolean>;/);
+const taskBarModuleKt = readFileSync(path.join(root, 'native/taskbar/TaskBarModule.kt'), 'utf8');
+assert.match(taskBarModuleKt, /fun getKeepAliveEnabled\(promise: Promise\)/);
+assert.match(taskBarModuleKt, /fun setKeepAliveEnabled\(enabled: Boolean, promise: Promise\)/);
+const taskBarStoreKt = readFileSync(path.join(root, 'native/taskbar/TaskBarStore.kt'), 'utf8');
+const taskBarClearBlock = taskBarStoreKt.slice(taskBarStoreKt.indexOf('fun clear(context: Context)'), taskBarStoreKt.indexOf('/** 原生手势/通知停止任务条时'));
+assert.equal(taskBarClearBlock.includes('KEY_KEEP_ALIVE_ENABLED'), false);
+const taskBarServiceKt = readFileSync(path.join(root, 'native/taskbar/TaskBarOverlayService.kt'), 'utf8');
+assert.match(taskBarServiceKt, /\(intent == null \|\| intent\.action == ACTION_WATCHDOG\) && !TaskBarStore\.isKeepAliveEnabled\(this\)/);
+assert.match(taskBarServiceKt, /return if \(TaskBarStore\.isKeepAliveEnabled\(this\)\) START_STICKY else START_NOT_STICKY/);
+const lockScreenNotificationId = Number(taskBarServiceKt.match(/LOCK_SCREEN_NOTIFICATION_ID = (\d+)/)?.[1]);
+const foregroundNotificationId = Number(taskBarServiceKt.match(/const val NOTIFICATION_ID = (\d+)/)?.[1]);
+assert.ok(Number.isInteger(lockScreenNotificationId) && Number.isInteger(foregroundNotificationId));
+assert.notEqual(lockScreenNotificationId, foregroundNotificationId, '锁屏通知 ID 不能与前台通知 ID 冲突');
+assert.notEqual(lockScreenNotificationId, foregroundNotificationId + 1, '锁屏通知 ID 不能与前台通知切换 ID 冲突');
+assert.match(taskBarServiceKt, /publishLockScreenTaskNotification\(snapshot\)/);
+assert.match(taskBarServiceKt, /buildLockScreenTaskNotification\(/);
+assert.match(taskBarServiceKt, /TaskBarFormatters\.groupLabel\(item, maxNameLength = 10\)/);
+assert.match(taskBarServiceKt, /TaskBarFormatters\.groupLabel\(nearest, maxNameLength = null\)/);
+assert.match(taskBarServiceKt, /card\.setOnClickPendingIntent\(rowIds\[index\], open\)/);
+assert.match(taskBarServiceKt, /foregroundNotificationId = if \(oldId == NOTIFICATION_ID\) NOTIFICATION_ID \+ 1 else NOTIFICATION_ID/);
+const formattersKt = readFileSync(path.join(root, 'native/taskbar/TaskBarFormatters.kt'), 'utf8');
+assert.match(formattersKt, /return "群组 · \$shortName"/);
+assert.match(formattersKt, /fun groupLabel\(item: TaskBarModel\.Item, maxNameLength: Int\? = 8\)/);
+assert.match(formattersKt, /groupLabel\(item, maxNameLength = null\)/);
+assert.match(formattersKt, /if \(maxNameLength == null \|\| name\.length <= maxNameLength\) return "群组 · \$name"/);
+const restartReceiverKt = readFileSync(path.join(root, 'native/taskbar/TaskBarRestartReceiver.kt'), 'utf8');
+assert.match(restartReceiverKt, /if \(!TaskBarStore\.isKeepAliveEnabled\(context\)\)/);
+const settingsSource = readFileSync(path.join(root, 'src/features/taskbar/TaskBarSettingsScreen.tsx'), 'utf8');
+assert.match(settingsSource, /电池优化可能清理任务条，建议设为不限制/);
+assert.match(settingsSource, /label="悬浮窗"/);
+assert.match(settingsSource, /label="通知权限"/);
+assert.match(settingsSource, /label="使用情况访问"/);
+assert.match(settingsSource, /label="电池优化"/);
+assert.match(settingsSource, /label="本机后台设置"/);
+assert.match(settingsSource, /permissionButton/);
+assert.equal(settingsSource.includes('后台保活开关'), false, '后台保活开关应移除，默认自动开启');
+assert.equal(settingsSource.includes('自动收起（可选）'), false);
+assert.equal(settingsSource.includes('本机指引'), false, '设置页不再堆叠本机指引');
+assert.equal(settingsSource.includes('普通应用无法绕过系统'), false);
+assert.equal(settingsSource.includes('保留开机恢复与周期检查'), false);
+const displayEntryIndex = settingsSource.indexOf('>显示入口</Text>');
+const colorRulesIndex = settingsSource.indexOf('>五色规则</Text>');
+const permissionSectionIndex = settingsSource.indexOf('>权限设置</Text>');
+const keepAliveSectionIndex = settingsSource.indexOf('>后台保活</Text>');
+const lockPrivacyIndex = settingsSource.indexOf('>锁屏与隐私</Text>');
+const overlayRowIndex = settingsSource.indexOf('label="悬浮窗"');
+const notificationRowIndex = settingsSource.indexOf('label="通知权限"');
+const usageRowIndex = settingsSource.indexOf('label="使用情况访问"');
+const batteryRowIndex = settingsSource.indexOf('label="电池优化"');
+const backgroundRowIndex = settingsSource.indexOf('label="本机后台设置"');
+assert.ok(
+  displayEntryIndex < colorRulesIndex
+    && colorRulesIndex < permissionSectionIndex
+    && permissionSectionIndex < keepAliveSectionIndex
+    && keepAliveSectionIndex < lockPrivacyIndex,
+  '设置页应按显示入口、五色规则、权限设置、后台保活、锁屏隐私排序',
+);
+assert.ok(
+  permissionSectionIndex < overlayRowIndex
+    && overlayRowIndex < notificationRowIndex
+    && notificationRowIndex < usageRowIndex,
+  '权限设置应按悬浮窗、通知权限、使用情况访问排序',
+);
+assert.ok(
+  keepAliveSectionIndex < batteryRowIndex && batteryRowIndex < backgroundRowIndex,
+  '后台保活只保留电池优化与本机后台设置',
+);
+const useTaskBarSource = readFileSync(path.join(root, 'src/features/taskbar/useTaskBar.ts'), 'utf8');
+assert.match(useTaskBarSource, /缺少悬浮窗权限/);
+assert.match(useTaskBarSource, /缺少通知权限/);
+assert.match(useTaskBarSource, /建议完成后台保活设置/);
+assert.match(useTaskBarSource, /setTaskBarKeepAliveEnabled\(true\)/);
+assert.match(useTaskBarSource, /preservePreferences = false/);
+assert.match(useTaskBarSource, /if \(!preservePreferences\) await persistModes\(false, false\)/);
+assert.equal(useTaskBarSource.includes('setKeepAliveEnabled: setKeepAlive'), false);
 const updateModuleJava = readFileSync(path.join(root, 'native/update/UpdateModule.java'), 'utf8');
 assert.match(updateModuleJava, /installedApkSha256\(Promise promise\)/);
 const updateServiceJava = readFileSync(path.join(root, 'native/update/UpdateService.java'), 'utf8');

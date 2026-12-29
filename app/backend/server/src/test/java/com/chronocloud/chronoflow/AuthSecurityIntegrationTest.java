@@ -135,7 +135,7 @@ class AuthSecurityIntegrationTest {
                 new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password));
 
         for (int i = 0; i < 5; i++) {
-            int status = post("/auth/password", Map.of("phone", phone, "password", "wrong-password",
+            int status = postOnce("/auth/password", Map.of("phone", phone, "password", "wrong-password",
                     "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value();
             assertTrue(status == 401 || status == 429, "attempt " + i + " -> " + status);
         }
@@ -152,7 +152,7 @@ class AuthSecurityIntegrationTest {
                 OffsetDateTime.class, userId));
 
         // The 6th attempt, now with the correct password, is still rejected while locked.
-        assertEquals(429, post("/auth/password", Map.of("phone", phone, "password", password,
+        assertEquals(429, postOnce("/auth/password", Map.of("phone", phone, "password", password,
                 "age_confirmed", true, "legal_policy_version", "1.0")).getStatusCode().value());
     }
 
@@ -241,6 +241,16 @@ class AuthSecurityIntegrationTest {
 
     private ResponseEntity<String> post(String path, Object body) {
         return send(HttpMethod.POST, path, body, null);
+    }
+
+    private ResponseEntity<String> postOnce(String path, Object body) throws Exception {
+        var request = java.net.http.HttpRequest.newBuilder(URI.create(uri(path)))
+                .header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                .build();
+        var response = java.net.http.HttpClient.newHttpClient().send(request,
+                java.net.http.HttpResponse.BodyHandlers.ofString());
+        return ResponseEntity.status(response.statusCode()).body(response.body());
     }
 
     private ResponseEntity<String> postAs(String path, Object body, String accessToken) {

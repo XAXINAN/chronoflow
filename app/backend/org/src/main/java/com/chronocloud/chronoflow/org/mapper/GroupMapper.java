@@ -331,7 +331,7 @@ public interface GroupMapper {
                               SELECT 1 FROM group_event_audience ga
                               WHERE ga.group_event_id = ge.id AND ga.user_id = #{userId}
                           ))
-                      ))
+                      )
                 )
                 OR EXISTS (
                     SELECT 1 FROM group_todos gt
@@ -343,7 +343,7 @@ public interface GroupMapper {
                               SELECT 1 FROM group_todo_audience ta
                               WHERE ta.group_todo_id = gt.id AND ta.user_id = #{userId}
                           ))
-                      ))
+                      )
                 )
             )
         )

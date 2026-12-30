@@ -1,4 +1,4 @@
-import type { EventItem, TodoItem } from '../../shared/models/api';
+import type { EventItem, GroupEventItem, GroupTodoItem, TodoItem } from '../../shared/models/api';
 import { nextOccurrence } from '../calendar/schedule';
 import { urgencyGroupForHours } from '../../shared/domain/urgency';
 
@@ -8,7 +8,9 @@ export type TaskBarGroupKey = typeof TASK_BAR_GROUP_KEYS[number];
 export type TaskBarItem = {
   key: string;
   kind: 'event' | 'todo';
-  source: 'personal';
+  source: 'personal' | 'group';
+  /** 群事项的群名称；个人事项省略。用于任务条和通知卡区分来源。 */
+  groupName?: string;
   id: number;
   title: string;
   /** 绝对时间。原生端按它重新分组，不依赖 App 是否一直活着。 */
@@ -32,6 +34,9 @@ export type TaskBarSummary = {
 type BuildInput = {
   events: ReadonlyArray<EventItem>;
   todos: ReadonlyArray<TodoItem>;
+  groupEvents?: ReadonlyArray<GroupEventItem>;
+  groupTodos?: ReadonlyArray<GroupTodoItem>;
+  currentUserId?: number | null;
   now?: number;
   timeZone?: string;
 };
@@ -47,6 +52,22 @@ function nextEventTime(event: EventItem, now: number): number | null {
   return next && Number.isFinite(next.getTime()) ? next.getTime() : null;
 }
 
+function normalizeGroupName(value: string | null | undefined): string | undefined {
+  const name = value?.trim();
+  return name ? name.slice(0, 100) : undefined;
+}
+
+function isVisibleGroupItem(
+  item: Pick<GroupEventItem, 'in_audience' | 'can_manage' | 'publisher_id'>,
+  currentUserId: number | null,
+): boolean {
+  // 服务端只会返回当前用户可见的群事项；in_audience 对发布者和管理员会是 false，
+  // 不能单独作为可见性条件，否则自己发布的群日程/群待办会被任务条误排除。
+  return item.in_audience
+    || item.can_manage
+    || (currentUserId != null && item.publisher_id === currentUserId);
+}
+
 /**
  * 统一任务条的输入。
  *
@@ -56,10 +77,14 @@ function nextEventTime(event: EventItem, now: number): number | null {
  * - 逾期待办继续留在「紧急」并由原生端标注逾期，不静默丢弃。
  * - 没有截止时间的待办都不进任务条，任务条只呈现能排出先后的事。
  * - 重复日程取“当前时间之后的下一次发生”，而不是原始 start_at。
+ * - 群事项展示当前用户可见（接收对象、发布者或管理员）且尚未完成/尚未开始的内容。
  */
 export function buildTaskBarPayload({
   events,
   todos,
+  groupEvents = [],
+  groupTodos = [],
+  currentUserId = null,
   now = Date.now(),
   timeZone = 'Asia/Shanghai',
 }: BuildInput): TaskBarPayload {
@@ -92,6 +117,47 @@ export function buildTaskBarPayload({
       title: todo.title,
       at: at === null ? null : new Date(at).toISOString(),
       canComplete: true,
+    });
+  }
+
+  // 服务端会把重复日程展开成多次 occurrence；任务条只展示每个日程的下一次发生。
+  const nextGroupEvents = new Map<number, { at: number; event: GroupEventItem }>();
+  for (const event of groupEvents) {
+    if (!isVisibleGroupItem(event, currentUserId)) continue;
+    const at = validTime(event.start_at ?? event.end_at);
+    if (at === null || at < now) continue;
+    const current = nextGroupEvents.get(event.id);
+    if (!current || at < current.at) nextGroupEvents.set(event.id, { at, event });
+  }
+  for (const { at, event } of nextGroupEvents.values()) {
+    const groupName = normalizeGroupName(event.group_name);
+    items.push({
+      key: `group-event:${event.id}:${event.occurrence_date}`,
+      kind: 'event',
+      source: 'group',
+      ...(groupName ? { groupName } : {}),
+      id: event.id,
+      title: event.title,
+      at: new Date(at).toISOString(),
+      canComplete: false,
+    });
+  }
+
+  for (const todo of groupTodos) {
+    if (!isVisibleGroupItem(todo, currentUserId)) continue;
+    if (todo.completed) continue;
+    const at = validTime(todo.due_at);
+    if (at === null) continue;
+    const groupName = normalizeGroupName(todo.group_name);
+    items.push({
+      key: `group-todo:${todo.id}`,
+      kind: 'todo',
+      source: 'group',
+      ...(groupName ? { groupName } : {}),
+      id: todo.id,
+      title: todo.title,
+      at: new Date(at).toISOString(),
+      canComplete: todo.can_complete,
     });
   }
 
@@ -129,15 +195,17 @@ export function summarizeTaskBarPayload(
   pendingKeys: ReadonlySet<string> = new Set(),
   now = Date.now(),
 ): TaskBarSummary {
+  let total = 0;
   let personal = 0;
   let overdue = 0;
   for (const item of items) {
     if (pendingKeys.has(item.key)) continue;
-    personal += 1;
+    total += 1;
+    if (item.source === 'personal') personal += 1;
     const at = validTime(item.at);
     if (item.kind === 'todo' && at !== null && at < now) overdue += 1;
   }
-  return { total: personal, personal, overdue };
+  return { total, personal, overdue };
 }
 
 /** 与原生端一致：按数量比例分配，同时保证每个色段有最小可见宽度。 */

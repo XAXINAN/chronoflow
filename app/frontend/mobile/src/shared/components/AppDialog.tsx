@@ -3,8 +3,8 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import type { AlertButton } from 'react-native';
 import { styles } from '../styles/appStyles';
 
-/** 在 React Native 原生按钮样式之外，允许显式把多个选项都显示为主按钮（黑色）。 */
-export type AppDialogButton = AlertButton & { primary?: boolean };
+/** 在 React Native 原生按钮样式之外，允许显式指定主按钮或统一的中性选项样式。 */
+export type AppDialogButton = AlertButton & { primary?: boolean; secondary?: boolean };
 type Dialog = { title: string; message?: string; buttons: AppDialogButton[] };
 export type DialogApi = { alert: (title: string, message?: string, buttons?: AppDialogButton[]) => void };
 const DialogContext = createContext<DialogApi | null>(null);
@@ -53,7 +53,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
             <View style={styles.promptActions}>
               {dialog.buttons.map((button, index) => {
                 const danger = button.style === 'destructive';
-                const primary = !danger && button.style !== 'cancel'
+                const primary = !danger && button.style !== 'cancel' && !button.secondary
                   && (button.primary === true || index === dialog.buttons.length - 1);
                 const secondary = !danger && !primary;
                 return <Pressable

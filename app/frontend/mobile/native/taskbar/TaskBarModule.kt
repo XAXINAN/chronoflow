@@ -271,6 +271,36 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
     }
 
     @ReactMethod
+    fun getKeepAliveEnabled(promise: Promise) {
+        try {
+            promise.resolve(TaskBarStore.isKeepAliveEnabled(context))
+        } catch (error: Exception) {
+            promise.reject("E_TASKBAR_KEEP_ALIVE", error.message ?: "读取后台保活设置失败", error)
+        }
+    }
+
+    @ReactMethod
+    fun setKeepAliveEnabled(enabled: Boolean, promise: Promise) {
+        try {
+            TaskBarStore.setKeepAliveEnabled(context, enabled)
+            if (!enabled) {
+                TaskBarRestartScheduler.cancel(context)
+            } else {
+                TaskBarRestartScheduler.ensurePeriodic(context)
+                if (TaskBarOverlayService.canRun(context) && !TaskBarOverlayService.isRunning()) {
+                    TaskBarOverlayService.start(
+                        context,
+                        fromBackground = !TaskBarOverlayService.isAppInForeground(context),
+                    )
+                }
+            }
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("E_TASKBAR_KEEP_ALIVE", error.message ?: "保存后台保活设置失败", error)
+        }
+    }
+
+    @ReactMethod
     fun pendingCompletions(promise: Promise) {
         try {
             promise.resolve(TaskBarStore.pending(context).toString())
@@ -301,6 +331,7 @@ class TaskBarModule(private val context: ReactApplicationContext) : ReactContext
             putBoolean("configured", TaskBarStore.isDisplayModeConfigured(context))
             putBoolean("canRun", TaskBarOverlayService.canRun(context))
             putBoolean("userStopped", TaskBarStore.isUserStopped(context))
+            putBoolean("keepAliveEnabled", TaskBarStore.isKeepAliveEnabled(context))
             putBoolean("running", TaskBarOverlayService.isRunning())
             putBoolean("overlayPermission", Settings.canDrawOverlays(context))
             putBoolean("usageAccess", hasUsageAccess())

@@ -3,16 +3,21 @@ import assert from 'node:assert/strict';
 import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_COUNT,
+  GROUP_ATTACHMENT_MAX_TOTAL_BYTES,
   attachmentDraftKey,
   attachmentIds,
+  attachmentIdsForUpdate,
   attachmentKind,
   attachmentIconName,
   attachmentLimitMessage,
   attachmentSizeMessage,
+  attachmentTotalBytes,
+  attachmentTotalSizeMessage,
   attachmentTypeMessage,
   canAddAttachment,
   classifyAttachmentSize,
   createPendingAttachment,
+  fitAttachmentsWithinBudget,
   formatFileSize,
   isPendingAttachment,
   normalizeAttachmentMime,
@@ -21,6 +26,7 @@ import {
 
 assert.equal(ATTACHMENT_MAX_COUNT, 5);
 assert.equal(ATTACHMENT_MAX_BYTES, 15 * 1024 * 1024);
+assert.equal(GROUP_ATTACHMENT_MAX_TOTAL_BYTES, 50 * 1024 * 1024);
 
 // 已知 MIME 直接归一化。
 assert.equal(normalizeAttachmentMime('Image/JPEG'), 'image/jpeg');
@@ -58,10 +64,33 @@ assert.equal(remainingAttachmentSlots(3), 2);
 assert.equal(remainingAttachmentSlots(9), 0);
 assert.match(attachmentLimitMessage(), /5/);
 assert.match(attachmentSizeMessage(), /15\.0 MB/);
+assert.match(attachmentTotalSizeMessage(), /50\.0 MB/);
 assert.match(attachmentTypeMessage(), /PDF/);
+
+// 群附件总大小预算：已选附件占用后，只接收仍能放下的文件。
+assert.equal(attachmentTotalBytes([{ size_bytes: 10 }, { size_bytes: 20 }, { size_bytes: -1 }]), 30);
+assert.deepEqual(
+  fitAttachmentsWithinBudget(
+    [{ name: 'a', size: 20 }, { name: 'b', size: 30 }, { name: 'c', size: 10 }],
+    40,
+    item => item.size,
+    60,
+  ),
+  { accepted: [{ name: 'a', size: 20 }], skipped: 2 },
+);
+assert.deepEqual(
+  fitAttachmentsWithinBudget([{ name: 'a', size: 10 }], 40, item => item.size, 50),
+  { accepted: [{ name: 'a', size: 10 }], skipped: 0 },
+);
 
 // 提交顺序必须与草稿一致。
 assert.deepEqual(attachmentIds([{ id: 9 }, { id: 3 }, { id: 7 }]), [9, 3, 7]);
+// 编辑时附件没有变化就不提交字段，避免把系列附件误冻结成单次覆盖。
+assert.equal(attachmentIdsForUpdate([{ id: 9 }, { id: 3 }], [{ id: 9 }, { id: 3 }]), undefined);
+assert.deepEqual(attachmentIdsForUpdate([{ id: 9 }], [{ id: 9 }, { id: 3 }]), [9]);
+assert.deepEqual(attachmentIdsForUpdate([{ id: 9 }, { id: 3 }], [{ id: 3 }, { id: 9 }]), [9, 3]);
+assert.deepEqual(attachmentIdsForUpdate([], undefined), []);
+assert.deepEqual(attachmentIdsForUpdate([{ id: 4 }], [{ id: 4 }]), undefined);
 
 // 分享图片先作为本地 pending 附件保留，提交时只能带已上传的附件 ID。
 const pending = createPendingAttachment({

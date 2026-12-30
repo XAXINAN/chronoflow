@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppDialog } from '../../shared/components/AppDialog';
 import {
-  changePassword, PASSWORD_CODE_COOLDOWN_SECONDS, PASSWORD_MIN_LENGTH, requestPasswordCode,
+  changePassword, PASSWORD_CODE_COOLDOWN_SECONDS, requestPasswordCode,
   validateCurrentPassword, validatePassword, validateVerificationCode, verifyPasswordCode,
 } from './passwordService';
 
@@ -43,7 +43,7 @@ export function usePersonalPasswordController(token: string, onChanged: () => vo
   async function verify() {
     const problem = validateVerificationCode(code);
     if (problem) {
-      dialog.alert('请检查输入', problem);
+      dialog.alert(problem);
       return;
     }
     setBusy(true);
@@ -61,18 +61,18 @@ export function usePersonalPasswordController(token: string, onChanged: () => vo
   async function save() {
     if (!ticket) {
       setStep('verify');
-      dialog.alert('请重新验证', '请先完成手机验证码验证。');
+      dialog.alert('请先完成手机验证码验证');
       return;
     }
     const passwordProblem = validatePassword(password, again);
     if (passwordProblem) {
-      dialog.alert('请检查输入', `${passwordProblem}。密码需至少 ${PASSWORD_MIN_LENGTH} 个字符，并同时包含大写字母、小写字母、数字和符号，且两次输入一致。`);
+      dialog.alert(passwordProblem);
       return;
     }
     if (hasPassword) {
       const oldPasswordProblem = validateCurrentPassword(oldPassword);
       if (oldPasswordProblem) {
-        dialog.alert('请检查输入', oldPasswordProblem);
+        dialog.alert(oldPasswordProblem);
         return;
       }
     }

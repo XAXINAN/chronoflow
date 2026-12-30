@@ -11,6 +11,7 @@ public class EventEntity {
     public Long id;
     public Long userId;
     public OffsetDateTime startAt;
+    public OffsetDateTime endAt;
     public String recurrence;
     public Integer reminderMinutes;
     public String skippedDates;

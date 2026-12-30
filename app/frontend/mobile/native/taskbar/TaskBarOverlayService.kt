@@ -84,9 +84,13 @@ class TaskBarOverlayService : Service() {
         private const val ACTION_RESTORE = "com.chronocloud.chronoflow.TASKBAR_RESTORE"
         internal const val ACTION_WATCHDOG = TaskBarRestartScheduler.ACTION_WATCHDOG
 
-        private const val CHANNEL_ID = "chronoflow-taskbar-card-v5"
+        /** 渠道属性创建后不可修改；升级到 v6 以纠正旧渠道可能残留的锁屏可见性/重要性。 */
+        private const val CHANNEL_ID = "chronoflow-taskbar-card-v6"
         private const val SERVICE_CHANNEL_ID = "chronoflow-taskbar-service-v1"
         private const val NOTIFICATION_ID = 7312
+        /** 锁屏期间单独投递的任务卡；Android 会在部分 ROM 上隐藏前台服务通知。
+         *  必须避开前台通知 ID 及其切换用的备选 ID，否则锁屏卡片会被前台通知覆盖。 */
+        private const val LOCK_SCREEN_NOTIFICATION_ID = 7319
 
         private const val COLOR_INK = 0xFF25262A.toInt()
         private const val COLOR_MUTED = 0xFF777770.toInt()
@@ -181,6 +185,7 @@ class TaskBarOverlayService : Service() {
     private var notificationListOpen = true
     private var foregroundNotificationId: Int = NOTIFICATION_ID
     private var foregroundNotificationRich: Boolean? = null
+    private var foregroundNotificationLocked: Boolean? = null
     private var presentation = Presentation.FULL
     private var appVisible = false
     private var lifecycleObserved = false
@@ -323,7 +328,13 @@ class TaskBarOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopStatusCardByUser()
-            return if (canRun(this)) START_STICKY else START_NOT_STICKY
+            return if (canRun(this) && TaskBarStore.isKeepAliveEnabled(this)) START_STICKY else START_NOT_STICKY
+        }
+        // 用户关闭后台保活后，系统粘性重启或旧的看门狗闹钟都不能再把服务拉起来。
+        if ((intent == null || intent.action == ACTION_WATCHDOG) && !TaskBarStore.isKeepAliveEnabled(this)) {
+            TaskBarRestartScheduler.cancel(this)
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (!TaskBarStore.isWanted(this) || TaskBarStore.isUserStopped(this)) {
             TaskBarRestartScheduler.cancel(this)
@@ -394,7 +405,7 @@ class TaskBarOverlayService : Service() {
         }
         render()
         TaskBarRestartScheduler.ensurePeriodic(this)
-        return START_STICKY
+        return if (TaskBarStore.isKeepAliveEnabled(this)) START_STICKY else START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -422,6 +433,7 @@ class TaskBarOverlayService : Service() {
             // 系统提前回收时 receiver 可能已经解绑。
         }
         (application as? Application)?.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
+        cancelLockScreenTaskNotification()
         removeWindow()
         if (canRun(this)) {
             TaskBarRestartScheduler.ensurePeriodic(this)
@@ -814,8 +826,7 @@ class TaskBarOverlayService : Service() {
         if (appVisible) return false
         val power = getSystemService(PowerManager::class.java)
         if (power?.isInteractive == false) return false
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (keyguard?.isKeyguardLocked == true) return false
+        if (isKeyguardLocked()) return false
         if (!lifecycleObserved) {
             val manager = getSystemService(ActivityManager::class.java)
             val own = manager?.runningAppProcesses
@@ -1363,14 +1374,16 @@ class TaskBarOverlayService : Service() {
 
     private fun buildTaskRow(item: TaskBarModel.Item, color: Int, textColor: Int): View {
         val kindLabel = if (item.kind == "event") "日程" else "待办"
+        val groupLabel = TaskBarFormatters.groupLabel(item, maxNameLength = 10)
         val soft = TaskBarDrawing.blend(color, 0xFFFFFFFF.toInt(), 0.84f)
+        val groupSoft = TaskBarDrawing.blend(color, 0xFFFFFFFF.toInt(), 0.76f)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = TaskBarDrawing.dp(this@TaskBarOverlayService, 46)
             setPadding(0, 0, 0, 0)
             isClickable = true
-            contentDescription = "打开$kindLabel ${item.title}"
+            contentDescription = "打开${groupLabel.orEmpty()}$kindLabel ${item.title}"
             setOnClickListener { openApp(item) }
         }
         row.addView(
@@ -1397,6 +1410,21 @@ class TaskBarOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, TaskBarDrawing.dp(this@TaskBarOverlayService, 2), 0, 0)
+        }
+        if (groupLabel != null) {
+            subtitle.addView(
+                TaskBarDrawing.label(this@TaskBarOverlayService, groupLabel, 9.5f, textColor, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    maxWidth = TaskBarDrawing.dp(this@TaskBarOverlayService, 112)
+                    setPadding(TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0, TaskBarDrawing.dp(this@TaskBarOverlayService, 5), 0)
+                    background = TaskBarDrawing.rounded(this@TaskBarOverlayService, groupSoft, 4f)
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, TaskBarDrawing.dp(this@TaskBarOverlayService, 16)).apply {
+                    marginEnd = TaskBarDrawing.dp(this@TaskBarOverlayService, 4)
+                },
+            )
         }
         subtitle.addView(
             TaskBarDrawing.label(this@TaskBarOverlayService, kindLabel, 9.5f, textColor, true).apply {
@@ -1547,6 +1575,17 @@ class TaskBarOverlayService : Service() {
     private fun routeUri(item: TaskBarModel.Item?): Uri {
         if (item == null) return Uri.parse("chronoflow://calendar")
         val builder = Uri.Builder().scheme("chronoflow")
+        if (item.source == "group") {
+            builder.authority("groups")
+            if (item.kind == "event") {
+                item.at?.let { builder.appendQueryParameter("date", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it))) }
+                val occurrence = item.key.substringAfterLast(':').takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                if (occurrence != null) builder.appendQueryParameter("focus", "group-event:${item.id}:$occurrence")
+            } else {
+                builder.appendQueryParameter("focus", "group-todo:${item.id}")
+            }
+            return builder.build()
+        }
         when {
             item.kind == "event" -> {
                 builder.authority("calendar")
@@ -1757,14 +1796,26 @@ class TaskBarOverlayService : Service() {
     }
 
     private fun startForegroundCompat() {
+        val snapshot = currentSnapshot()
         val rich = TaskBarStore.isStatusEnabled(this)
-        val notification = if (rich) buildTaskBarNotification(currentSnapshot()) else buildServiceOnlyNotification()
+        val locked = isKeyguardLocked()
+        val notification = if (rich && !locked) {
+            buildTaskBarNotification(snapshot)
+        } else {
+            buildServiceOnlyNotification(lockScreenHandoff = rich && locked)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(foregroundNotificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(foregroundNotificationId, notification)
         }
         foregroundNotificationRich = rich
+        foregroundNotificationLocked = locked
+        if (rich && locked) {
+            publishLockScreenTaskNotification(snapshot)
+        } else {
+            cancelLockScreenTaskNotification()
+        }
     }
 
     private fun currentSnapshot(now: Long = System.currentTimeMillis()): TaskBarModel.Snapshot {
@@ -1776,11 +1827,13 @@ class TaskBarOverlayService : Service() {
 
     private fun updateNotification(snapshot: TaskBarModel.Snapshot, now: Long) {
         val rich = TaskBarStore.isStatusEnabled(this)
+        val onLockScreen = isKeyguardLocked()
         val signature = if (!rich) {
             "service|$foregroundNotificationId"
         } else {
             buildString {
                 append("rich|").append(foregroundNotificationId).append('|').append(snapshot.total)
+                append("|locked:").append(onLockScreen)
                 // 卡片上点图例只改「看哪一组」，数据没变；签名必须带上分组，
                 // 否则下面会提前 return，通知永远不会重新渲染。
                 append("|g:").append(cardGroupKey)
@@ -1795,6 +1848,7 @@ class TaskBarOverlayService : Service() {
                         append('@').append(item.key)
                             .append('|').append(item.kind)
                             .append('|').append(item.source)
+                            .append('|').append(item.groupName.orEmpty())
                             .append('|').append(item.title)
                             .append('|').append(item.canComplete)
                             .append('@').append(item.at)
@@ -1805,15 +1859,19 @@ class TaskBarOverlayService : Service() {
         }
         if (signature == lastNotificationSignature) return
         try {
-            if (foregroundNotificationRich != rich) {
+            if (foregroundNotificationRich != rich || foregroundNotificationLocked != onLockScreen) {
                 // 显示入口切换后重新锚定前台服务通知，确保系统不会继续展示旧的卡片形态。
                 startForegroundCompat()
+            } else if (rich && onLockScreen) {
+                // 锁屏卡片使用独立的非前台服务通知，不依赖部分 ROM 会隐藏的前台服务通知。
+                publishLockScreenTaskNotification(snapshot)
             } else {
                 val manager = getSystemService(NotificationManager::class.java) ?: return
                 manager.notify(
                     foregroundNotificationId,
                     if (rich) buildTaskBarNotification(snapshot) else buildServiceOnlyNotification(),
                 )
+                cancelLockScreenTaskNotification(manager)
             }
             lastNotificationSignature = signature
         } catch (error: Throwable) {
@@ -1823,12 +1881,12 @@ class TaskBarOverlayService : Service() {
     }
 
     /** 只开桌面悬浮条时，Android 仍要求前台服务提供一条常驻通知；这里尽量不打扰、不显示任务内容。 */
-    private fun buildServiceOnlyNotification(): Notification {
+    private fun buildServiceOnlyNotification(lockScreenHandoff: Boolean = false): Notification {
         val open = activityPendingIntent(null, 73120)
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_chronoflow)
-            .setContentTitle("时纪流桌面任务条运行中")
-            .setContentText("仅桌面悬浮条已开启，点此进入任务条设置")
+            .setContentTitle(if (lockScreenHandoff) "时纪流任务条运行中" else "时纪流桌面任务条运行中")
+            .setContentText(if (lockScreenHandoff) "锁屏任务卡正在显示，点此打开设置" else "仅桌面悬浮条已开启，点此进入任务条设置")
             .setContentIntent(open)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -1852,7 +1910,8 @@ class TaskBarOverlayService : Service() {
         val summary = if (nearest == null) {
             "${snapshot.total} 项待办与日程，点开查看"
         } else {
-            "${snapshot.total} 项 · ${nearest.title} $whenText"
+            val source = TaskBarFormatters.groupLabel(nearest, maxNameLength = null)?.let { "$it · " }.orEmpty()
+            "${snapshot.total} 项 · $source${nearest.title} $whenText"
         }
         return if (pending > 0) "$summary · $pending 项待同步" else summary
     }
@@ -1891,7 +1950,6 @@ class TaskBarOverlayService : Service() {
             .setAutoCancel(false)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
-            .setLocalOnly(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(if (hideTitles) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .setStyle(style)
@@ -1940,12 +1998,7 @@ class TaskBarOverlayService : Service() {
 
     private fun buildTaskBarNotification(snapshot: TaskBarModel.Snapshot): Notification {
         val open = activityPendingIntent(notificationGroup(snapshot)?.items?.firstOrNull(), 73120)
-        val stop = PendingIntent.getService(
-            this,
-            73121,
-            Intent(this, TaskBarOverlayService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val stop = statusStopPendingIntent()
         val hideTitles = TaskBarStore.isLockScreenHideTitles(this)
         val pendingCount = TaskBarStore.pending(this).length()
 
@@ -1965,8 +2018,7 @@ class TaskBarOverlayService : Service() {
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setVibrate(longArrayOf(0, 1))
-            .setLocalOnly(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(if (hideTitles) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
 
@@ -1986,6 +2038,94 @@ class TaskBarOverlayService : Service() {
         return builder.build()
     }
 
+    private fun statusStopPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        73121,
+        Intent(this, TaskBarOverlayService::class.java).setAction(ACTION_STOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun publishLockScreenTaskNotification(snapshot: TaskBarModel.Snapshot) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val open = activityPendingIntent(notificationGroup(snapshot)?.items?.firstOrNull(), 73120)
+        val notification = buildLockScreenTaskNotification(
+            snapshot = snapshot,
+            open = open,
+            stop = statusStopPendingIntent(),
+            hideTitles = TaskBarStore.isLockScreenHideTitles(this),
+        )
+        manager.notify(LOCK_SCREEN_NOTIFICATION_ID, notification)
+    }
+
+    private fun cancelLockScreenTaskNotification(
+        manager: NotificationManager? = null,
+    ) {
+        try {
+            (manager ?: getSystemService(NotificationManager::class.java))?.cancel(LOCK_SCREEN_NOTIFICATION_ID)
+        } catch (_: Exception) {
+            // 通知已被系统清理时忽略即可。
+        }
+    }
+
+    /** 锁屏原生卡片：不依赖自绘 RemoteViews，并按隐私开关决定是否展示标题。 */
+    private fun buildLockScreenTaskNotification(
+        snapshot: TaskBarModel.Snapshot,
+        open: PendingIntent,
+        stop: PendingIntent,
+        hideTitles: Boolean,
+    ): Notification {
+        val pendingCount = TaskBarStore.pending(this).length()
+        val contentText = if (hideTitles) {
+            lockScreenCountText(snapshot, pendingCount)
+        } else {
+            notificationText(snapshot)
+        }
+        val bigText = if (hideTitles) {
+            contentText
+        } else {
+            lockScreenTaskLines(snapshot).ifEmpty { listOf(contentText) }.joinToString("\n")
+        }
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_chronoflow)
+            .setLargeIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+            .setContentTitle("时纪流任务条")
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setContentIntent(open)
+            .setDeleteIntent(stop)
+            .setOngoing(false)
+            .setAutoCancel(false)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setVibrate(longArrayOf(0, 1))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        if (pendingCount > 0) {
+            builder.addAction(0, "撤销待同步", undoPendingIntent(73124))
+        }
+        return builder.build()
+    }
+
+    private fun lockScreenTaskLines(snapshot: TaskBarModel.Snapshot): List<String> {
+        val items = snapshot.groups
+            .filter { it.key != TaskBarModel.UNSCHEDULED }
+            .flatMap { it.items }
+            .take(4)
+        return items.map { item ->
+            val kindLabel = if (item.kind == "event") "日程" else "待办"
+            val source = TaskBarFormatters.groupLabel(item)?.let { "$it · " }.orEmpty()
+            "${item.title} · $source$kindLabel · ${TaskBarModel.formatWhen(item.at)}"
+        }
+    }
+
+    private fun lockScreenCountText(snapshot: TaskBarModel.Snapshot, pending: Int): String = when {
+        snapshot.total == 0 && pending > 0 -> "已勾选 $pending 项待同步"
+        snapshot.total == 0 -> "暂无待办与日程"
+        pending > 0 -> "共 ${snapshot.total} 项待办与日程，$pending 项待同步"
+        else -> "共 ${snapshot.total} 项待办与日程"
+    }
+
     /** 锁屏隐藏标题时展示的公开版本：只保留任务数量，不包含任何标题。 */
     private fun buildLockScreenPublicNotification(
         snapshot: TaskBarModel.Snapshot,
@@ -1993,12 +2133,7 @@ class TaskBarOverlayService : Service() {
         stop: PendingIntent,
     ): Notification {
         val pending = TaskBarStore.pending(this).length()
-        val text = when {
-            snapshot.total == 0 && pending > 0 -> "已勾选 $pending 项待同步"
-            snapshot.total == 0 -> "暂无待办与日程"
-            pending > 0 -> "共 ${snapshot.total} 项待办与日程，$pending 项待同步"
-            else -> "共 ${snapshot.total} 项待办与日程"
-        }
+        val text = lockScreenCountText(snapshot, pending)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_chronoflow)
             .setContentTitle("时纪流任务条")
@@ -2010,12 +2145,14 @@ class TaskBarOverlayService : Service() {
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setVibrate(longArrayOf(0, 1))
-            .setLocalOnly(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
+
+    private fun isKeyguardLocked(): Boolean =
+        getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     private fun notificationGroup(snapshot: TaskBarModel.Snapshot): TaskBarModel.Group? {
         return snapshot.groups.firstOrNull {
@@ -2134,6 +2271,7 @@ class TaskBarOverlayService : Service() {
             card.setTextViewText(subtitleIds[index], TaskBarFormatters.notificationSubtitle(item))
             card.setTextColor(subtitleIds[index], selected?.textColor ?: COLOR_MUTED)
             val open = activityPendingIntent(item, 73160 + index)
+            card.setOnClickPendingIntent(rowIds[index], open)
             if (item.kind == "todo" && item.canComplete) {
                 card.setViewVisibility(circleIds[index], View.VISIBLE)
                 card.setTextViewText(circleIds[index], "○")

@@ -1,6 +1,7 @@
 package com.chronocloud.chronoflow.taskbar
 
 import android.content.Context
+import com.chronocloud.chronoflow.security.SnapshotCipher
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -8,12 +9,14 @@ import org.json.JSONObject
 object TaskBarStore {
     private const val PREFS = "chronoflow_taskbar"
     private const val KEY_PAYLOAD = "payload"
+    private const val KEY_PAYLOAD_ALIAS = "chronoflow_taskbar_payload_v1"
     private const val KEY_WANTED = "wanted"
     private const val KEY_DESKTOP_ENABLED = "desktop_enabled"
     private const val KEY_STATUS_ENABLED = "status_enabled"
     private const val KEY_PENDING = "pending_completions"
     private const val KEY_USER_STOPPED = "user_stopped"
     private const val KEY_LOCKSCREEN_HIDE_TITLES = "lockscreen_hide_titles"
+    private const val KEY_KEEP_ALIVE_ENABLED = "keep_alive_enabled"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -29,10 +32,11 @@ object TaskBarStore {
     }
 
     fun savePayload(context: Context, json: String) {
-        prefs(context).edit().putString(KEY_PAYLOAD, json).apply()
+        SnapshotCipher.write(prefs(context), KEY_PAYLOAD, json, KEY_PAYLOAD_ALIAS, false)
     }
 
-    fun payload(context: Context): String? = prefs(context).getString(KEY_PAYLOAD, null)
+    fun payload(context: Context): String? =
+        SnapshotCipher.read(prefs(context), KEY_PAYLOAD, KEY_PAYLOAD_ALIAS)
 
     /** 关闭任务条或退出账号时，快照和待同步完成必须一起清掉，避免串到下一个账号。 */
     fun clear(context: Context) {
@@ -107,6 +111,14 @@ object TaskBarStore {
 
     fun isLockScreenHideTitles(context: Context): Boolean =
         prefs(context).getBoolean(KEY_LOCKSCREEN_HIDE_TITLES, false)
+
+    /** 后台保活默认开启，延续旧版看门狗行为；关闭后不再自动拉起被系统清理的服务。 */
+    fun isKeepAliveEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_KEEP_ALIVE_ENABLED, true)
+
+    fun setKeepAliveEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_KEEP_ALIVE_ENABLED, enabled).commit()
+    }
 
     fun enqueueCompletion(context: Context, item: TaskBarModel.Item) {
         if (item.kind != "todo" || !item.canComplete) return

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#000;stroke-width:2}
+      .proc{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .dash{fill:none;stroke:#000;stroke-width:2;stroke-dasharray:7 5;marker-end:url(#arrow)}
+      .plain{fill:none;stroke:#000;stroke-width:2}
+      .label{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:18px;fill:#000;text-anchor:middle}
+      .small{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:15px;fill:#000;text-anchor:middle}
+      .note{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1400" height="900" fill="#fff"/>
+
+  <rect class="box" x="60" y="110" width="280" height="90" rx="4"/>
+  <text class="label" x="200" y="147">任务快照模块</text>
+  <text class="small" x="200" y="174">日程 / 待办 / 群事项</text>
+
+  <rect class="box" x="500" y="110" width="340" height="90" rx="4"/>
+  <text class="label" x="670" y="147">任务条服务模块</text>
+  <text class="small" x="670" y="174">快照解析、任务队列与状态维护</text>
+
+  <rect class="box" x="1000" y="110" width="340" height="90" rx="4"/>
+  <text class="label" x="1170" y="147">窗口渲染与跨入口同步模块</text>
+  <text class="small" x="1170" y="174">主条 / 展开卡片 / 状态栏 / 锁屏</text>
+
+  <rect class="box" x="60" y="300" width="280" height="150" rx="4"/>
+  <text class="label" x="200" y="335">多源前台信号</text>
+  <text class="small" x="200" y="365">Activity 生命周期</text>
+  <text class="small" x="200" y="390">UsageStats 延迟事件</text>
+  <text class="small" x="200" y="415">屏幕 / 锁屏事件</text>
+
+  <rect class="box" x="500" y="300" width="340" height="100" rx="4"/>
+  <text class="label" x="670" y="340">目标前台场景判定模块</text>
+  <text class="small" x="670" y="370">时间基准、优先级与状态保持</text>
+
+  <rect class="box" x="1000" y="300" width="340" height="100" rx="4"/>
+  <text class="label" x="1170" y="340">状态存储与恢复模块</text>
+  <text class="small" x="1170" y="370">状态版本、冷却时间与窗口参数</text>
+
+  <rect class="box" x="60" y="560" width="280" height="110" rx="4"/>
+  <text class="label" x="200" y="600">窗口可见性观测模块</text>
+  <text class="small" x="200" y="630">可见性回调 / 可见面积 / 不透明度</text>
+
+  <rect class="box" x="500" y="500" width="340" height="150" rx="4"/>
+  <text class="label" x="670" y="540">一致性控制模块</text>
+  <text class="small" x="670" y="570">期望显示条件与遮挡置信度比较</text>
+  <text class="small" x="670" y="595">保持 / 暂缓 / 重试 / 移除 / 参数修正</text>
+  <text class="small" x="670" y="620">冷却时间与最小状态保持</text>
+
+  <rect class="box" x="1000" y="530" width="340" height="150" rx="4"/>
+  <text class="label" x="1170" y="570">任务入口输出</text>
+  <text class="small" x="1170" y="600">桌面任务条 / 状态栏 / 锁屏</text>
+  <text class="small" x="1170" y="625">独立展开卡片</text>
+  <text class="small" x="1170" y="650">按目标场景同步显隐与内容</text>
+
+  <path class="line" d="M340 155 H500"/>
+  <path class="line" d="M840 155 H1000"/>
+  <path class="line" d="M340 375 H500"/>
+  <path class="line" d="M670 400 V500"/>
+  <path class="line" d="M340 615 H420 V575 H500"/>
+  <path class="line" d="M840 500 H880 V155 H1000"/>
+  <path class="line" d="M1000 185 H930 V760 H200 V670"/>
+  <text class="note" x="560" y="785">反馈：窗口实际可见状态 / 遮挡状态</text>
+  <path class="line" d="M840 535 H920 V350 H1000"/>
+  <text class="note" x="945" y="465" transform="rotate(-90 945 465)">状态版本 / 冷却</text>
+  <path class="dash" d="M1000 375 H960 V575 H840"/>
+  <text class="note" x="925" y="395" transform="rotate(-90 925 395)">场景恢复</text>
+  <path class="line" d="M1170 200 V530"/>
+  <text class="note" x="1185" y="470" transform="rotate(-90 1185 470)">跨入口同步动作</text>
+  <path class="dash" d="M1070 300 V200"/>
+  <text class="note" x="1055" y="255" transform="rotate(-90 1055 255)">窗口参数恢复</text>
+  <path class="dash" d="M1210 200 V300"/>
+  <text class="note" x="1225" y="255" transform="rotate(-90 1225 255)">快照 / 状态恢复</text>
+
+  <text class="figure" x="700" y="850">图1 系统功能框图</text>
+</svg>

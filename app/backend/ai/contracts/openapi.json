@@ -284,6 +284,18 @@
             "title": "Time",
             "default": ""
           },
+          "start_time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Start Time",
+            "default": ""
+          },
+          "end_time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "End Time",
+            "default": ""
+          },
           "notes": {
             "type": "string",
             "maxLength": 4000,
@@ -355,6 +367,18 @@
             "type": "string",
             "maxLength": 40,
             "title": "Time",
+            "default": ""
+          },
+          "start_time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Start Time",
+            "default": ""
+          },
+          "end_time": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "End Time",
             "default": ""
           },
           "notes": {

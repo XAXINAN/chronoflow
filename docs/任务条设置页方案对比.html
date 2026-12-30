@@ -1,0 +1,1298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时纪流 · 任务条设置方案对比</title>
+<style>
+  :root {
+    --bg: #e9e9e4;
+    --paper: #f6f6f6;
+    --surface: #ffffff;
+    --ink: #222222;
+    --muted: #707070;
+    --line: #e5e5e5;
+    --hairline: #ededed;
+    --success: #2f8f5b;
+    --success-bg: #eef2ed;
+    --track-off: #d9dcd6;
+    --track-on: #9eaaa0;
+    --warning-bg: #fff5e8;
+    --warning-text: #9a5b20;
+    --disabled: #b0b0b0;
+    --shadow: 0 20px 55px rgba(30, 32, 28, .14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    padding: 34px 22px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+  .eyebrow {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+  }
+  h1 {
+    margin: 8px 0 8px;
+    font-size: 26px;
+    letter-spacing: -.7px;
+  }
+  .lead {
+    max-width: 700px;
+    margin: 0;
+    color: #66665f;
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .scheme-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .scheme-tab {
+    padding: 8px 13px;
+    border: 1px solid #d4d4cd;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .62);
+    color: #64645d;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+  }
+  .scheme-tab:hover { background: #fff; }
+  .scheme-tab.active {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #fff;
+  }
+  .toolbar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 11px;
+  }
+  .reset-btn {
+    padding: 6px 11px;
+    border: 1px solid #d4d4cd;
+    border-radius: 999px;
+    background: transparent;
+    color: #66665f;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .reset-btn:hover { background: rgba(255, 255, 255, .6); }
+  .toolbar-hint {
+    color: #7a7a73;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .compare-layout {
+    display: grid;
+    grid-template-columns: 340px minmax(320px, 420px);
+    justify-content: center;
+    align-items: start;
+    gap: 36px;
+    margin-top: 24px;
+  }
+  .phone {
+    width: 340px;
+    height: 728px;
+    border: 1px solid rgba(255, 255, 255, .82);
+    border-radius: 30px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .phone-screen {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--paper);
+  }
+  .statusbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: 27px;
+    padding: 0 19px;
+    color: #272727;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #444;
+    font-size: 9.5px;
+  }
+  .signal {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 9px;
+  }
+  .signal i {
+    display: block;
+    width: 2px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .signal i:nth-child(1) { height: 4px; }
+  .signal i:nth-child(2) { height: 6px; }
+  .signal i:nth-child(3) { height: 8px; }
+  .signal i:nth-child(4) { height: 9px; }
+  .battery {
+    position: relative;
+    width: 17px;
+    height: 9px;
+    border: 1.4px solid currentColor;
+    border-radius: 2.5px;
+  }
+  .battery::before {
+    content: "";
+    position: absolute;
+    inset: 1.3px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .battery::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: -3px;
+    width: 2px;
+    height: 4px;
+    border-radius: 0 1px 1px 0;
+    background: currentColor;
+  }
+  .navbar {
+    display: grid;
+    flex: none;
+    grid-template-columns: 30px 1fr 30px;
+    align-items: center;
+    min-height: 48px;
+    margin-bottom: 12px;
+    padding: 0 12px;
+  }
+  .nav-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+  }
+  .nav-title {
+    text-align: center;
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .screen-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1px 15px 30px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 120, 113, .26) transparent;
+  }
+  .screen-body::-webkit-scrollbar { width: 4px; }
+  .screen-body::-webkit-scrollbar-thumb {
+    border-radius: 99px;
+    background: rgba(120, 120, 113, .24);
+  }
+
+  .warning {
+    margin: 11px 0 0;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--warning-bg);
+    color: var(--warning-text);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .screen-body > .warning:first-child { margin-top: 0; }
+  .section-title {
+    margin: 22px 0 9px;
+    padding-left: 2px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .card {
+    overflow: hidden;
+    padding: 0 15px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--surface);
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 70px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .row.compact {
+    min-height: 56px;
+    padding: 8px 0;
+  }
+  .row.last { border-bottom: 0; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-label {
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .row-hint {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 16px;
+  }
+  .action-row {
+    width: 100%;
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .action-row:active { opacity: .62; }
+  .action-row.last { border-bottom: 0; }
+  .row-action {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+  .row-status {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .row-status.ok { color: var(--success); }
+  .row-status.need { color: var(--ink); font-weight: 700; }
+  .row-status.warn { color: var(--warning-text); font-weight: 700; }
+  .chevron {
+    width: 15px;
+    height: 15px;
+    color: var(--disabled);
+  }
+
+  .switch {
+    position: relative;
+    flex: none;
+    width: 42px;
+    height: 25px;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--track-off);
+    cursor: pointer;
+    transition: background .18s ease;
+  }
+  .switch .knob {
+    display: block;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    transition: transform .18s ease;
+  }
+  .switch.on { background: var(--track-on); }
+  .switch.on .knob { transform: translateX(17px); }
+  .switch:disabled { opacity: .44; cursor: not-allowed; }
+
+  .pill {
+    flex: none;
+    min-width: 64px;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 15px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .pill.granted {
+    background: var(--success-bg);
+    color: var(--success);
+  }
+  .pill:active { opacity: .75; }
+
+  .mini-tag {
+    display: inline-flex;
+    margin-left: 6px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #f1f2ef;
+    color: #6b746d;
+    font-size: 9px;
+    font-weight: 700;
+    vertical-align: 1px;
+  }
+
+  .icon-row { gap: 0; }
+  .icon-tile {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    margin-right: 11px;
+    border-radius: 11px;
+    background: #f1f1f1;
+    color: #555;
+  }
+  .icon-tile svg { width: 18px; height: 18px; }
+
+  .device-row { padding: 10px 0; }
+  .device-brand {
+    margin-bottom: 3px;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .device-path {
+    color: #5f665f;
+    font-size: 11.5px;
+    line-height: 18px;
+  }
+  .empty-row {
+    display: flex;
+    align-items: center;
+    min-height: 56px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .color-row.last { border-bottom: 0; }
+  .color-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .color-label {
+    flex: 1;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .color-range {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .info-card {
+    padding: 22px;
+    border: 1px solid #d5d5ce;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, .62);
+  }
+  .info-kicker {
+    color: #7b7b74;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+  }
+  .info-title {
+    margin: 8px 0 8px;
+    font-size: 21px;
+    line-height: 1.35;
+    letter-spacing: -.3px;
+  }
+  .info-desc {
+    margin: 0;
+    color: #62625c;
+    font-size: 12.5px;
+    line-height: 1.75;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 17px;
+  }
+  .metric {
+    padding: 10px;
+    border: 1px solid #dfe0da;
+    border-radius: 12px;
+    background: #fff;
+  }
+  .metric-label {
+    color: #8b8b84;
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+  .metric-value {
+    margin-top: 4px;
+    color: #33332f;
+    font-size: 11.5px;
+    font-weight: 800;
+    line-height: 1.35;
+  }
+  .points {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .points li {
+    display: flex;
+    gap: 8px;
+    color: #51514b;
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  .point-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: #33332f;
+  }
+  .tradeoff {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--warning-bg);
+    color: #8b5622;
+    font-size: 11.5px;
+    line-height: 1.68;
+  }
+  .tradeoff strong { color: #6f4319; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    z-index: 50;
+    max-width: calc(100vw - 40px);
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(28, 29, 27, .92);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 10px);
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  @media (max-width: 800px) {
+    body { padding: 24px 14px 52px; }
+    .compare-layout {
+      grid-template-columns: minmax(0, 340px);
+      gap: 24px;
+    }
+    .phone { width: min(340px, calc(100vw - 28px)); height: 700px; }
+    .info-card { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="eyebrow">CHRONOFLOW · TASKBAR SETTINGS</div>
+    <h1>任务条设置页 · 4 个方案</h1>
+    <p class="lead">这次不并排堆在一起，一次只看一个方案。原版作为参照，A 到 D 分别走“最小轻改、清晰分组、原生列表、状态优先”四个方向；所有方案共用同一组状态，可以点开关和权限行模拟。</p>
+    <div class="scheme-tabs" id="scheme-tabs" role="tablist" aria-label="任务条设置方案">
+      <button class="scheme-tab" data-scheme="original" role="tab">原版</button>
+      <button class="scheme-tab" data-scheme="a" role="tab">A · 轻量化</button>
+      <button class="scheme-tab" data-scheme="b" role="tab">B · 分组</button>
+      <button class="scheme-tab" data-scheme="c" role="tab">C · 原生列表</button>
+      <button class="scheme-tab" data-scheme="d" role="tab">D · 状态优先</button>
+      <button class="scheme-tab" data-scheme="e" role="tab">E · 修正版</button>
+    </div>
+    <div class="toolbar-row">
+      <button class="reset-btn" id="reset-btn">恢复默认状态</button>
+      <span class="toolbar-hint">原型内点击权限行会切换模拟状态；实际 App 会打开系统设置。</span>
+    </div>
+  </header>
+
+  <main class="compare-layout">
+    <div class="phone">
+      <div class="phone-screen">
+        <div class="statusbar"><span>09:58</span><span class="status-icons"><span class="signal"><i></i><i></i><i></i><i></i></span><span>5G</span><span class="battery"></span></span></div>
+        <div class="navbar">
+          <span class="nav-back" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
+          <div class="nav-title">悬浮窗与通知</div>
+          <span></span>
+        </div>
+        <div class="screen-body" id="screen-body"></div>
+      </div>
+    </div>
+    <aside class="info-card" id="info-card"></aside>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const URGENCY_BANDS = [
+    { label: '紧急', hint: '24 小时内', color: '#E85D4A' },
+    { label: '较急', hint: '1–3 天', color: '#F29E4C' },
+    { label: '近期', hint: '3–7 天', color: '#F2C14E' },
+    { label: '计划中', hint: '7–30 天', color: '#4F9D8F' },
+    { label: '远期', hint: '30 天以后', color: '#6C8AE4' },
+  ];
+
+  const DEVICE_GUIDE = [
+    '设置 → 应用和服务 → 应用启动管理 → 时纪流：关闭「自动管理」，打开自启动、关联启动、后台活动。',
+    '设置 → 电池 → 耗电管理 → 时纪流：允许后台活动，关闭省电限制。',
+    '最近任务中下拉或点锁定图标，避免一键清理；省电模式/超级省电下系统仍可能限制后台。',
+  ];
+
+  const DEFAULTS = {
+    desktopEnabled: true,
+    statusEnabled: true,
+    keepAliveEnabled: true,
+    overlayPermission: true,
+    notificationsAllowed: true,
+    usageAccess: true,
+    batteryIgnored: true,
+    lockPrivacy: false,
+    permissionsExpanded: false,
+  };
+
+  const SCHEME_INFO = {
+    original: {
+      kicker: 'REFERENCE',
+      title: '原版 · 作为参照',
+      description: '保留你认可的原有结构和顺序，所有权限始终可见，优点是直观、不会找不到入口。',
+      metrics: [
+        ['改动幅度', '基准'],
+        ['页面长度', '中等'],
+        ['实心按钮', '5 个胶囊'],
+      ],
+      points: [
+        '保留原有结构和顺序，状态直接写在胶囊按钮里。',
+        '所有项目始终展示，不随显示入口开关隐藏。',
+        '问题是权限区视觉重量大，已授权项也像需要操作。',
+        '“使用情况访问”与必需权限混在一起，不够容易判断。',
+      ],
+      tradeoff: '<strong>适合：</strong>你最在意的就是“别动原来的结构”。这版最稳，但按钮多的问题还在。',
+    },
+    a: {
+      kicker: 'OPTION A',
+      title: '原版轻量化',
+      description: '完全保留原来的顺序和内容，只把“已授权”从胶囊按钮降成绿色状态文字；只有真正需要处理的项才出现深色按钮。',
+      metrics: [
+        ['改动幅度', '最小'],
+        ['页面长度', '不变'],
+        ['实心按钮', '通常 1 个'],
+      ],
+      points: [
+        '不隐藏任何设置，也不把两个入口塞进二级弹窗。',
+        '已授权/不限制显示为绿色「✓ 状态」，未完成才出现「去授权 / 去设置」按钮。',
+        '电池优化与本机后台设置继续各自独立，用户不会找不到。',
+        '给使用情况访问补一个“可选”小标签，减少误解。',
+      ],
+      tradeoff: '<strong>最推荐先看：</strong>这是离原版最近、风险最低的改法；只是页面整体长度没有缩短。',
+    },
+    b: {
+      kicker: 'OPTION B',
+      title: '按用途拆成三组',
+      description: '把原来一大串权限拆成「必要权限 / 后台保活 / 可选能力」，每张卡只讲一件事，全部项目仍然一直显示。',
+      metrics: [
+        ['改动幅度', '中等'],
+        ['页面长度', '略长'],
+        ['实心按钮', '0 个'],
+      ],
+      points: [
+        '悬浮窗、通知权限归为必要权限。',
+        '后台保活开关、电池优化、本机后台设置归为一张卡。',
+        '“自动收起（使用情况访问）”单独放到可选能力卡。',
+        '全部可见、无隐藏、无二级弹窗；靠分组降低混乱感。',
+      ],
+      tradeoff: '<strong>取舍：</strong>分类最清楚，但页面会比原版略长，会有更多小标题和卡片。',
+    },
+    c: {
+      kicker: 'OPTION C',
+      title: 'App 原生设置列表',
+      description: '沿用「我的 → 设置」里已有的图标列表行，让任务条设置看起来像 App 的一部分，而不是单独一套按钮风格。',
+      metrics: [
+        ['改动幅度', '中等'],
+        ['页面长度', '略长'],
+        ['实心按钮', '0 个'],
+      ],
+      points: [
+        '每行左侧是图标，右侧是状态文字和箭头，点整行进入系统设置。',
+        '开关项保留灰色开关，权限项统一用“状态 + 箭头”。',
+        '把本机指引收成一行，点击可直接尝试打开厂商后台设置。',
+        '与 App 全局设置页最统一，但视觉风格变化比 A 大。',
+      ],
+      tradeoff: '<strong>取舍：</strong>最像成熟产品的原生设置页；需要接受图标列表风格替代原来的权限胶囊。',
+    },
+    d: {
+      kicker: 'OPTION D',
+      title: '状态优先，已完成就收起',
+      description: '正常时只显示一行「所需权限已就绪」，点击才展开全部权限；缺权限时只把缺失项放在前面。',
+      metrics: [
+        ['改动幅度', '较大'],
+        ['页面长度', '最短'],
+        ['实心按钮', '0 个'],
+      ],
+      points: [
+        '显示入口和后台保活始终可见，不会被隐藏。',
+        '所有必需权限正常时，合并成一行“已就绪”，减少页面长度。',
+        '一旦缺权限，马上把缺失项展示出来，不需要在已授权项里找。',
+        '查看已授权项需要多点一次；权限入口不如前几种直观。',
+      ],
+      tradeoff: '<strong>取舍：</strong>正常状态最清爽，但“权限藏起来”会不会让用户不安，需要你判断。',
+    },
+    e: {
+      kicker: 'OPTION E',
+      title: '修正版 · 原按钮 + 正确层级',
+      description: '保留原版胶囊按钮，删掉新增说明文字和突兀的内部开关；后台保活只保留系统设置入口。',
+      metrics: [
+        ['改动幅度', '中等'],
+        ['页面长度', '中等'],
+        ['按钮样式', '原版胶囊'],
+      ],
+      points: [
+        '顺序：显示入口 → 五色规则 → 权限设置 → 后台保活 → 锁屏与隐私。',
+        '权限设置仍用原版胶囊按钮，不改造成箭头列表。',
+        '删除“桌面悬浮条必需”“仅判断当前前台应用”等新增小字。',
+        '悬浮窗、通知权限、使用情况访问放在后台保活上面。',
+        '去掉“清理后自动恢复”开关和本机长指引；机型步骤统一放到帮助页，设置页只保留电池优化和本机后台设置。',
+      ],
+      tradeoff: '<strong>说明：</strong>这里保留显示入口在最上面，颜色紧随其后；如果颜色需要直接放到整页最顶部，我再往上提。',
+    },
+  };
+
+  let activeScheme = 'e';
+  let state = { ...DEFAULTS };
+  let toastTimer = null;
+
+  const ICONS = {
+    monitor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>',
+    window: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>',
+    notification: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>',
+    battery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M6 10v4M9.5 10v4"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4M9 8h6M9 12h4"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2V6Z"/><path d="M9 4v14M15 6v14"/></svg>',
+  };
+
+  const chevronRight = '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  const chevronUp = '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>';
+  const optionalTag = '<span class="mini-tag">可选</span>';
+
+  function escapeHtml(value) {
+    return String(value)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
+  }
+
+  function switchHtml(checked, action, disabled = false, label = '') {
+    return `<button class="switch ${checked ? 'on' : ''}" data-action="${action}" role="switch" aria-checked="${checked}" aria-label="${escapeHtml(label)}" ${disabled ? 'disabled' : ''}><span class="knob"></span></button>`;
+  }
+
+  function warningsHtml({ includeKeepAlive = true } = {}) {
+    const enabled = state.desktopEnabled || state.statusEnabled;
+    const items = [];
+    if (state.desktopEnabled && !state.overlayPermission) {
+      items.push('桌面悬浮条已开启，但缺少悬浮窗权限；状态栏与锁屏入口不受影响。');
+    }
+    if (state.statusEnabled && !state.notificationsAllowed) {
+      items.push('状态栏与锁屏任务卡需要通知权限，请前往下方权限设置授权。');
+    }
+    if (includeKeepAlive && enabled && !state.keepAliveEnabled) {
+      items.push('后台保活已关闭，任务条被清理后不会自动恢复。');
+    }
+    if (enabled && (!includeKeepAlive || state.keepAliveEnabled) && !state.batteryIgnored) {
+      items.push('电池优化可能清理任务条，建议设为不限制。');
+    }
+    return items.map(text => `<div class="warning">${text}</div>`).join('');
+  }
+
+  function toggleRowHtml(label, hint, checked, action, last = false, disabled = false) {
+    return `<div class="row ${last ? 'last' : ''}">
+      <div class="row-main">
+        <div class="row-label">${label}</div>
+        ${hint ? `<div class="row-hint">${hint}</div>` : ''}
+      </div>
+      ${switchHtml(checked, action, disabled, label)}
+    </div>`;
+  }
+
+  function switchCompactRowHtml(label, checked, action) {
+    return `<div class="row compact">
+      <div class="row-main"><div class="row-label">${label}</div></div>
+      ${switchHtml(checked, action, false, label)}
+    </div>`;
+  }
+
+  function pillRowHtml(label, buttonText, granted, action, last = false) {
+    return `<div class="row compact ${last ? 'last' : ''}">
+      <div class="row-main"><div class="row-label">${label}</div></div>
+      <button class="pill ${granted ? 'granted' : ''}" data-action="${action}">${buttonText}</button>
+    </div>`;
+  }
+
+  function softPermissionRowHtml(label, granted, action, options = {}) {
+    const { grantedText = '已授权', actionText = '去授权', optional = false, last = false } = options;
+    const labelHtml = `${label}${optional ? optionalTag : ''}`;
+    if (granted) {
+      return `<button class="row compact action-row ${last ? 'last' : ''}" data-action="${action}">
+        <span class="row-main"><span class="row-label">${labelHtml}</span></span>
+        <span class="row-action"><span class="row-status ok">✓ ${grantedText}</span>${chevronRight}</span>
+      </button>`;
+    }
+    return `<div class="row compact ${last ? 'last' : ''}">
+      <div class="row-main"><div class="row-label">${labelHtml}</div></div>
+      <button class="pill" data-action="${action}">${actionText}</button>
+    </div>`;
+  }
+
+  function softActionRowHtml(label, action, actionText, last = false) {
+    return `<div class="row compact ${last ? 'last' : ''}">
+      <div class="row-main"><div class="row-label">${label}</div></div>
+      <button class="pill" data-action="${action}">${actionText}</button>
+    </div>`;
+  }
+
+  function actionRowHtml(label, hint, status, tone, action, options = {}) {
+    const { optional = false, last = false, arrow = 'right' } = options;
+    return `<button class="row compact action-row ${last ? 'last' : ''}" data-action="${action}">
+      <span class="row-main">
+        <span class="row-label">${label}${optional ? optionalTag : ''}</span>
+        ${hint ? `<span class="row-hint" style="display:block">${hint}</span>` : ''}
+      </span>
+      <span class="row-action">
+        <span class="row-status ${tone || ''}">${status}</span>
+        ${arrow === 'up' ? chevronUp : chevronRight}
+      </span>
+    </button>`;
+  }
+
+  function iconToggleRowHtml(label, icon, hint, checked, action, last = false, disabled = false) {
+    return `<div class="row compact icon-row ${last ? 'last' : ''}">
+      <span class="icon-tile">${ICONS[icon]}</span>
+      <div class="row-main">
+        <div class="row-label">${label}</div>
+        ${hint ? `<div class="row-hint">${hint}</div>` : ''}
+      </div>
+      ${switchHtml(checked, action, disabled, label)}
+    </div>`;
+  }
+
+  function iconActionRowHtml(label, icon, status, tone, action, options = {}) {
+    const { optional = false, hint = '', last = false } = options;
+    return `<button class="row compact icon-row action-row ${last ? 'last' : ''}" data-action="${action}">
+      <span class="icon-tile">${ICONS[icon]}</span>
+      <span class="row-main">
+        <span class="row-label">${label}${optional ? optionalTag : ''}</span>
+        ${hint ? `<span class="row-hint" style="display:block">${hint}</span>` : ''}
+      </span>
+      <span class="row-action">
+        <span class="row-status ${tone || ''}">${status}</span>
+        ${chevronRight}
+      </span>
+    </button>`;
+  }
+
+  function deviceGuideHtml(last = true) {
+    return `<div class="device-row ${last ? 'last' : ''}">
+      <div class="device-brand">本机指引 · 华为 / 荣耀</div>
+      ${DEVICE_GUIDE.map((step, index) => `<div class="device-path">${index + 1}. ${step}</div>`).join('')}
+    </div>`;
+  }
+
+  function lockPrivacyHtml() {
+    return `<div class="section-title">锁屏与隐私</div>
+      <div class="card">
+        <div class="row last">
+          <div class="row-main"><div class="row-label">锁屏隐藏任务标题</div></div>
+          ${switchHtml(state.lockPrivacy, 'toggle-privacy', !state.statusEnabled, '锁屏隐藏任务标题')}
+        </div>
+      </div>`;
+  }
+
+  function urgencyHtml() {
+    return `<div class="section-title">五色规则</div>
+      <div class="card">
+        ${URGENCY_BANDS.map((band, index) => `<div class="color-row ${index === URGENCY_BANDS.length - 1 ? 'last' : ''}">
+          <span class="color-dot" style="background:${band.color}"></span>
+          <span class="color-label">${band.label}</span>
+          <span class="color-range">${band.hint}</span>
+        </div>`).join('')}
+      </div>`;
+  }
+
+  function displayEntryHtml(lastForStatus = true) {
+    return `<div class="section-title">显示入口</div>
+      <div class="card">
+        ${toggleRowHtml('桌面悬浮条', '显示在桌面和其他应用上方', state.desktopEnabled, 'toggle-desktop')}
+        ${toggleRowHtml('状态栏与锁屏', '在通知栏和锁屏显示任务卡', state.statusEnabled, 'toggle-status', lastForStatus)}
+      </div>`;
+  }
+
+  function renderOriginal() {
+    return `${warningsHtml()}
+      ${displayEntryHtml(true)}
+      <div class="section-title">权限设置</div>
+      <div class="card">
+        ${pillRowHtml('悬浮窗', state.overlayPermission ? '已授权' : '去授权', state.overlayPermission, 'set-overlay')}
+        ${pillRowHtml('通知权限', state.notificationsAllowed ? '已授权' : '去授权', state.notificationsAllowed, 'set-notifications')}
+        ${switchCompactRowHtml('后台保活', state.keepAliveEnabled, 'toggle-keepalive')}
+        ${pillRowHtml('电池优化', state.batteryIgnored ? '不限制' : '去设置', state.batteryIgnored, 'set-battery')}
+        ${pillRowHtml('本机后台设置', '去设置', false, 'open-background')}
+        ${pillRowHtml('使用情况访问', state.usageAccess ? '已授权' : '去授权', state.usageAccess, 'set-usage')}
+        ${deviceGuideHtml(true)}
+      </div>
+      ${lockPrivacyHtml()}
+      ${urgencyHtml()}`;
+  }
+
+  function renderOptionA() {
+    return `${warningsHtml()}
+      ${displayEntryHtml(true)}
+      <div class="section-title">权限设置</div>
+      <div class="card">
+        ${softPermissionRowHtml('悬浮窗', state.overlayPermission, 'set-overlay')}
+        ${softPermissionRowHtml('通知权限', state.notificationsAllowed, 'set-notifications')}
+        ${switchCompactRowHtml('后台保活', state.keepAliveEnabled, 'toggle-keepalive')}
+        ${softPermissionRowHtml('电池优化', state.batteryIgnored, 'set-battery', { grantedText: '不限制', actionText: '去设置' })}
+        ${softActionRowHtml('本机后台设置', 'open-background', '去设置')}
+        ${softPermissionRowHtml('使用情况访问', state.usageAccess, 'set-usage', { optional: true })}
+        ${deviceGuideHtml(true)}
+      </div>
+      ${lockPrivacyHtml()}
+      ${urgencyHtml()}`;
+  }
+
+  function renderOptionB() {
+    return `${warningsHtml()}
+      ${displayEntryHtml(true)}
+
+      <div class="section-title">必要权限</div>
+      <div class="card">
+        ${actionRowHtml(
+          '悬浮窗',
+          '桌面悬浮条必需',
+          state.overlayPermission ? '已授权' : '去授权',
+          state.overlayPermission ? 'ok' : 'need',
+          'set-overlay',
+        )}
+        ${actionRowHtml(
+          '通知权限',
+          '状态栏与锁屏任务卡必需',
+          state.notificationsAllowed ? '已授权' : '去授权',
+          state.notificationsAllowed ? 'ok' : 'need',
+          'set-notifications',
+          { last: true },
+        )}
+      </div>
+
+      <div class="section-title">后台保活</div>
+      <div class="card">
+        ${switchCompactRowHtml('后台保活', state.keepAliveEnabled, 'toggle-keepalive')}
+        ${actionRowHtml(
+          '电池优化',
+          '避免系统在息屏或后台时清理任务条',
+          state.batteryIgnored ? '不限制' : '去设置',
+          state.batteryIgnored ? 'ok' : 'need',
+          'set-battery',
+        )}
+        ${actionRowHtml(
+          '本机后台设置',
+          '允许自启动、关联启动和后台活动',
+          '去设置',
+          'need',
+          'open-background',
+        )}
+        ${deviceGuideHtml(true)}
+      </div>
+
+      <div class="section-title">可选能力</div>
+      <div class="card">
+        ${actionRowHtml(
+          '自动收起',
+          '使用情况访问 · 仅判断当前前台应用',
+          state.usageAccess ? '已开启' : '去开启',
+          state.usageAccess ? 'ok' : 'need',
+          'set-usage',
+          { optional: true, last: true },
+        )}
+      </div>
+
+      ${lockPrivacyHtml()}
+      ${urgencyHtml()}`;
+  }
+
+  function renderOptionC() {
+    return `${warningsHtml()}
+      <div class="section-title">显示入口</div>
+      <div class="card">
+        ${iconToggleRowHtml('桌面悬浮条', 'monitor', '显示在桌面和其他应用上方', state.desktopEnabled, 'toggle-desktop')}
+        ${iconToggleRowHtml('状态栏与锁屏', 'bell', '在通知栏和锁屏显示任务卡', state.statusEnabled, 'toggle-status', true)}
+      </div>
+
+      <div class="section-title">权限与保活</div>
+      <div class="card">
+        ${iconActionRowHtml(
+          '悬浮窗',
+          'window',
+          state.overlayPermission ? '已授权' : '去授权',
+          state.overlayPermission ? 'ok' : 'need',
+          'set-overlay',
+        )}
+        ${iconActionRowHtml(
+          '通知权限',
+          'notification',
+          state.notificationsAllowed ? '已授权' : '去授权',
+          state.notificationsAllowed ? 'ok' : 'need',
+          'set-notifications',
+        )}
+        ${iconToggleRowHtml('后台保活', 'shield', '被清理后尝试自动恢复', state.keepAliveEnabled, 'toggle-keepalive')}
+        ${iconActionRowHtml(
+          '电池优化',
+          'battery',
+          state.batteryIgnored ? '不限制' : '去设置',
+          state.batteryIgnored ? 'ok' : 'need',
+          'set-battery',
+        )}
+        ${iconActionRowHtml(
+          '自启动与后台',
+          'phone',
+          '去设置',
+          'need',
+          'open-background',
+        )}
+        ${iconActionRowHtml(
+          '使用情况访问',
+          'chart',
+          state.usageAccess ? '已授权' : '去授权',
+          state.usageAccess ? 'ok' : 'need',
+          'set-usage',
+          { optional: true },
+        )}
+        ${iconActionRowHtml(
+          '本机指引 · 华为 / 荣耀',
+          'map',
+          '去设置',
+          'need',
+          'open-background',
+          { hint: '按机型允许自启动、关联启动和后台活动', last: true },
+        )}
+      </div>
+
+      <div class="section-title">锁屏与隐私</div>
+      <div class="card">
+        ${iconToggleRowHtml('锁屏隐藏任务标题', 'lock', '开启后锁屏只显示任务数量', state.lockPrivacy, 'toggle-privacy', true, !state.statusEnabled)}
+      </div>
+
+      ${urgencyHtml()}`;
+  }
+
+  function renderOptionD() {
+    const enabled = state.desktopEnabled || state.statusEnabled;
+    let permissionCard = '';
+
+    if (!enabled) {
+      permissionCard = '<div class="empty-row">开启上方显示入口后，再设置对应权限。</div>';
+    } else {
+      const items = [];
+      if (state.desktopEnabled) {
+        items.push({
+          id: 'overlay',
+          label: '悬浮窗',
+          hint: '桌面悬浮条必需',
+          granted: state.overlayPermission,
+          action: 'set-overlay',
+          optional: false,
+        });
+      }
+      if (state.statusEnabled) {
+        items.push({
+          id: 'notification',
+          label: '通知权限',
+          hint: '状态栏与锁屏任务卡必需',
+          granted: state.notificationsAllowed,
+          action: 'set-notifications',
+          optional: false,
+        });
+      }
+      if (state.desktopEnabled) {
+        items.push({
+          id: 'usage',
+          label: '自动收起',
+          hint: '使用情况访问 · 仅判断当前前台应用',
+          granted: state.usageAccess,
+          action: 'set-usage',
+          optional: true,
+        });
+      }
+      const missing = items.filter(item => !item.optional && !item.granted);
+      const rowHtml = (item, last = false) => actionRowHtml(
+        item.label,
+        item.hint,
+        item.granted ? (item.id === 'usage' ? '已开启' : '已授权') : (item.id === 'usage' ? '去开启' : '去授权'),
+        item.granted ? 'ok' : 'need',
+        item.action,
+        { optional: item.optional, last },
+      );
+
+      if (missing.length === 0) {
+        if (!state.permissionsExpanded) {
+          const summary = [
+            state.desktopEnabled ? '悬浮窗已开启' : '',
+            state.statusEnabled ? '通知权限已开启' : '',
+            state.desktopEnabled && state.usageAccess ? '自动收起已开启' : '',
+            state.desktopEnabled && !state.usageAccess ? '自动收起未开启（可选）' : '',
+          ].filter(Boolean).join(' · ');
+          permissionCard = actionRowHtml(
+            '所需权限已就绪',
+            summary,
+            '已就绪',
+            'ok',
+            'toggle-permissions-expanded',
+            { last: true },
+          );
+        } else {
+          permissionCard = `<div class="row compact">
+            <div class="row-main"><div class="row-label">所需权限</div></div>
+            <span class="row-status ok">${items.filter(item => item.granted).length} 项已开启</span>
+          </div>${items.map(item => rowHtml(item)).join('')}${actionRowHtml(
+            '收起权限列表',
+            '',
+            '收起',
+            '',
+            'toggle-permissions-expanded',
+            { arrow: 'up', last: true },
+          )}`;
+        }
+      } else if (!state.permissionsExpanded) {
+        permissionCard = `<div class="row compact">
+          <div class="row-main"><div class="row-label">需要处理</div></div>
+          <span class="row-status warn">${missing.length} 项未授权</span>
+        </div>${missing.map(item => rowHtml(item)).join('')}${actionRowHtml(
+          '查看全部权限',
+          '',
+          '展开',
+          '',
+          'toggle-permissions-expanded',
+          { last: true },
+        )}`;
+      } else {
+        permissionCard = `<div class="row compact">
+          <div class="row-main"><div class="row-label">需要处理</div></div>
+          <span class="row-status warn">${missing.length} 项未授权</span>
+        </div>${items.map(item => rowHtml(item, false)).join('')}${actionRowHtml(
+          '收起权限列表',
+          '',
+          '收起',
+          '',
+          'toggle-permissions-expanded',
+          { arrow: 'up', last: true },
+        )}`;
+      }
+    }
+
+    const keepAliveCard = enabled ? `<div class="section-title">后台保活</div>
+      <div class="card">
+        ${switchCompactRowHtml('后台保活', state.keepAliveEnabled, 'toggle-keepalive')}
+        ${actionRowHtml(
+          '电池优化',
+          '避免系统在息屏或后台时清理任务条',
+          state.batteryIgnored ? '不限制' : '去设置',
+          state.batteryIgnored ? 'ok' : 'need',
+          'set-battery',
+        )}
+        ${actionRowHtml(
+          '本机后台设置',
+          '允许自启动、关联启动和后台活动',
+          '去设置',
+          'need',
+          'open-background',
+          { last: true },
+        )}
+      </div>` : '';
+
+    return `${warningsHtml()}
+      ${displayEntryHtml(true)}
+      <div class="section-title">${enabled ? '权限状态' : '权限设置'}</div>
+      <div class="card">${permissionCard}</div>
+      ${keepAliveCard}
+      ${lockPrivacyHtml()}
+      ${urgencyHtml()}`;
+  }
+
+  function renderOptionE() {
+    return `${warningsHtml({ includeKeepAlive: false })}
+      ${displayEntryHtml(true)}
+      ${urgencyHtml()}
+
+      <div class="section-title">权限设置</div>
+      <div class="card">
+        ${pillRowHtml('悬浮窗', state.overlayPermission ? '已授权' : '去授权', state.overlayPermission, 'set-overlay')}
+        ${pillRowHtml('通知权限', state.notificationsAllowed ? '已授权' : '去授权', state.notificationsAllowed, 'set-notifications')}
+        ${pillRowHtml('使用情况访问', state.usageAccess ? '已授权' : '去授权', state.usageAccess, 'set-usage', true)}
+      </div>
+
+      <div class="section-title">后台保活</div>
+      <div class="card">
+        ${pillRowHtml('电池优化', state.batteryIgnored ? '不限制' : '去设置', state.batteryIgnored, 'set-battery')}
+        ${pillRowHtml('本机后台设置', '去设置', false, 'open-background', true)}
+      </div>
+
+      ${lockPrivacyHtml()}`;
+  }
+
+  function renderPhoneBody() {
+    if (activeScheme === 'original') return renderOriginal();
+    if (activeScheme === 'a') return renderOptionA();
+    if (activeScheme === 'b') return renderOptionB();
+    if (activeScheme === 'c') return renderOptionC();
+    if (activeScheme === 'e') return renderOptionE();
+    return renderOptionD();
+  }
+
+  function renderPhone(resetScroll = false) {
+    const body = document.getElementById('screen-body');
+    const scrollTop = body.scrollTop;
+    body.innerHTML = renderPhoneBody();
+    body.scrollTop = resetScroll ? 0 : scrollTop;
+  }
+
+  function renderInfo() {
+    const info = SCHEME_INFO[activeScheme];
+    const card = document.getElementById('info-card');
+    card.innerHTML = `
+      <div class="info-kicker">${info.kicker}</div>
+      <h2 class="info-title">${info.title}</h2>
+      <p class="info-desc">${info.description}</p>
+      <div class="metrics">
+        ${info.metrics.map(([label, value]) => `<div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${value}</div></div>`).join('')}
+      </div>
+      <ul class="points">
+        ${info.points.map(point => `<li><span class="point-dot"></span><span>${point}</span></li>`).join('')}
+      </ul>
+      <div class="tradeoff">${info.tradeoff}</div>`;
+    document.querySelectorAll('#scheme-tabs button').forEach(button => {
+      const active = button.dataset.scheme === activeScheme;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+
+  document.getElementById('scheme-tabs').addEventListener('click', event => {
+    const button = event.target.closest('button[data-scheme]');
+    if (!button) return;
+    activeScheme = button.dataset.scheme;
+    renderInfo();
+    renderPhone(true);
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    state = { ...DEFAULTS };
+    renderPhone();
+    showToast('已恢复默认状态');
+  });
+
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-action]');
+    if (!target || target.disabled) return;
+    const action = target.dataset.action;
+    switch (action) {
+      case 'toggle-desktop':
+        state.desktopEnabled = !state.desktopEnabled;
+        break;
+      case 'toggle-status':
+        state.statusEnabled = !state.statusEnabled;
+        if (!state.statusEnabled) state.lockPrivacy = false;
+        break;
+      case 'toggle-keepalive':
+        state.keepAliveEnabled = !state.keepAliveEnabled;
+        break;
+      case 'toggle-privacy':
+        state.lockPrivacy = !state.lockPrivacy;
+        break;
+      case 'toggle-permissions-expanded':
+        state.permissionsExpanded = !state.permissionsExpanded;
+        break;
+      case 'set-overlay':
+        state.overlayPermission = !state.overlayPermission;
+        break;
+      case 'set-notifications':
+        state.notificationsAllowed = !state.notificationsAllowed;
+        break;
+      case 'set-usage':
+        state.usageAccess = !state.usageAccess;
+        break;
+      case 'set-battery':
+        state.batteryIgnored = !state.batteryIgnored;
+        break;
+      case 'open-background':
+        showToast('已模拟打开本机后台设置');
+        return;
+      default:
+        return;
+    }
+    renderPhone();
+  });
+
+  renderInfo();
+  renderPhone(true);
+</script>
+</body>
+</html>

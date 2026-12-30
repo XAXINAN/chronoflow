@@ -4,6 +4,14 @@ const a = { title: '开会', time: '2027-01-01T09:30', notes: '', place_name: ''
 const b = { title: '复盘', time: '2027-01-02T10:00', notes: '', place_name: '', address: '' };
 assert.deepEqual(eventBatchPayload([a, b]).map(item => item.title), ['开会', '复盘']);
 assert.match(eventBatchPayload([a])[0].start_at, /^2027-01-01T09:30:00[+-]\d\d:\d\d$/);
+assert.equal(eventBatchPayload([a])[0].end_at, null);
+const rangedBatch = eventBatchPayload([{ ...a, start_time: '2027-01-01T09:00', end_time: '2027-01-01T11:00' }])[0];
+assert.match(rangedBatch.start_at, /^2027-01-01T09:00:00[+-]\d\d:\d\d$/);
+assert.match(rangedBatch.end_at, /^2027-01-01T11:00:00[+-]\d\d:\d\d$/);
+const endOnlyBatch = eventBatchPayload([{ ...a, start_time: '', end_time: '2027-01-01T18:00' }])[0];
+assert.equal(endOnlyBatch.start_at, null);
+assert.match(endOnlyBatch.end_at, /^2027-01-01T18:00:00[+-]\d\d:\d\d$/);
+assert.throws(() => eventBatchPayload([{ ...a, start_time: '2027-01-01T18:00', end_time: '2027-01-01T09:00' }]), /截止时间不能早于开始时间/);
 assert.throws(() => eventBatchPayload([{ ...a, time: '2027-01-01' }]), /日期和时间/);
 assert.throws(() => eventBatchPayload([{ ...a, time: '2027-02-30T10:00' }]), /无效/);
 assert.throws(() => eventBatchPayload([{ ...a, title: ' ' }]), /名称/);

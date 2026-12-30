@@ -42,7 +42,7 @@ export function useTaskBarFeedback(context: Context) {
   const submitFeedback = async () => {
     const trimmed = message.trim();
     if (!trimmed) {
-      Alert.alert('请填写反馈内容', '请描述你遇到的问题。');
+      Alert.alert('请填写反馈内容');
       return;
     }
     setSubmitting(true);
@@ -84,9 +84,8 @@ export function useTaskBarFeedback(context: Context) {
       await AsyncStorage.setItem(TASK_BAR_FEEDBACK_KEY, JSON.stringify(list));
       setMessage('');
       setSaved(true);
-      Alert.alert('已记录在本机', '感谢你的反馈。反馈已保存在本机，不会自动提交到后台。');
     } catch {
-      Alert.alert('记录失败', '暂时无法保存到本机，请稍后再试。');
+      Alert.alert('保存失败', '暂时无法保存到本机，请稍后再试。');
     } finally {
       setSubmitting(false);
     }

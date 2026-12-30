@@ -1,9 +1,9 @@
 import type { EventItem, TodoItem } from '../../shared/models/api';
-import { nextOccurrence } from './schedule';
+import { eventAnchorTime, nextOccurrence } from './schedule';
 
 /** Return the first occurrence in the inclusive local-date range, or null. */
 export function eventTimeInRange(event: EventItem, start: Date | null, end: Date | null): number | null {
-  const first = Date.parse(event.start_at);
+  const first = eventAnchorTime(event);
   if (!Number.isFinite(first)) return null;
   if (!start && !end) return first;
   const lower = start ? new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime() : first;

@@ -53,6 +53,7 @@ public class AuthService {
     @Value("${APP_ENV:development}") private String appEnv;
     @Value("${DEV_OTP:}") private String devOtp;
     @Value("${chronoflow.legal-policy-version:1.0}") private String legalPolicyVersion = "1.0";
+    @Value("${chronoflow.legal-policy-legacy-versions:1.1}") private String legalPolicyLegacyVersions = "1.1";
 
     public AuthService(AuthMapper mapper, JwtEncoder encoder, VerificationChallengeService challenges,
             SmsDeliveryService sms, EmailDeliveryService emailDelivery, SmsOutboxService outbox,
@@ -249,7 +250,18 @@ public class AuthService {
         if (!ageConfirmed || policy == null || policy.isBlank()) {
             throw ApiException.badRequest("请确认年龄声明并同意当前用户协议和隐私政策");
         }
-        if (!legalPolicyVersion.equals(policy.trim())) {
+        String submitted = policy.trim();
+        boolean accepted = legalPolicyVersion.equals(submitted);
+        if (!accepted && legalPolicyLegacyVersions != null) {
+            for (String legacy : legalPolicyLegacyVersions.split(",")) {
+                if (legacy.trim().equals(submitted)) {
+                    accepted = true;
+                    break;
+                }
+            }
+        }
+        // 兼容尚未升级的旧客户端，使其能够登录后通过应用内更新器升级。
+        if (!accepted) {
             throw ApiException.unprocessable("法律政策版本已更新，请重新同意并提交当前版本");
         }
     }

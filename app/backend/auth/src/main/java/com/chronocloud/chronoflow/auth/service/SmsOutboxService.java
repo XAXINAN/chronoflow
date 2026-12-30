@@ -4,6 +4,7 @@ import com.chronocloud.chronoflow.auth.service.VerificationChallengeService;
 import com.chronocloud.chronoflow.auth.service.SmsDeliveryService;
 import com.chronocloud.chronoflow.auth.mapper.SmsOutboxMapper;
 import com.chronocloud.chronoflow.common.security.ContactData;
+import com.chronocloud.chronoflow.common.security.ServiceSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -16,7 +17,9 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -49,10 +52,21 @@ public class SmsOutboxService {
     private final SecureRandom random = new SecureRandom();
     private final ContactData contacts;
 
+    @Autowired
     public SmsOutboxService(SmsOutboxMapper mapper, SmsDeliveryService sms, VerificationChallengeService challenges,
-            @Value("${chronoflow.jwt-secret}") String secret,
+            @Value("${chronoflow.sms-outbox-secret:}") String configuredSecret,
+            @Value("${chronoflow.jwt-secret:}") String jwtSecret,
+            @Value("${APP_ENV:development}") String appEnv,
             @Value("${chronoflow.sms-outbox.max-attempts:6}") int maxAttempts,
-            @Value("${chronoflow.sms-outbox.retry-backoff-seconds:30}") int backoffSeconds, ContactData contacts) {
+            @Value("${chronoflow.sms-outbox.retry-backoff-seconds:30}") int backoffSeconds,
+            ContactData contacts, Environment environment) {
+        this(mapper, sms, challenges,
+                ServiceSecrets.resolve("SMS_OUTBOX_SECRET", configuredSecret, jwtSecret, appEnv, environment),
+                maxAttempts, backoffSeconds, contacts);
+    }
+
+    public SmsOutboxService(SmsOutboxMapper mapper, SmsDeliveryService sms, VerificationChallengeService challenges,
+            String secret, int maxAttempts, int backoffSeconds, ContactData contacts) {
         this.mapper = mapper;
         this.sms = sms;
         this.challenges = challenges;

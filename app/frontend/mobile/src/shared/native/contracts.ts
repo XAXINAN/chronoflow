@@ -30,7 +30,7 @@ export function parseVoiceStreamChunk(value: unknown): VoiceStreamChunk | null {
 export type PendingTaskBarCompletion = {
   key: string;
   kind: 'event' | 'todo';
-  source: 'personal';
+  source: 'personal' | 'group';
   id: number;
 };
 
@@ -68,6 +68,8 @@ export interface TaskBarNativeModule {
   stopOverlay(): Promise<boolean>;
   isOverlayRunning(): Promise<boolean>;
   isUserStopped(): Promise<boolean>;
+  getKeepAliveEnabled(): Promise<boolean>;
+  setKeepAliveEnabled(enabled: boolean): Promise<boolean>;
   getLockScreenPrivacy(): Promise<boolean>;
   setLockScreenPrivacy(hideTitles: boolean): Promise<boolean>;
   pendingCompletions(): Promise<string>;
@@ -85,7 +87,7 @@ export function parsePendingTaskBarCompletions(raw: string): PendingTaskBarCompl
       const item = value as Record<string, unknown>;
       return typeof item.key === 'string'
         && (item.kind === 'event' || item.kind === 'todo')
-        && item.source === 'personal'
+        && (item.source === 'personal' || item.source === 'group')
         && Number.isSafeInteger(item.id)
         && Number(item.id) > 0;
     });
@@ -172,6 +174,8 @@ export function parseWidgetPendingActions(raw: string): number[] {
 
 export interface ShareNativeModule {
   consumePending(): Promise<string | null>;
+  saveImageToGallery?(path: string, fileName: string, mimeType: string): Promise<boolean>;
+  shareImage?(path: string, mimeType: string, fileName: string): Promise<boolean>;
 }
 
 export const SHARE_READY_EVENT = 'ChronoflowShareReady';

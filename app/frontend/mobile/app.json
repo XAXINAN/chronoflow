@@ -3,7 +3,7 @@
     "name": "时纪流",
     "slug": "chronoflow",
     "owner": "chronocloud",
-    "scheme": "chronoflow",
+    "scheme": ["chronoflow", "chronocloud"],
     "icon": "./assets/icon.png",
     "version": "0.0.1",
     "orientation": "portrait",
@@ -24,9 +24,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "用于在应用内完成人脸实名认证。",
+          "cameraPermission": "用于在应用内完成人脸实名认证，以及扫描群二维码。",
           "recordAudioAndroid": false,
-          "barcodeScannerEnabled": false
+          "barcodeScannerEnabled": true
         }
       ],
       [
@@ -86,7 +86,7 @@
       "bundleIdentifier": "com.chronocloud.chronoflow",
       "buildNumber": "1",
       "infoPlist": {
-        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证，或拍摄头像和日程/待办附件照片。",
+        "NSCameraUsageDescription": "用于在应用内完成人脸实名认证、扫描群二维码，或拍摄头像和日程/待办附件照片。",
         "NSLocationWhenInUseUsageDescription": "用于在地图选点时显示你当前的位置。",
         "NSCalendarsUsageDescription": "用于把时纪流中的日程和待办同步到手机系统日历。",
         "NSCalendarsFullAccessUsageDescription": "用于把时纪流中的日程和待办同步到手机系统日历。"
@@ -94,7 +94,7 @@
     },
     "android": {
       "package": "com.chronocloud.chronoflow",
-      "versionCode": 1,
+      "versionCode": 38,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.POST_NOTIFICATIONS",

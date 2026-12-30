@@ -17,6 +17,7 @@
     <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-auth</artifactId></dependency>
     <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-event</artifactId></dependency>
     <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-todo</artifactId></dependency>
+    <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-org</artifactId></dependency>
     <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-platform</artifactId></dependency>
     <dependency><groupId>com.chronocloud.chronoflow</groupId><artifactId>chronoflow-admin</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>

@@ -18,15 +18,17 @@ public interface EventMapper extends BaseMapper<EventEntity> {
 
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     @Select(value = """
-        INSERT INTO events(id,user_id,title,start_at,recurrence,reminder_minutes,skipped_dates,protected_payload,created_at,updated_at)
-        VALUES (#{id},#{userId},'',#{startAt},CAST(#{recurrence,jdbcType=VARCHAR} AS jsonb),#{reminderMinutes,jdbcType=INTEGER},'[]'::jsonb,
+        INSERT INTO events(id,user_id,title,start_at,end_at,recurrence,reminder_minutes,skipped_dates,protected_payload,created_at,updated_at)
+        VALUES (#{id},#{userId},'',#{startAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},#{endAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},
+                CAST(#{recurrence,jdbcType=VARCHAR} AS jsonb),#{reminderMinutes,jdbcType=INTEGER},'[]'::jsonb,
                 #{protectedPayload},now(),now()) RETURNING id
         """, affectData = true)
     long create(EventEntity event);
 
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
     @Update("""
-        UPDATE events SET protected_payload=#{protectedPayload}, start_at=#{startAt},
+        UPDATE events SET protected_payload=#{protectedPayload}, start_at=#{startAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},
+            end_at=#{endAt,jdbcType=TIMESTAMP_WITH_TIMEZONE},
             recurrence=CAST(#{recurrence,jdbcType=VARCHAR} AS jsonb),
             skipped_dates=CAST(#{skippedDates,jdbcType=VARCHAR} AS jsonb),
             reminder_minutes=#{reminderMinutes,jdbcType=INTEGER}, updated_at=now()
@@ -35,6 +37,7 @@ public interface EventMapper extends BaseMapper<EventEntity> {
     int updateEvent(@Param("userId") long userId, @Param("id") long id,
                     @Param("protectedPayload") String protectedPayload,
                     @Param("startAt") OffsetDateTime startAt,
+                    @Param("endAt") OffsetDateTime endAt,
                     @Param("recurrence") String recurrence,
                     @Param("skippedDates") String skippedDates,
                     @Param("reminderMinutes") Integer reminderMinutes);
@@ -50,9 +53,9 @@ public interface EventMapper extends BaseMapper<EventEntity> {
     @Select("""
         <script>
         SELECT * FROM events WHERE user_id=#{userId}
-        <if test="start != null"> AND start_at &gt;= #{start}</if>
-        <if test="end != null"> AND start_at &lt; #{end}</if>
-        ORDER BY start_at ASC, id ASC
+        <if test="start != null"> AND COALESCE(start_at, end_at) &gt;= #{start}</if>
+        <if test="end != null"> AND COALESCE(start_at, end_at) &lt; #{end}</if>
+        ORDER BY COALESCE(start_at, end_at) ASC, id ASC
         LIMIT #{limit} OFFSET #{offset}
         </script>
         """)
@@ -72,8 +75,8 @@ public interface EventMapper extends BaseMapper<EventEntity> {
     @Select("""
         <script>
         SELECT count(*) FROM events WHERE user_id=#{userId}
-        <if test="start != null"> AND start_at &gt;= #{start}</if>
-        <if test="end != null"> AND start_at &lt; #{end}</if>
+        <if test="start != null"> AND COALESCE(start_at, end_at) &gt;= #{start}</if>
+        <if test="end != null"> AND COALESCE(start_at, end_at) &lt; #{end}</if>
         </script>
         """)
     long count(@Param("userId") long userId, @Param("start") OffsetDateTime start, @Param("end") OffsetDateTime end);

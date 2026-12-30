@@ -1,5 +1,6 @@
 package com.chronocloud.chronoflow.attachment.service;
 
+import com.chronocloud.chronoflow.common.security.ServiceSecrets;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
@@ -7,13 +8,25 @@ import java.util.Base64;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /** Short-lived HMAC tokens used by browser-openable inline previews. */
 @Component
 public class AttachmentPreviewTokens {
-    @Value("${ATTACHMENT_PREVIEW_TOKEN_TTL_SECONDS:300}") private int previewTtl;
-    @Value("${chronoflow.jwt-secret:}") private String previewSecret;
+    private final int previewTtl;
+    private final String previewSecret;
+
+    public AttachmentPreviewTokens(
+            @Value("${chronoflow.attachment-preview-token-secret:}") String configuredSecret,
+            @Value("${chronoflow.jwt-secret:}") String jwtSecret,
+            @Value("${APP_ENV:development}") String appEnv,
+            @Value("${ATTACHMENT_PREVIEW_TOKEN_TTL_SECONDS:300}") int previewTtl,
+            Environment environment) {
+        this.previewSecret = ServiceSecrets.resolve(
+                "ATTACHMENT_PREVIEW_TOKEN_SECRET", configuredSecret, jwtSecret, appEnv, environment);
+        this.previewTtl = previewTtl;
+    }
 
     public String issue(long attachmentId) {
         long expires = Instant.now().getEpochSecond() + Math.max(60, previewTtl);

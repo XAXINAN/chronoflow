@@ -4,6 +4,9 @@ import type { AttachmentItem } from '../models/api';
 
 export const ATTACHMENT_MAX_COUNT = 5;
 export const ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
+export const GROUP_ATTACHMENT_MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+
+export type AttachmentSource = 'images' | 'camera' | 'documents';
 
 export const ATTACHMENT_MIME_TYPES = [
   'image/jpeg',
@@ -153,6 +156,36 @@ export function attachmentSizeMessage(maxBytes = ATTACHMENT_MAX_BYTES): string {
   return `附件不能超过 ${formatFileSize(maxBytes)}，请重新选择。`;
 }
 
+export function attachmentTotalSizeMessage(maxBytes = GROUP_ATTACHMENT_MAX_TOTAL_BYTES): string {
+  return `附件总大小不能超过 ${formatFileSize(maxBytes)}，请移除部分附件或选择更小的文件。`;
+}
+
+function validBytes(value: unknown): number {
+  const bytes = Number(value);
+  return Number.isFinite(bytes) && bytes > 0 ? Math.floor(bytes) : 0;
+}
+
+export function attachmentTotalBytes(items: readonly { size_bytes?: number }[]): number {
+  return items.reduce((sum, item) => sum + validBytes(item.size_bytes), 0);
+}
+
+export function fitAttachmentsWithinBudget<T>(
+  items: readonly T[],
+  currentBytes: number,
+  sizeOf: (item: T) => number | null | undefined,
+  maxBytes: number,
+): { accepted: T[]; skipped: number } {
+  let used = Math.max(0, validBytes(currentBytes));
+  const accepted: T[] = [];
+  for (const item of items) {
+    const size = validBytes(sizeOf(item));
+    if (used + size > maxBytes) continue;
+    used += size;
+    accepted.push(item);
+  }
+  return { accepted, skipped: items.length - accepted.length };
+}
+
 export function attachmentTypeMessage(): string {
   return '仅支持 JPG/PNG/WebP 图片、PDF、Word、Excel、PowerPoint 或文本文件。';
 }
@@ -160,4 +193,20 @@ export function attachmentTypeMessage(): string {
 /** 保存时按草稿顺序提交已上传附件 ID；本地待上传项不能混进请求。 */
 export function attachmentIds(items: readonly (DraftAttachment | { id: number })[]): number[] {
   return items.flatMap(item => 'id' in item ? [item.id] : []);
+}
+
+/**
+ * 编辑已有内容时，附件未变化则返回 undefined，让后端保留原有附件覆盖范围；
+ * 新建时始终返回数组（包括空数组）。
+ */
+export function attachmentIdsForUpdate(
+  items: readonly (DraftAttachment | { id: number })[],
+  saved: readonly (DraftAttachment | { id: number })[] | undefined,
+): number[] | undefined {
+  const next = attachmentIds(items);
+  if (!saved) return next;
+  const current = attachmentIds(saved);
+  return next.length === current.length && next.every((id, index) => id === current[index])
+    ? undefined
+    : next;
 }

@@ -59,6 +59,12 @@ module.exports = function withChronoflowWidget(config) {
     ]) {
       fs.copyFileSync(path.join(root, 'native/widget', name), path.join(javaTarget, name));
     }
+    const securityTarget = path.join(android, 'app/src/main/java/com/chronocloud/chronoflow/security');
+    fs.mkdirSync(securityTarget, { recursive: true });
+    fs.copyFileSync(
+      path.join(root, 'native/security/SnapshotCipher.java'),
+      path.join(securityTarget, 'SnapshotCipher.java'),
+    );
 
     const res = path.join(android, 'app/src/main/res');
     const layout = path.join(res, 'layout');

@@ -24,9 +24,10 @@ ALLOWED_DEPS = {
     "auth": {"common", "attachment"},
     "event": {"common", "attachment"},
     "todo": {"common", "attachment"},
+    "org": {"common", "attachment", "event"},
     "platform": {"common", "auth"},
     "admin": {"common", "auth", "platform"},
-    "server": {"common", "attachment", "auth", "event", "todo", "platform", "admin"},
+    "server": {"common", "attachment", "auth", "event", "todo", "org", "platform", "admin"},
 }
 ARTIFACTS = {
     "common": "chronoflow-common",
@@ -34,6 +35,7 @@ ARTIFACTS = {
     "auth": "chronoflow-auth",
     "event": "chronoflow-event",
     "todo": "chronoflow-todo",
+    "org": "chronoflow-org",
     "platform": "chronoflow-platform",
     "admin": "chronoflow-admin",
     "server": "chronoflow-business",
@@ -46,6 +48,7 @@ PACKAGE_OWNER = {
     "auth": "auth",
     "event": "event",
     "todo": "todo",
+    "org": "org",
     "platform": "platform",
     "admin": "admin",
     "config": "server",

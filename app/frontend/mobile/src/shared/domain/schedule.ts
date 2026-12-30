@@ -10,6 +10,68 @@ export function positiveIntegerInput(value: string, maximum: number): number | n
 export const dateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 export const localInput = (date = new Date()) => `${dateKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
+/** 日程的时间锚点：优先开始时间；兼容旧数据时回退到结束时间。 */
+export function eventAnchorValue(event: Pick<EventItem, 'start_at' | 'end_at'>): string | null {
+  return event.start_at ?? event.end_at ?? null;
+}
+
+export function eventAnchor(event: Pick<EventItem, 'start_at' | 'end_at'>): Date | null {
+  const value = eventAnchorValue(event);
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function eventAnchorTime(event: Pick<EventItem, 'start_at' | 'end_at'>): number {
+  return eventAnchor(event)?.getTime() ?? NaN;
+}
+
+export type EventTimeRangeError = 'missing' | 'invalidStart' | 'invalidEnd' | 'reversed';
+
+function localDateTime(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && date.getMinutes() === minute ? date : null;
+}
+
+/** 日程时间允许只填开始、只填截止或两者都填；两者都填时截止不得早于开始。 */
+export function eventTimeRangeError(startAt: string, endAt: string): EventTimeRangeError | null {
+  if (!startAt && !endAt) return 'missing';
+  const start = startAt ? localDateTime(startAt) : null;
+  const end = endAt ? localDateTime(endAt) : null;
+  if (startAt && !start) return 'invalidStart';
+  if (endAt && !end) return 'invalidEnd';
+  if (start && end && end.getTime() < start.getTime()) return 'reversed';
+  return null;
+}
+
+function clockLabel(date: Date): string {
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function dateClockLabel(date: Date): string {
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${clockLabel(date)}`;
+}
+
+/** 日程卡片统一的时间文案：仅开始、仅结束、同日开始结束或跨日时间范围。 */
+export function eventTimeLabel(event: Pick<EventItem, 'start_at' | 'end_at'>): string {
+  const start = event.start_at ? new Date(event.start_at) : null;
+  const end = event.end_at ? new Date(event.end_at) : null;
+  const validStart = start && Number.isFinite(start.getTime()) ? start : null;
+  const validEnd = end && Number.isFinite(end.getTime()) ? end : null;
+  if (validStart && validEnd) {
+    if (dateKey(validStart) === dateKey(validEnd)) {
+      return `${clockLabel(validStart)}–${clockLabel(validEnd)}`;
+    }
+    return `${dateClockLabel(validStart)}–${dateClockLabel(validEnd)}`;
+  }
+  if (validStart) return `开始于 ${clockLabel(validStart)}`;
+  if (validEnd) return `结束于 ${clockLabel(validEnd)}`;
+  return '时间待定';
+}
+
 // Always calculate from the first occurrence, so a short month does not shift later dates.
 export function occurrenceAt(first: Date, recurrence: Recurrence, index: number): Date {
   const next = new Date(first);
@@ -34,8 +96,8 @@ export function validRecurrence(recurrence: Recurrence): boolean {
 
 // Locate the first occurrence on or after a timestamp with logarithmic search.
 export function nextOccurrence(event: EventItem, after: Date): Date | null {
-  const first = new Date(event.start_at);
-  if (!Number.isFinite(first.getTime()) || !Number.isFinite(after.getTime())) return null;
+  const first = eventAnchor(event);
+  if (!first || !Number.isFinite(after.getTime())) return null;
   const rule = event.recurrence;
   if (!rule) return first >= after && !event.skipped_dates?.includes(dateKey(first)) ? first : null;
   if (!validRecurrence(rule)) return null;
@@ -75,7 +137,8 @@ export function isOccurrence(event: EventItem, day: Date) {
 
 export function getOccurrences(events: EventItem[], day: Date) {
   return events.filter(event => isOccurrence(event, day)).sort((left, right) => {
-    const a = new Date(left.start_at), b = new Date(right.start_at);
+    const a = eventAnchor(left), b = eventAnchor(right);
+    if (!a || !b) return 0;
     return (a.getHours() * 60 + a.getMinutes()) - (b.getHours() * 60 + b.getMinutes());
   });
 }

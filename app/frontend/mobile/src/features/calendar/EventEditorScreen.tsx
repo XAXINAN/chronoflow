@@ -12,8 +12,8 @@ import MapPicker from '../../shared/components/MapPicker';
 import PlaceSearch from '../../shared/components/PlaceSearch';
 import { EVENT_NOTES_MAX_LENGTH } from '../../shared/domain/limits';
 import type { MapEntry } from '../../shared/domain/mapConsent';
-import { quickEntryLocalValue } from '../../shared/domain/quickEntry';
-import { dateFromKey, formatChineseDate } from '../../shared/domain/schedule';
+import { quickEntryLocalValue, recognizedTimeRange } from '../../shared/domain/quickEntry';
+import { dateFromKey, formatChineseDate, localInput } from '../../shared/domain/schedule';
 import type { EventItem } from '../../shared/models/api';
 import { styles } from '../../shared/styles/appStyles';
 import { useMapConsent } from '../maps/useMapConsent';
@@ -45,13 +45,24 @@ type Props = {
 export function EventEditorScreen({ controller, token, load, requestMap, systemCalendar, testBuildTag: TEST_BUILD_TAG, statusBarOffset }: Props) {
   const Alert = useAppDialog();
   const mapConsent = useMapConsent();
-  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addQuickAttachments: addEventQuickAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition } = controller;
-  const startDate = new Date(startAt);
-  const startDateLabel = formatChineseDate(startDate);
-  const startTimeLabel = startDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const { bulkSelecting, setBulkSelecting, selectedEventIds, setSelectedEventIds, bulkDeleting, setBulkDeleting, editor, setEditor, editing, setEditing, eventSaving, setEventSaving, title, setTitle, startAt, setStartAt, endAt, setEndAt, notes, setNotes, pickerTarget, setPickerTarget, pickerValue, setPickerValue, place, setPlace, placeText, setPlaceText, placeResults, setPlaceResults, placeSearchOpen, setPlaceSearchOpen, placeSearchError, setPlaceSearchError, placeSearching, setPlaceSearching, placeSearchComplete, setPlaceSearchComplete, manualAddress, setManualAddress, mapVisible, setMapVisible, repeat, setRepeat, repeatEvery, setRepeatEvery, repeatUnit, setRepeatUnit, endType, setEndType, endValue, setEndValue, reminderOn, setReminderOn, reminderAhead, setReminderAhead, reminderMinutes, setReminderMinutes, attachments: eventAttachments, attachmentBusy: eventAttachmentBusy, attachmentProgress: eventAttachmentProgress, addAttachments: addEventAttachments, addQuickAttachments: addEventQuickAttachments, addSharedAttachment: addEventSharedAttachment, removeAttachment: removeEventAttachment, openDateTimePicker, applyPickerValue, chooseRecurrenceEndType, saveEvent, startEventSelection, toggleEventSelection, cancelEventSelection, confirmBulkDelete, deleteEvent, openEditor, openDraftEditor, applyDraftEditorRecognition } = controller;
+  const startDate = startAt ? new Date(startAt) : null;
+  const startDateLabel = startDate ? formatChineseDate(startDate) : '选择日期';
+  const startTimeLabel = startDate ? startDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '选择时间';
+  const endDate = endAt ? new Date(endAt) : null;
+  const endDateLabel = endDate ? formatChineseDate(endDate) : '选择日期';
+  const endTimeLabel = endDate ? endDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '选择时间';
   const recurrenceEndDate = dateFromKey(endValue);
   const recurrenceEndDateLabel = recurrenceEndDate ? formatChineseDate(recurrenceEndDate) : '请选择日期';
-  const recurrenceEndMinimum = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const anchorDate = startDate ?? endDate ?? new Date();
+  const recurrenceEndMinimum = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+  const pickerTitle = pickerTarget === 'startDate' ? '开始日期' : pickerTarget === 'startTime' ? '开始时间' : pickerTarget === 'endDate' ? '截止日期' : pickerTarget === 'endTime' ? '截止时间' : pickerTarget === 'recurrenceEnd' ? '重复结束日期' : '';
+  const pickerClearable = (pickerTarget === 'startDate' || pickerTarget === 'startTime') ? !!startAt : (pickerTarget === 'endDate' || pickerTarget === 'endTime') ? !!endAt : false;
+  function clearPickerValue() {
+    if (pickerTarget === 'startDate' || pickerTarget === 'startTime') setStartAt('');
+    else if (pickerTarget === 'endDate' || pickerTarget === 'endTime') setEndAt('');
+    setPickerTarget(null);
+  }
 
   return <>
     <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={statusBarOffset}><View style={styles.formHeader}><Pressable disabled={eventSaving || eventAttachmentBusy} onPress={() => setEditor(false)}><Text style={styles.closeText}>取消</Text></Pressable><Text style={styles.formTitle}>{editing ? '编辑日程' : '新建日程'}{TEST_BUILD_TAG ? ` · ${TEST_BUILD_TAG}` : ''}</Text><Pressable disabled={eventSaving} onPress={saveEvent}><Text style={styles.saveText}>{eventSaving ? '保存中…' : '保存'}</Text></Pressable></View><KeyboardAwareScrollView contentContainerStyle={styles.formContent}><QuickEntry token={token} kind="event" attachments={eventAttachments} busy={eventAttachmentBusy} onAdd={addEventQuickAttachments} onRemove={removeEventAttachment} onBatchSaved={async saved => {
@@ -69,13 +80,48 @@ export function EventEditorScreen({ controller, token, load, requestMap, systemC
         if (token) await load(token);
       }} onApply={draft => {
         if (draft.title) setTitle(draft.title);
-        const recognizedStart = quickEntryLocalValue(draft.time, startAt);
-        if (recognizedStart) setStartAt(recognizedStart);
+        const times = recognizedTimeRange(draft);
+        const fallback = startAt || endAt || localInput();
+        const recognizedStart = times.start ? quickEntryLocalValue(times.start, fallback) : null;
+        const recognizedEnd = times.end ? quickEntryLocalValue(times.end, fallback) : null;
+        if (recognizedStart || recognizedEnd) {
+          setStartAt(recognizedStart ?? '');
+          setEndAt(recognizedEnd ?? '');
+        }
         if (draft.notes) setNotes(draft.notes);
         if (draft.address) setManualAddress(draft.address);
       }} /><Text style={styles.formLabel}>日程名称 <Text style={{ color: themeTokens.dangerBright }}>*</Text></Text><TextInput value={title} onChangeText={setTitle} placeholder="日程名称" style={styles.formInput} />
-      <Text style={styles.formLabel}>日期和时间 <Text style={{ color: themeTokens.dangerBright }}>*</Text></Text><View style={styles.dateTimeRow}><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startDate')}><Text style={styles.dateTimeCaption}>日期</Text><Text style={styles.dateTimeValue}>{startDateLabel}</Text></Pressable><Pressable style={styles.dateTimeButton} onPress={() => openDateTimePicker('startTime')}><Text style={styles.dateTimeCaption}>时间</Text><Text style={styles.dateTimeValue}>{startTimeLabel}</Text></Pressable></View>
-      <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加一点说明" multiline maxLength={EVENT_NOTES_MAX_LENGTH} style={[styles.formInput, styles.multiline]} />
+      <View style={styles.formRequiredLabelRow}>
+        <Text style={styles.formLabelNoMargin}>开始时间和截止时间</Text>
+        <Text style={[styles.formLabelNoMargin, { color: themeTokens.dangerBright }]}>*</Text>
+      </View>
+      <View style={styles.dateTimeGrid}>
+        <View style={styles.dateTimeGroup}>
+          <View style={styles.dateTimeGridRow}>
+            <Pressable style={[styles.dateTimeGridButton, styles.dateTimeDateButton]} onPress={() => openDateTimePicker('startDate')} accessibilityRole="button" accessibilityLabel="选择开始日期">
+              <Text style={styles.dateTimeCaption}>日期</Text>
+              <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !startDate && styles.dateTimePlaceholder]}>{startDateLabel}</Text>
+            </Pressable>
+            <Pressable style={[styles.dateTimeGridButton, styles.dateTimeClockButton]} onPress={() => openDateTimePicker('startTime')} accessibilityRole="button" accessibilityLabel="选择开始时间">
+              <Text style={styles.dateTimeCaption}>时间</Text>
+              <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !startDate && styles.dateTimePlaceholder]}>{startTimeLabel}</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={styles.dateTimeGroup}>
+          <View style={styles.dateTimeGridRow}>
+            <Pressable style={[styles.dateTimeGridButton, styles.dateTimeDateButton]} onPress={() => openDateTimePicker('endDate')} accessibilityRole="button" accessibilityLabel="选择截止日期">
+              <Text style={styles.dateTimeCaption}>日期</Text>
+              <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !endDate && styles.dateTimePlaceholder]}>{endDateLabel}</Text>
+            </Pressable>
+            <Pressable style={[styles.dateTimeGridButton, styles.dateTimeClockButton]} onPress={() => openDateTimePicker('endTime')} accessibilityRole="button" accessibilityLabel="选择截止时间">
+              <Text style={styles.dateTimeCaption}>时间</Text>
+              <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !endDate && styles.dateTimePlaceholder]}>{endTimeLabel}</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+      <Text style={styles.formLabel}>备注</Text><TextInput value={notes} onChangeText={setNotes} placeholder="添加备注" multiline maxLength={EVENT_NOTES_MAX_LENGTH} style={[styles.formInput, styles.multiline]} />
       {notes.length >= EVENT_NOTES_MAX_LENGTH - 200 && <Text style={styles.formHint}>备注最多 {EVENT_NOTES_MAX_LENGTH} 字，还可输入 {Math.max(0, EVENT_NOTES_MAX_LENGTH - notes.length)} 字</Text>}
       <Text style={styles.formLabel}>地点</Text><View style={{ flexDirection: 'row', alignItems: 'center' }}><TextInput value={placeText} onChangeText={value => { setPlaceText(value); setPlace(null); setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(Boolean(value.trim())); setPlaceSearchComplete(false); setPlaceSearchOpen(true); }} onFocus={() => void requestMap('calendar-search')} placeholder="输入地点搜索" style={[styles.formInput, { flex: 1 }]} /><Pressable onPress={() => void requestMap('calendar-picker')} accessibilityRole="button" accessibilityLabel="打开地图选点" style={{ paddingHorizontal: 15, paddingVertical: 10 }}><MapGlyph /></Pressable></View>
       {editor && mapConsent.accepted && placeSearchOpen && !!placeText.trim() && <PlaceSearch keyword={placeText} onSearching={keyword => { if (keyword === placeText.trim()) { setPlaceResults([]); setPlaceSearchError(false); setPlaceSearching(true); setPlaceSearchComplete(false); } }} onResults={(keyword, results, error) => { if (keyword === placeText.trim()) { setPlaceResults(results); setPlaceSearchError(error); setPlaceSearching(false); setPlaceSearchComplete(true); } }} />}
@@ -112,10 +158,10 @@ export function EventEditorScreen({ controller, token, load, requestMap, systemC
         </>}
       </View>}
       <AttachmentField token={token} attachments={eventAttachments} busy={eventAttachmentBusy}
-        progress={eventAttachmentProgress} onAdd={() => void addEventAttachments('documents')}
+        progress={eventAttachmentProgress} onAdd={source => void addEventAttachments(source)}
         onRemove={removeEventAttachment} />
-      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving || systemCalendar.busy} onPress={() => { if (eventImportHasChanges(editing, { title, startAt, notes, placeText, address: manualAddress, place, repeat, repeatEvery, repeatUnit, endType, endValue })) { Alert.alert('请先保存修改'); return; } void systemCalendar.addSelected([editing], []); }} accessibilityRole="button" accessibilityLabel="导入系统日历" style={styles.navItem}><MaterialDesignIcons name="calendar-import" size={23} color={iconMuted} /><Text style={styles.navText}>导入日历</Text></Pressable><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: danger }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View>
-    <DateTimePickerSheet target={pickerTarget} value={pickerValue} minimumDate={pickerTarget === 'recurrenceEnd' ? recurrenceEndMinimum : undefined} onChange={setPickerValue} onCancel={() => setPickerTarget(null)} onConfirm={() => { applyPickerValue(pickerValue); setPickerTarget(null); }} />
+      </KeyboardAwareScrollView>{editing && <View style={styles.bottomNav}><Pressable disabled={eventSaving || systemCalendar.busy} onPress={() => { if (eventImportHasChanges(editing, { title, startAt, endAt, notes, placeText, address: manualAddress, place, repeat, repeatEvery, repeatUnit, endType, endValue })) { Alert.alert('请先保存修改'); return; } void systemCalendar.addSelected([editing], []); }} accessibilityRole="button" accessibilityLabel="导入系统日历" style={styles.navItem}><MaterialDesignIcons name="calendar-import" size={23} color={iconMuted} /><Text style={styles.navText}>导入日历</Text></Pressable><Pressable disabled={eventSaving} onPress={deleteEvent} accessibilityRole="button" accessibilityLabel="删除日程" style={styles.navItem}><DeleteGlyph /><Text style={[styles.navText, { color: danger }]}>删除</Text></Pressable></View>}</KeyboardAvoidingView></View>
+    <DateTimePickerSheet target={pickerTarget} value={pickerValue} title={pickerTitle} minimumDate={pickerTarget === 'recurrenceEnd' ? recurrenceEndMinimum : undefined} onClear={pickerClearable ? clearPickerValue : undefined} onChange={setPickerValue} onCancel={() => setPickerTarget(null)} onConfirm={() => { applyPickerValue(pickerValue); setPickerTarget(null); }} />
     {mapVisible && <MapPicker visible onClose={() => setMapVisible(false)} onPick={value => { setPlace(value); setPlaceText(value.name); setPlaceSearchOpen(false); setPlaceSearching(false); setPlaceSearchComplete(false); }} />}
   </>;
 }

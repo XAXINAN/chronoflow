@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1080" viewBox="0 0 1500 1080">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .state{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .dash{fill:none;stroke:#000;stroke-width:2;stroke-dasharray:7 5;marker-end:url(#arrow)}
+      .stateTitle{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:20px;font-weight:700;fill:#000;text-anchor:middle}
+      .stateSub{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:15px;fill:#000;text-anchor:middle}
+      .note{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1500" height="1080" fill="#fff"/>
+
+  <rect class="state" x="120" y="430" width="220" height="90" rx="20"/>
+  <text class="stateTitle" x="230" y="466">HIDDEN</text>
+  <text class="stateSub" x="230" y="494">隐藏</text>
+
+  <rect class="state" x="500" y="120" width="250" height="90" rx="20"/>
+  <text class="stateTitle" x="625" y="156">PENDING_SHOW</text>
+  <text class="stateSub" x="625" y="184">待显示</text>
+
+  <rect class="state" x="1000" y="120" width="220" height="90" rx="20"/>
+  <text class="stateTitle" x="1110" y="156">VISIBLE</text>
+  <text class="stateSub" x="1110" y="184">可见</text>
+
+  <rect class="state" x="1000" y="430" width="250" height="90" rx="20"/>
+  <text class="stateTitle" x="1125" y="466">PARTIAL</text>
+  <text class="stateSub" x="1125" y="494">部分可见 / 不确定</text>
+
+  <rect class="state" x="1000" y="740" width="250" height="90" rx="20"/>
+  <text class="stateTitle" x="1125" y="776">OCCLUDED</text>
+  <text class="stateSub" x="1125" y="804">遮挡</text>
+
+  <rect class="state" x="500" y="740" width="250" height="90" rx="20"/>
+  <text class="stateTitle" x="625" y="776">FAILED</text>
+  <text class="stateSub" x="625" y="804">重试失败</text>
+
+  <path class="line" d="M340 455 C430 330 445 210 500 170"/>
+  <text class="note" x="430" y="315">目标场景=应显示</text>
+  <text class="note" x="430" y="335">且窗口不可见</text>
+
+  <path class="line" d="M750 165 H1000"/>
+  <text class="note" x="875" y="148">延时到达且观测=可见</text>
+
+  <path class="line" d="M580 210 V740"/>
+  <text class="note" x="545" y="455" transform="rotate(-90 545 455)">重试超时 / 达到最大次数</text>
+
+  <path class="line" d="M705 740 V210"/>
+  <text class="note" x="740" y="455" transform="rotate(-90 740 455)">冷却结束且仍应显示</text>
+
+  <path class="line" d="M1110 210 V430"/>
+  <text class="note" x="1140" y="315" transform="rotate(-90 1140 315)">可见面积下降 / 遮挡</text>
+
+  <path class="line" d="M1205 430 V210"/>
+  <text class="note" x="1235" y="315" transform="rotate(-90 1235 315)">遮挡解除且可见恢复</text>
+
+  <path class="line" d="M1120 520 V740"/>
+  <text class="note" x="1150" y="635" transform="rotate(-90 1150 635)">持续遮挡 &gt; 容差</text>
+
+  <path class="line" d="M1000 145 H60 V445 H120"/>
+  <text class="note" x="70" y="305" transform="rotate(-90 70 305)">应隐藏 / 切后台</text>
+
+  <path class="line" d="M1000 475 H340"/>
+  <text class="note" x="700" y="505">目标场景=应隐藏 / 锁屏</text>
+
+  <path class="line" d="M1000 800 H90 V520 H120"/>
+  <text class="note" x="110" y="680" transform="rotate(-90 110 680)">应隐藏 / 锁屏</text>
+
+  <path class="dash" d="M500 790 H420 V475 H340"/>
+  <text class="note" x="455" y="630" transform="rotate(-90 455 630)">目标隐藏 / 停止重试</text>
+
+  <path class="dash" d="M1250 785 H1370 V70 H625 V120"/>
+  <text class="note" x="1000" y="58">遮挡解除且仍应显示：重新进入待显示</text>
+
+  <text class="note" x="750" y="930">说明：转移条件同时受前台场景版本、窗口可见性观测和冷却时间约束。</text>
+  <text class="figure" x="750" y="1010">图3 窗口状态转移图</text>
+</svg>

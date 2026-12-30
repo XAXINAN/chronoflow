@@ -1,7 +1,7 @@
 import * as themeTokens from '../styles/theme';
-import { inkStrong, surface } from '../styles/theme';
+import { inkStrong } from '../styles/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Modal, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import type { AttachmentItem } from '../models/api';
 import {
@@ -12,17 +12,19 @@ import {
   attachmentLimitMessage,
   isPendingAttachment,
 } from '../domain/attachments';
-import type { DraftAttachment } from '../domain/attachments';
+import type { AttachmentSource, DraftAttachment } from '../domain/attachments';
 import { openAttachmentDocument, refreshAttachmentUrl } from '../services/attachments';
 import { styles } from '../styles/appStyles';
 import { useAppDialog } from './AppDialog';
+import { AttachmentImageViewer } from './AttachmentImageViewer';
 
 type Props = {
   token: string | null;
   attachments: DraftAttachment[];
   busy: boolean;
   progress: string | null;
-  onAdd: () => void;
+  maxTotalBytes?: number;
+  onAdd: (source: AttachmentSource) => void;
   onRemove: (item: DraftAttachment) => void;
 };
 
@@ -79,7 +81,7 @@ function AttachmentThumb({ token, item }: { token: string | null; item: DraftAtt
   </View>;
 }
 
-export function AttachmentField({ token, attachments, busy, progress,
+export function AttachmentField({ token, attachments, busy, progress, maxTotalBytes,
   onAdd, onRemove }: Props) {
   const Alert = useAppDialog();
   const [preview, setPreview] = useState<DraftAttachment | null>(null);
@@ -137,13 +139,22 @@ export function AttachmentField({ token, attachments, busy, progress,
     }
   }
 
+  function chooseSource() {
+    Alert.alert('添加附件', undefined, [
+      { text: '拍照', onPress: () => onAdd('camera') },
+      { text: '相册', onPress: () => onAdd('images') },
+      { text: '文件', primary: true, onPress: () => onAdd('documents') },
+    ]);
+  }
+
   return <View style={styles.attachmentSection}>
     <View style={styles.attachmentSectionHeader}>
       <Text style={styles.attachmentSectionTitle}>附件</Text>
-      <Pressable disabled={busy} onPress={() => full ? Alert.alert('附件数量已达上限', attachmentLimitMessage()) : onAdd()} accessibilityRole="button" accessibilityLabel="添加附件" hitSlop={8} style={styles.attachmentAdd}>
+      <Pressable disabled={busy} onPress={() => full ? Alert.alert('附件数量已达上限', attachmentLimitMessage()) : chooseSource()} accessibilityRole="button" accessibilityLabel="添加附件" hitSlop={8} style={styles.attachmentAdd}>
         <MaterialDesignIcons name="plus" size={18} color={inkStrong} /><Text style={styles.attachmentAddText}>添加</Text>
       </Pressable>
     </View>
+    {maxTotalBytes ? <Text style={styles.attachmentHint}>最多 {ATTACHMENT_MAX_COUNT} 个，附件总大小不超过 {Math.floor(maxTotalBytes / (1024 * 1024))}MB</Text> : null}
     {attachments.map(item => <View key={attachmentDraftKey(item)} style={styles.attachmentRow}>
       <Pressable onPress={() => void openItem(item)} accessibilityRole="button" accessibilityLabel={`查看附件：${item.file_name}`} style={styles.attachmentRowMain}>
         <AttachmentThumb token={token} item={item} />
@@ -156,15 +167,15 @@ export function AttachmentField({ token, attachments, busy, progress,
     {busy && <Text style={styles.attachmentBusy}>{progress || '附件上传中…'}</Text>}
     {error && <Text style={styles.attachmentError}>{error}</Text>}
 
-    <Modal visible={preview != null} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
-      <View style={styles.attachmentPreviewBackdrop}>
-        {previewUrl && <Image source={{ uri: previewUrl }} resizeMode="contain"
-          style={styles.attachmentPreviewImage} onError={() => void refreshPreview()} />}
-        <Pressable onPress={() => setPreview(null)} accessibilityRole="button" accessibilityLabel="关闭附件预览"
-          style={styles.attachmentPreviewClose}>
-          <MaterialDesignIcons name="close" size={20} color={surface} />
-        </Pressable>
-      </View>
-    </Modal>
+    <AttachmentImageViewer
+      visible={preview != null}
+      uri={previewUrl}
+      fileName={preview?.file_name ?? ''}
+      mimeType={preview?.content_type ?? 'image/jpeg'}
+      token={token}
+      attachmentId={preview && !isPendingAttachment(preview) ? preview.id : undefined}
+      onClose={() => setPreview(null)}
+      onImageError={() => void refreshPreview()}
+    />
   </View>;
 }

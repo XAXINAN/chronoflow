@@ -1,6 +1,7 @@
 package com.chronocloud.chronoflow.auth.service;
 
 import com.chronocloud.chronoflow.common.error.ApiException;
+import com.chronocloud.chronoflow.common.security.ServiceSecrets;
 
 import com.chronocloud.chronoflow.auth.mapper.VerificationChallengeMapper;
 
@@ -14,6 +15,7 @@ import java.util.List;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -26,9 +28,13 @@ public class VerificationChallengeService {
     private final String secret;
 
     public VerificationChallengeService(VerificationChallengeMapper mapper, PlatformTransactionManager manager,
-            @Value("${chronoflow.jwt-secret}") String secret) {
+            @Value("${chronoflow.verification-challenge-secret:}") String configuredSecret,
+            @Value("${chronoflow.jwt-secret:}") String jwtSecret,
+            @Value("${APP_ENV:development}") String appEnv,
+            Environment environment) {
         this.mapper = mapper;
-        this.secret = secret;
+        this.secret = ServiceSecrets.resolve(
+                "VERIFICATION_CHALLENGE_SECRET", configuredSecret, jwtSecret, appEnv, environment);
         this.transactions = new TransactionTemplate(manager);
         this.transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }

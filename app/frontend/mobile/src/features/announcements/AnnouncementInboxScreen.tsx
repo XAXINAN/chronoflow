@@ -40,7 +40,7 @@ export function AnnouncementInboxScreen({ update, versionCode }: Props) {
       const info = isUpdate ? item.update : undefined;
       const updateAvailable = !!info && info.version_code > versionCode;
       const hint = isUpdate && !updateAvailable
-        ? (info ? '当前已是最新版本，无需更新。' : '暂时无法确认可更新版本，请稍后刷新。')
+        ? (info ? '当前已是最新版本。' : '暂时无法确认更新，请稍后重试。')
         : '';
       return <View key={item.id} style={[styles.profileCard, styles.announcementCard, { marginBottom: 12 }]}>
         <View style={[styles.promptEyebrow, item.level === 'critical' && styles.dangerEyebrow]}>

@@ -26,7 +26,10 @@ function identifierFor(event: EventItem, trigger: Date): string {
   const content = JSON.stringify([event.title, event.address, event.place_name]);
   let hash = 0;
   for (let index = 0; index < content.length; index += 1) hash = (Math.imul(hash, 31) + content.charCodeAt(index)) | 0;
-  return `${prefix}${event.id}-${trigger.getTime()}-${hash >>> 0}`;
+  const sourceKey = event.source === 'group'
+    ? `group-${event.group_event_id ?? event.id}-${event.occurrence_date ?? ''}`
+    : `personal-${event.id}`;
+  return `${prefix}${sourceKey}-${trigger.getTime()}-${hash >>> 0}`;
 }
 
 /**

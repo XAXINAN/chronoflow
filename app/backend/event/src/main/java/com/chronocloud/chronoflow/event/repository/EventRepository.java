@@ -46,6 +46,7 @@ public class EventRepository {
         event.id = mapper.nextId();
         event.userId = userId;
         event.startAt = body.start_at();
+        event.endAt = body.end_at();
         event.protectedPayload = privateData.encryptEvent(userId, event.id.toString(),
                 new SensitiveRecordCodec.EventValues(body.title().trim(), body.notes(), place,
                         body.address(), body.latitude(), body.longitude()));
@@ -60,7 +61,7 @@ public class EventRepository {
         String payload = privateData.encryptEvent(userId, current.id.toString(),
                 new SensitiveRecordCodec.EventValues(body.title().trim(), body.notes(), place,
                         body.address(), body.latitude(), body.longitude()));
-        return mapper.updateEvent(userId, id, payload, body.start_at(), recurrence, skippedDates,
+        return mapper.updateEvent(userId, id, payload, body.start_at(), body.end_at(), recurrence, skippedDates,
                 body.reminder_minutes());
     }
 
@@ -94,10 +95,12 @@ public class EventRepository {
         JsonNode recurrence = parseJson(event.recurrence);
         ZoneOffset offset = RecurrenceRule.anchorOffset(recurrence);
         OffsetDateTime startAt = event.startAt;
-        if (offset != null && startAt != null) {
-            startAt = startAt.toInstant().atOffset(offset);
+        OffsetDateTime endAt = event.endAt;
+        if (offset != null) {
+            if (startAt != null) startAt = startAt.toInstant().atOffset(offset);
+            if (endAt != null) endAt = endAt.toInstant().atOffset(offset);
         }
-        return new EventData(event.id, event.userId, values.title(), startAt, values.notes(),
+        return new EventData(event.id, event.userId, values.title(), startAt, endAt, values.notes(),
                 values.placeName(), values.address(), values.latitude(), values.longitude(),
                 RecurrenceRule.withoutAnchorOffset(recurrence), event.reminderMinutes,
                 parseJson(event.skippedDates));

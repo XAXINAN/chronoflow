@@ -24,6 +24,10 @@ class TaskBarRestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action !in ACCEPTED_ACTIONS) return
+        if (!TaskBarStore.isKeepAliveEnabled(context)) {
+            TaskBarRestartScheduler.cancel(context)
+            return
+        }
         if (!TaskBarOverlayService.canRun(context)) {
             TaskBarRestartScheduler.cancel(context)
             return
@@ -56,7 +60,10 @@ internal object TaskBarRestartScheduler {
     private const val REQUEST_PERIODIC = 7315
 
     fun scheduleRestart(context: Context, delayMs: Long) {
-        if (!TaskBarOverlayService.canRun(context)) return
+        if (!TaskBarStore.isKeepAliveEnabled(context) || !TaskBarOverlayService.canRun(context)) {
+            cancel(context)
+            return
+        }
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         try {
             alarm.setWindow(
@@ -71,7 +78,7 @@ internal object TaskBarRestartScheduler {
     }
 
     fun ensurePeriodic(context: Context) {
-        if (!TaskBarOverlayService.canRun(context)) {
+        if (!TaskBarStore.isKeepAliveEnabled(context) || !TaskBarOverlayService.canRun(context)) {
             cancel(context)
             return
         }

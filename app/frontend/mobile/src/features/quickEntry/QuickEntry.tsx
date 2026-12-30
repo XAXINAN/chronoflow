@@ -18,7 +18,7 @@ import { styles as appStyles } from '../../shared/styles/appStyles';
 import { eventBatchPayload, prepareBatchAttachmentCopies } from '../../shared/domain/eventBatch';
 import type { BatchDraft, BatchEvent } from '../../shared/domain/eventBatch';
 import type { AttachmentItem, EventItem } from '../../shared/models/api';
-import { quickEntryAttachments, quickEntryTomorrowFallback, recognizedEntries, recognizedEventEntry } from '../../shared/domain/quickEntry';
+import { quickEntryAttachments, quickEntryTomorrowFallback, recognizedEntries, recognizedEventEntry, recognizedTimeLabel, recognizedTimeRange } from '../../shared/domain/quickEntry';
 import type { RecognizedEntry } from '../../shared/domain/quickEntry';
 import { captureAttachmentPhoto, deleteUnboundAttachment, pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl, uploadPickedAttachments } from '../../shared/services/attachments';
 import type { PickedAttachment } from '../../shared/services/attachments';
@@ -113,7 +113,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
     if (!token || working || busy || voiceBusy) return;
     if (!text.trim() && !recognitionAttachments.length) { Alert.alert('请输入内容或添加文件'); return; }
     if (attachments.length + files.filter(file => file.id === undefined).length > ATTACHMENT_MAX_COUNT) { Alert.alert('附件数量已达上限', `最多添加 ${ATTACHMENT_MAX_COUNT} 个附件。`); return; }
-    if (recognitionAttachments.reduce((sum, file) => sum + file.size_bytes, 0) > 7_500_000) { Alert.alert('文件过大', '用于识别的文件总大小不能超过 7.5 MB；附件仍可正常保存。'); return; }
+    if (recognitionAttachments.reduce((sum, file) => sum + file.size_bytes, 0) > 7_500_000) { Alert.alert('文件过大', '识别文件不能超过 7.5 MB，附件仍会保留。'); return; }
     setWorking(true); const controller = new AbortController(); abort.current = controller;
     try {
       const encoded = await Promise.all(recognitionAttachments.map(async item => {
@@ -128,7 +128,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
       const result = await requestQuickEntry(token, { kind, text, files: encoded, local_now: toLocalOffsetString(requestTime), signal: controller.signal });
       if (alive.current) {
         const recognized = recognizedEntries(result);
-        const hasResult = recognized.some(item => [item.title, item.time, item.notes, item.place_name, item.address].some(value => typeof value === 'string' && value.trim()));
+        const hasResult = recognized.some(item => [item.title, item.time, item.start_time, item.end_time, item.notes, item.place_name, item.address].some(value => typeof value === 'string' && value.trim()));
         if (!hasResult) { Alert.alert(kind === 'event' ? '未识别到日程' : '未识别到待办'); return; }
         const pending = files.filter(file => file.id === undefined);
         const accepted = pending.length ? await onAdd(pending.map(file => file.picked)) : [];
@@ -145,7 +145,11 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
         const knownIds = new Set(attachmentsRef.current.filter(item => !isPendingAttachment(item)).map(item => (item as AttachmentItem).id));
         const finalAttachments: DraftAttachment[] = [...attachmentsRef.current, ...uploaded.filter(item => !knownIds.has(item.id))];
         discardAttachments(drafts.flatMap(draft => draft.attachments ?? []));
-        const entries = recognized.map(item => { const entry = kind === 'event' ? recognizedEventEntry(item) : item; return { ...entry, time: entry.time || (recognized.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') }; });
+        const entries = recognized.map(item => {
+          const entry = kind === 'event' ? recognizedEventEntry(item) : item;
+          const range = recognizedTimeRange(entry);
+          return { ...entry, time: entry.time || range.start || range.end || (recognized.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') };
+        });
         const hasMoreResults = result.has_more === true;
         setHasMore(hasMoreResults);
         if (kind === 'event' && entries.length === 1 && !hasMoreResults) {
@@ -265,7 +269,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
   const displayedText = voice.transcript ? appendVoiceTranscript(text, voice.transcript) : text;
   return <View style={s.card}>
     <View style={s.editor}>
-      <TextInput value={displayedText} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '试试粘贴日程内容，快速识别名称、时间和地点' : '试试粘贴待办内容，快速识别名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !voiceBusy && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
+      <TextInput value={displayedText} onChangeText={value => { discardAttachments(drafts.flatMap(draft => draft.attachments ?? [])); setText(value); setDrafts([]); }} placeholder={kind === 'event' ? '粘贴文字，识别日程名称、时间和地点' : '粘贴文字，识别待办名称、时间和地点'} placeholderTextColor={themeTokens.textPlaceholderAlt} multiline editable={!working && !voiceBusy && !batchLocked} maxLength={15000} style={s.input} textAlignVertical="top" />
       {recognitionAttachments.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.attachmentCards}>{recognitionAttachments.map(item => {
         const uri = isPendingAttachment(item) ? item.uri : files.find(file => file.id === item.id)?.picked.uri ?? item.url;
         return <View key={attachmentDraftKey(item)} style={s.attachmentCard}>
@@ -284,10 +288,10 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
       </View><Pressable onPress={() => void recognize()} disabled={working || busy || voiceBusy || batchLocked} accessibilityRole="button" style={({ pressed }) => [s.recognize, (working || busy || voiceBusy || batchLocked) && s.disabled, pressed && s.pressed]}><Text style={s.recognizeText}>{working ? '处理中…' : '识别'}</Text></Pressable></View>
       {voiceBusy && <View style={s.voiceStatus}>
         <View style={s.voiceStatusRow}>
-          <Text style={[s.voiceStatusText, cancelArmed && s.recording]}>{voice.phase === 'connecting' ? '正在连接实时语音…' : voice.phase === 'finishing' ? '正在确认识别结果…' : cancelArmed ? '松开取消，滑回继续' : '正在听，实时转文字 · 松开发送'}</Text>
+          <Text style={[s.voiceStatusText, cancelArmed && s.recording]}>{voice.phase === 'connecting' ? '正在连接实时语音…' : voice.phase === 'finishing' ? '正在确认识别结果…' : cancelArmed ? '松开取消，滑回继续' : '正在听，实时转文字'}</Text>
           <View style={s.voiceMeter} accessibilityLabel="语音音量">{[0, 1, 2, 3, 4].map(bar => <View key={bar} style={[s.voiceBar, { height: 4 + Math.round(voice.level * 18 * (bar % 2 === 0 ? 1 : 0.66)) }]} />)}</View>
         </View>
-        {voice.transcript ? <Text style={s.voiceLiveHint}>识别中，松手后即可确认文字</Text> : null}
+        {voice.transcript ? <Text style={s.voiceLiveHint}>松手后确认文字</Text> : null}
       </View>}
     </View>
     {kind === 'todo' && drafts.map((draft, index) => {
@@ -295,8 +299,8 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
       return <View key={index} style={s.preview}>
         <View style={s.previewHeader}><Text style={s.previewTitle}>识别结果</Text><Text style={s.previewBadge}>待确认</Text></View>
         {fields.length ? fields.map(([label, value]) => <View key={label} style={s.previewRow}><Text style={s.previewLabel}>{label}</Text><Text style={s.previewValue}>{value}</Text></View>) : <Text style={s.empty}>暂无识别结果</Text>}
-        {kind === 'todo' && !!draft.place_name && <Text style={s.notice}>待办地点需在下方地图中选择。</Text>}
-        {kind === 'todo' && !!draft.notes && <Text style={s.notice}>待办没有备注字段，可将备注补充到名称。</Text>}
+        {kind === 'todo' && !!draft.place_name && <Text style={s.notice}>地点请在下方地图中选择。</Text>}
+        {kind === 'todo' && !!draft.notes && <Text style={s.notice}>待办不支持备注，已忽略识别出的备注。</Text>}
         {!!fields.length && <Pressable onPress={() => { onApply(draft); setDrafts(current => current.filter((_, itemIndex) => itemIndex !== index)); }} accessibilityRole="button" style={s.apply}><Text style={s.applyText}>填入表单</Text><MaterialDesignIcons name="arrow-right" size={17} color={themeTokens.inkSoft2} /></Pressable>}
       </View>;
     })}
@@ -318,11 +322,11 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
             {drafts.map((item, index) => <View key={index} style={s.reviewListCard}>
               <Pressable disabled={working || batchLocked} onPress={() => { if (selecting) toggleDraftSelection(index); else { editBaseline.current = item; setEditingIndex(index); } }} onLongPress={() => { if (!selecting) { setSelecting(true); setSelectedDrafts(new Set([index])); } }} accessibilityRole="button" accessibilityLabel={`${selecting ? "选择" : "编辑"}日程 ${item.title || index + 1}`} accessibilityState={selecting ? { selected: selectedDrafts.has(index) } : undefined} style={s.reviewItem}>
                 <View style={s.reviewIcon}><MaterialDesignIcons name="calendar-blank-outline" size={20} color={themeTokens.textDarkMuted} /></View>
-                <View style={s.reviewDetails}><Text style={s.reviewTitle} numberOfLines={2}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta} numberOfLines={1}>{item.time ? item.time.replace('T', ' ') : '日期和时间待选择'}{item.place_name ? ` · ${item.place_name}` : ''}</Text></View>
+                <View style={s.reviewDetails}><Text style={s.reviewTitle} numberOfLines={2}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta} numberOfLines={1}>{recognizedTimeLabel(item) || '日期和时间待选择'}{item.place_name ? ` · ${item.place_name}` : ''}</Text></View>
                 <MaterialDesignIcons name={selecting ? (selectedDrafts.has(index) ? "checkbox-marked" : "checkbox-blank-outline") : "chevron-right"} size={20} color={selecting && selectedDrafts.has(index) ? themeTokens.inkStrong : themeTokens.textDisabledLight} />
               </Pressable>
             </View>)}
-            {hasMore && <Text style={s.notice}>仅显示前 20 条，请分批识别剩余内容。</Text>}
+            {hasMore && <Text style={s.notice}>仅显示前 20 条，其余请分批识别。</Text>}
             {!!batchError && <Text style={s.reviewError}>{batchError}{batchLocked ? '，请重试确认结果；重复请求不会重复添加' : ''}</Text>}
         </ScrollView>}
         {!edited && <View style={s.reviewFooter}>{selecting ? <Pressable disabled={selectedDrafts.size === 0} onPress={() => { discardAttachments(drafts.flatMap((draft, index) => selectedDrafts.has(index) ? (draft.attachments ?? []) : [])); setDrafts(current => current.filter((_, index) => !selectedDrafts.has(index))); leaveSelection(); }} style={[s.reviewPrimary, selectedDrafts.size === 0 && s.disabled]} accessibilityRole="button"><Text style={s.reviewPrimaryText}>删除</Text></Pressable> : <Pressable disabled={working || drafts.length === 0} onPress={() => void saveBatch()} style={[s.reviewPrimary, (working || drafts.length === 0) && s.disabled]} accessibilityRole="button"><Text style={s.reviewPrimaryText}>{working ? '添加中…' : batchLocked ? '重试' : '确认添加'}</Text></Pressable>}</View>}

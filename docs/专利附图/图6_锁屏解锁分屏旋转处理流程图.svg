@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .plain{fill:none;stroke:#000;stroke-width:2}
+      .label{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:18px;fill:#000;text-anchor:middle}
+      .small{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .note{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:13px;fill:#000;text-anchor:middle}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1500" height="1000" fill="#fff"/>
+
+  <rect class="box" x="560" y="50" width="380" height="80" rx="4"/>
+  <text class="label" x="750" y="84">系统事件触发</text>
+  <text class="small" x="750" y="110">锁屏 / 解锁 / 分屏 / 屏幕旋转</text>
+
+  <path class="plain" d="M750 130 V180"/>
+  <path class="plain" d="M205 180 H1255"/>
+  <path class="line" d="M205 180 V230"/>
+  <path class="line" d="M555 180 V230"/>
+  <path class="line" d="M905 180 V230"/>
+  <path class="line" d="M1255 180 V230"/>
+
+  <rect class="box" x="40" y="230" width="330" height="60" rx="4"/>
+  <text class="label" x="205" y="267">锁屏事件</text>
+  <rect class="box" x="40" y="325" width="330" height="70" rx="4"/>
+  <text class="label" x="205" y="366">立即隐藏悬浮窗口</text>
+  <rect class="box" x="40" y="430" width="330" height="120" rx="4"/>
+  <text class="small" x="205" y="464">状态置为 HIDDEN</text>
+  <text class="small" x="205" y="492">记录 locked=true</text>
+  <text class="small" x="205" y="520">锁屏优先级高于前台判定</text>
+  <path class="line" d="M205 290 V325"/>
+  <path class="line" d="M205 395 V430"/>
+
+  <rect class="box" x="390" y="230" width="330" height="60" rx="4"/>
+  <text class="label" x="555" y="267">解锁事件</text>
+  <rect class="box" x="390" y="325" width="330" height="70" rx="4"/>
+  <text class="label" x="555" y="357">延时 T_unlock</text>
+  <text class="small" x="555" y="380">后重新判定前台场景</text>
+  <rect class="box" x="390" y="430" width="330" height="120" rx="4"/>
+  <text class="small" x="555" y="464">满足目标场景：恢复显示</text>
+  <text class="small" x="555" y="492">不满足目标场景：保持隐藏</text>
+  <text class="small" x="555" y="520">恢复后重新观测窗口可见性</text>
+  <path class="line" d="M555 290 V325"/>
+  <path class="line" d="M555 395 V430"/>
+
+  <rect class="box" x="740" y="230" width="330" height="60" rx="4"/>
+  <text class="label" x="905" y="267">进入分屏 / 系统遮挡</text>
+  <rect class="box" x="740" y="325" width="330" height="70" rx="4"/>
+  <text class="label" x="905" y="366">可见性观测 = UNKNOWN</text>
+  <rect class="box" x="740" y="430" width="330" height="120" rx="4"/>
+  <text class="small" x="905" y="464">保守处理：保持当前稳定状态</text>
+  <text class="small" x="905" y="492">不强制显示，也不误判为可见</text>
+  <text class="small" x="905" y="520">等待下一次可见性观测</text>
+  <path class="line" d="M905 290 V325"/>
+  <path class="line" d="M905 395 V430"/>
+
+  <rect class="box" x="1090" y="230" width="330" height="60" rx="4"/>
+  <text class="label" x="1255" y="267">屏幕旋转</text>
+  <rect class="box" x="1090" y="325" width="330" height="70" rx="4"/>
+  <text class="label" x="1255" y="353">重算安全区、顶部锚点</text>
+  <text class="small" x="1255" y="378">与卡片最大高度</text>
+  <rect class="box" x="1090" y="430" width="330" height="120" rx="4"/>
+  <text class="small" x="1255" y="464">更新窗口参数</text>
+  <text class="small" x="1255" y="492">主任务条窗口复用，不重建</text>
+  <text class="small" x="1255" y="520">复核可见性并更新状态版本</text>
+  <path class="line" d="M1255 290 V325"/>
+  <path class="line" d="M1255 395 V430"/>
+
+  <path class="plain" d="M205 550 V610 H1255"/>
+  <path class="plain" d="M555 550 V610"/>
+  <path class="plain" d="M905 550 V610"/>
+  <path class="plain" d="M1255 550 V610"/>
+  <path class="line" d="M750 610 V670"/>
+
+  <rect class="box" x="480" y="670" width="540" height="90" rx="4"/>
+  <text class="label" x="750" y="706">一致性控制：复核可见性</text>
+  <text class="small" x="750" y="734">同步状态版本、冷却时间与恢复条件</text>
+
+  <text class="note" x="205" y="590">锁屏：立即隐藏</text>
+  <text class="note" x="555" y="590">解锁：延时恢复</text>
+  <text class="note" x="905" y="590">UNKNOWN：保守处理</text>
+  <text class="note" x="1255" y="590">旋转：复用主窗口并重算参数</text>
+  <text class="figure" x="750" y="900">图6 锁屏、解锁、分屏和旋转处理流程图</text>
+</svg>

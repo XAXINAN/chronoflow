@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1060" viewBox="0 0 1500 1060">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,4 L0,8 Z" fill="#000"/>
+    </marker>
+    <style>
+      .lane{fill:#fff;stroke:#000;stroke-width:2}
+      .event{fill:#fff;stroke:#000;stroke-width:2}
+      .line{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .thin{fill:none;stroke:#000;stroke-width:2;marker-end:url(#arrow)}
+      .axis{fill:none;stroke:#000;stroke-width:1.5;stroke-dasharray:6 6}
+      .laneLine{stroke:#000;stroke-width:1.5}
+      .label{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:18px;fill:#000;text-anchor:middle}
+      .small{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:14px;fill:#000;text-anchor:middle}
+      .note{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:13px;fill:#000;text-anchor:middle}
+      .figure{font-family:'Microsoft YaHei','SimSun',sans-serif;font-size:22px;fill:#000;text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1500" height="1060" fill="#fff"/>
+
+  <text class="label" x="750" y="42">时间轴：事件发生时间 / 接收时间 / 状态版本校验</text>
+
+  <line class="axis" x1="420" y1="75" x2="420" y2="930"/>
+  <line class="axis" x1="640" y1="75" x2="640" y2="930"/>
+  <line class="axis" x1="860" y1="75" x2="860" y2="930"/>
+  <line class="axis" x1="1080" y1="75" x2="1080" y2="930"/>
+  <line class="axis" x1="1300" y1="75" x2="1300" y2="930"/>
+  <text class="small" x="420" y="70">t0</text>
+  <text class="small" x="640" y="70">t1</text>
+  <text class="small" x="860" y="70">t2</text>
+  <text class="small" x="1080" y="70">t3</text>
+  <text class="small" x="1300" y="70">t4</text>
+
+  <rect class="lane" x="30" y="135" width="270" height="70" rx="4"/>
+  <text class="label" x="165" y="176">Activity 生命周期</text>
+
+  <rect class="lane" x="30" y="285" width="270" height="70" rx="4"/>
+  <text class="label" x="165" y="326">UsageStats 延迟事件</text>
+
+  <rect class="lane" x="30" y="435" width="270" height="70" rx="4"/>
+  <text class="label" x="165" y="476">屏幕 / 锁屏事件</text>
+
+  <rect class="lane" x="30" y="585" width="270" height="70" rx="4"/>
+  <text class="label" x="165" y="626">窗口可见性观测</text>
+
+  <rect class="lane" x="30" y="735" width="270" height="70" rx="4"/>
+  <text class="label" x="165" y="776">一致性控制模块</text>
+
+  <line class="laneLine" x1="300" y1="170" x2="1440" y2="170"/>
+  <line class="laneLine" x1="300" y1="320" x2="1440" y2="320"/>
+  <line class="laneLine" x1="300" y1="470" x2="1440" y2="470"/>
+  <line class="laneLine" x1="300" y1="620" x2="1440" y2="620"/>
+  <line class="laneLine" x1="300" y1="770" x2="1440" y2="770"/>
+
+  <circle class="event" cx="420" cy="170" r="7"/>
+  <text class="small" x="500" y="146">onResume / 前台进入</text>
+  <path class="thin" d="M420 177 V735"/>
+  <text class="note" x="360" y="460" transform="rotate(-90 360 460)">Activity 场景信号</text>
+
+  <circle class="event" cx="420" cy="320" r="7"/>
+  <text class="small" x="510" y="300">事件发生：前台 A（时间戳 t0）</text>
+  <line x1="420" y1="320" x2="1080" y2="320" stroke="#000" stroke-width="2" stroke-dasharray="6 6"/>
+  <circle class="event" cx="1080" cy="320" r="7"/>
+  <text class="small" x="1180" y="296">延迟到达（实收 t3）</text>
+  <text class="note" x="1180" y="342">接收延迟超过阈值</text>
+  <path class="thin" d="M1080 327 V735"/>
+  <circle cx="1080" cy="565" r="17" fill="#fff" stroke="#000" stroke-width="2"/>
+  <path d="M1070 555 L1090 575 M1090 555 L1070 575" stroke="#000" stroke-width="2"/>
+  <text class="note" x="1140" y="570">时间戳 / 版本过期 → 忽略</text>
+
+  <circle class="event" cx="860" cy="470" r="7"/>
+  <text class="small" x="920" y="446">锁屏事件</text>
+  <path class="thin" d="M860 477 V735"/>
+  <text class="note" x="820" y="610" transform="rotate(-90 820 610)">立即隐藏请求</text>
+
+  <circle class="event" cx="1300" cy="470" r="7"/>
+  <text class="small" x="1360" y="446">解锁事件</text>
+  <path class="thin" d="M1300 477 V735"/>
+  <text class="note" x="1345" y="610" transform="rotate(-90 1345 610)">延时恢复请求</text>
+
+  <circle class="event" cx="640" cy="620" r="7"/>
+  <text class="small" x="720" y="596">下拉通知栏 → PARTIAL</text>
+  <path class="thin" d="M640 627 V735"/>
+  <text class="note" x="600" y="685" transform="rotate(-90 600 685)">遮挡观测</text>
+
+  <circle class="event" cx="1320" cy="620" r="7"/>
+  <text class="small" x="1370" y="596">遮挡解除 → VISIBLE</text>
+  <path class="thin" d="M1320 627 V735"/>
+  <text class="note" x="1360" y="685" transform="rotate(-90 1360 685)">恢复观测</text>
+
+  <rect class="event" x="330" y="735" width="200" height="80" rx="4"/>
+  <text class="small" x="430" y="764">期望显示条件 = true</text>
+  <text class="small" x="430" y="790">目标场景 = 前台 A</text>
+
+  <rect class="event" x="550" y="735" width="200" height="80" rx="4"/>
+  <text class="small" x="650" y="764">暂缓显示 / 保持安全状态</text>
+  <text class="small" x="650" y="790">等待遮挡观测消失</text>
+
+  <rect class="event" x="770" y="735" width="200" height="80" rx="4"/>
+  <text class="small" x="870" y="764">执行隐藏窗口</text>
+  <text class="small" x="870" y="790">更新状态版本</text>
+
+  <rect class="event" x="985" y="735" width="220" height="80" rx="4"/>
+  <text class="small" x="1095" y="764">版本校验</text>
+  <text class="small" x="1095" y="790">拒绝过期 UsageStats</text>
+
+  <rect class="event" x="1220" y="735" width="200" height="80" rx="4"/>
+  <text class="small" x="1320" y="764">解锁后延时重试</text>
+  <text class="small" x="1320" y="790">冷却后恢复显示</text>
+
+  <path class="line" d="M530 775 H550"/>
+  <path class="line" d="M750 775 H770"/>
+  <path class="line" d="M970 775 H985"/>
+  <path class="line" d="M1205 775 H1220"/>
+
+  <text class="note" x="750" y="900">一致性控制模块只接受与当前状态版本一致、且事件时间戳未过期的前台信号；</text>
+  <text class="note" x="750" y="925">锁屏、系统面板和窗口可见性观测优先于延迟到达的使用统计事件。</text>
+  <text class="figure" x="750" y="1010">图5 多源信号时序图</text>
+</svg>

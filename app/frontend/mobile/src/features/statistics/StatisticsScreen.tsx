@@ -28,7 +28,7 @@ export function StatisticsScreen({ events, todos, refreshing, onRefresh }: Props
           <ScheduleLegend key={group.id} group={group} total={scheduleStats.total} last={index === scheduleStats.groups.length - 1} />
         ))}
       </View>
-      <Text style={styles.note}>重复日程按下一次未跳过的时间统计。</Text>
+      <Text style={styles.note}>重复日程按最近一次安排统计。</Text>
 
       <SectionTitle title="待办统计" total={todoStats.total} />
       <View style={styles.card}>

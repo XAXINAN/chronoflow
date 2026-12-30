@@ -32,6 +32,7 @@ class TaskBarNotificationReceiver : BroadcastReceiver() {
                 key = key,
                 kind = kind,
                 source = source,
+                groupName = null,
                 id = id,
                 title = "",
                 at = null,

@@ -28,6 +28,16 @@ management:
       show-details: never
 chronoflow:
   jwt-secret: ${JWT_SECRET:local-development-secret-change-me}
+  legal-policy-version: ${LEGAL_POLICY_VERSION:1.0}
+  legal-policy-legacy-versions: ${LEGAL_POLICY_LEGACY_VERSIONS:1.1}
+  attachment-preview-token-secret: ${ATTACHMENT_PREVIEW_TOKEN_SECRET:}
+  verification-challenge-secret: ${VERIFICATION_CHALLENGE_SECRET:}
+  sms-outbox-secret: ${SMS_OUTBOX_SECRET:}
+  group-push:
+    enabled: ${GROUP_PUSH_ENABLED:true}
+    api-url: ${EXPO_PUSH_API_URL:https://exp.host/--/api/v2/push/send}
+    access-token: ${EXPO_ACCESS_TOKEN:}
+    timeout-seconds: ${EXPO_PUSH_TIMEOUT_SECONDS:10}
 logging:
   structured:
     format:

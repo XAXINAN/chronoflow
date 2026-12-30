@@ -14,6 +14,9 @@ export const TASK_BAR_ENABLED_KEY = 'chronoflow-taskbar-enabled-v1';
 export const TASK_BAR_DESKTOP_KEY = 'chronoflow-taskbar-desktop-v1';
 export const TASK_BAR_STATUS_KEY = 'chronoflow-taskbar-status-v1';
 export const TASK_BAR_FEEDBACK_KEY = 'chronoflow-taskbar-feedback-v1';
+export const TASK_BAR_BATTERY_HINT_KEY = 'chronoflow-taskbar-battery-hint-v1';
+export const TASK_BAR_BACKGROUND_SETTINGS_KEY = 'chronoflow-taskbar-background-settings-v1';
+export const GROUP_PUSH_DEVICE_KEY = 'chronoflow-group-push-device-v1';
 
 export const SYSTEM_CALENDAR_STORAGE_KEY = 'chronoflow.system-calendar';
 export const SYSTEM_CALENDAR_LEGACY_ENABLED_KEY = 'chronoflow-system-calendar-enabled-v1';

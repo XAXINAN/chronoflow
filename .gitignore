@@ -39,6 +39,8 @@ backups/
 *.p12
 *.pfx
 *.jks
+app/frontend/mobile/google-services.json
+app/frontend/mobile/GoogleService-Info.plist
 
 # 编辑器 / 系统
 .idea/

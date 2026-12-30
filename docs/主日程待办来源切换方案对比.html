@@ -1,0 +1,1675 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>时纪流 · 来源切换交互方案对比</title>
+<style>
+  :root {
+    --bg: #e9e9e4;
+    --paper: #f6f6f6;
+    --surface: #ffffff;
+    --ink: #222222;
+    --muted: #707070;
+    --subtle: #999994;
+    --line: #e5e5e5;
+    --soft: #efefec;
+    --black: #171817;
+    --green: #2f8f5b;
+    --blue: #4f73d9;
+    --orange: #ef8a2b;
+    --shadow: 0 18px 50px rgba(30, 32, 28, .13);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; overflow-anchor: none; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 34px 26px 60px;
+  }
+
+  button { font: inherit; }
+
+  .page-head {
+    max-width: 1120px;
+    margin: 0 auto 28px;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.8px;
+    color: var(--muted);
+  }
+  h1 {
+    margin: 8px 0 8px;
+    font-size: 25px;
+    letter-spacing: -.6px;
+  }
+  .page-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .legend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid #d9d9d2;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .55);
+    color: #66665f;
+    font-size: 11px;
+  }
+  .legend-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--black);
+  }
+
+  .grid {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+
+  .variant-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .phone-mount {
+    width: 310px;
+    height: 680px;
+    flex: 0 0 680px;
+    position: relative;
+  }
+  .variant-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .variant-title {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: -.1px;
+  }
+  .variant-tag {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .7);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .variant-tag.recommended {
+    background: var(--black);
+    color: #fff;
+  }
+
+  .phone {
+    width: 310px;
+    height: 680px;
+    flex: none;
+    border: 1px solid rgba(255, 255, 255, .75);
+    border-radius: 29px;
+    background: var(--paper);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    position: relative;
+  }
+  .phone-screen {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+  }
+
+  .top-bar {
+    padding: 22px 17px 8px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex: none;
+  }
+  .top-title {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -.2px;
+  }
+  .top-count {
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+
+  .filter-area {
+    padding: 0 13px 6px;
+    flex: none;
+  }
+
+  .chips {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 3px 4px 4px;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--surface);
+    color: #666660;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease, transform .16s ease;
+  }
+  .chip:active { transform: scale(.97); }
+  .chip.active {
+    background: var(--surface);
+    color: #171817;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, .08);
+  }
+  .chip.group-chip {
+    max-width: 118px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .source-filter-row {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 4px;
+  }
+  .source-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 210px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #e3e3dd;
+    border-radius: 16px;
+    background: #fff;
+    color: #3b3b37;
+    font-size: 11px;
+    font-weight: 800;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .03);
+    cursor: pointer;
+  }
+  .source-trigger.active {
+    background: #fff;
+    border-color: #e3e3dd;
+    color: #171817;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .10);
+  }
+  .source-trigger svg { flex: none; width: 13px; height: 13px; opacity: .78; }
+  .source-trigger .source-label {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .source-trigger .chevron { flex: none; margin-left: -1px; font-size: 9px; opacity: .62; }
+  .source-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+  .source-dots { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+  .source-count { color: #969690; font-size: 10px; white-space: nowrap; }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 13px;
+    background: #e9e9e5;
+  }
+  .seg {
+    height: 32px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #777770;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+  }
+  .seg.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 800;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+  }
+  .sub-row {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding-top: 8px;
+    scrollbar-width: none;
+  }
+  .sub-row::-webkit-scrollbar { display: none; }
+  .sub-chip {
+    height: 27px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: #ecece8;
+    color: #72726b;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .sub-chip.active {
+    background: #fff;
+    color: #171817;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .07);
+  }
+  .sub-chip .dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    vertical-align: 1px;
+  }
+
+  .list-area {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 5px 17px 88px;
+    scrollbar-width: none;
+  }
+  .list-area::-webkit-scrollbar { display: none; }
+  .list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 1px 8px;
+  }
+  .list-heading-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .list-title {
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .list-count {
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border: 1px solid #e5e5df;
+    border-radius: 999px;
+    background: #fff;
+    color: #777770;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .task-card {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 58px;
+    padding: 10px 11px;
+    margin-bottom: 8px;
+    border: 1px solid #ebebe5;
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .02);
+  }
+  .task-check {
+    width: 17px;
+    height: 17px;
+    border: 1.6px solid #c8c8c1;
+    border-radius: 50%;
+    flex: none;
+  }
+  .task-main { min-width: 0; flex: 1; }
+  .task-title {
+    color: #2c2c2a;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .task-meta {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #90908a;
+    font-size: 9.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: #eef3ef;
+    color: #3d7856;
+    font-size: 8.5px;
+    font-weight: 800;
+    flex: none;
+  }
+  .badge.blue { background: #edf1fd; color: #3f5eb8; }
+  .badge.orange { background: #fdf2e5; color: #a55f18; }
+  .empty {
+    padding: 44px 0 30px;
+    text-align: center;
+    color: #9a9a94;
+    font-size: 11px;
+  }
+  .empty-icon {
+    width: 30px;
+    height: 30px;
+    margin: 0 auto 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.4px solid #b8b8b1;
+    border-radius: 6px;
+    color: #a5a59e;
+  }
+
+  .cal-month-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 20px 8px;
+  }
+  .cal-month-title { color: #222; font-size: 13px; font-weight: 800; }
+  .cal-arrow {
+    width: 27px;
+    height: 27px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e3e3dd;
+    border-radius: 50%;
+    background: #fff;
+    color: #55554f;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .04);
+  }
+  .cal-weekdays {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    padding: 0 20px 4px;
+  }
+  .cal-weekdays span { text-align: center; color: #9a9a94; font-size: 9.5px; font-weight: 700; }
+  .cal-grid {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    margin: 0 17px;
+    padding: 7px 3px;
+    border: 1px solid #ebebe5;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .02);
+  }
+  .cal-cell {
+    position: relative;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .cal-day {
+    width: 27px;
+    height: 27px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #2c2c2a;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .cal-cell.muted .cal-day { color: #c4c4c0; }
+  .cal-cell.active .cal-day { background: #171817; color: #fff; font-weight: 800; }
+  .cal-dot {
+    position: absolute;
+    bottom: 1px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #6d6d66;
+  }
+  .cal-list-area {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 6px 17px 86px;
+    scrollbar-width: none;
+  }
+  .cal-list-area::-webkit-scrollbar { display: none; }
+  .cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 1px 10px;
+  }
+  .cal-day-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .cal-day-title { color: #222; font-size: 13px; font-weight: 800; white-space: nowrap; }
+  .cal-day-sub { color: #8f8f89; font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .cal-event-card { align-items: stretch; padding: 11px 12px; }
+  .event-rail { width: 4px; border-radius: 4px; flex: none; }
+  .cal-event-top { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; }
+  .event-time { font-size: 10px; font-weight: 800; flex: none; }
+  .event-tag {
+    flex: none;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: #f0f0ed;
+    color: #8a8a84;
+    font-size: 8.5px;
+    font-weight: 700;
+  }
+  .cal-event-top .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  .fab {
+    position: absolute;
+    right: 17px;
+    bottom: 76px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--black);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 300;
+    line-height: 43px;
+    text-align: center;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .22);
+    z-index: 3;
+  }
+  .bottom-nav {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    border-top: 1px solid #ededeb;
+    background: rgba(250, 250, 248, .96);
+    backdrop-filter: blur(8px);
+    z-index: 3;
+  }
+  .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    color: #9a9a94;
+    font-size: 8.5px;
+    font-weight: 700;
+  }
+  .nav-item.active { color: #242424; }
+  .nav-item svg { width: 17px; height: 17px; }
+
+  .sheet-scrim {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 7;
+    background: rgba(18, 20, 18, .36);
+    display: flex;
+    align-items: flex-end;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .16s ease, visibility .16s ease;
+  }
+  .sheet-scrim.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .sheet {
+    width: 100%;
+    max-height: 70%;
+    overflow: auto;
+    padding: 9px 13px 14px;
+    border-radius: 22px 22px 0 0;
+    background: #fbfbf9;
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, .16);
+    transform-origin: 50% 100%;
+    transform: scaleY(.98);
+    transition: transform .18s cubic-bezier(.2, .8, .2, 1);
+    will-change: transform;
+  }
+  .sheet-scrim.open .sheet {
+    transform: scaleY(1);
+  }
+  .sheet-handle {
+    width: 34px;
+    height: 4px;
+    margin: 0 auto 10px;
+    border-radius: 999px;
+    background: #d5d5cf;
+  }
+  .sheet-title {
+    padding: 0 4px 8px;
+    color: #2a2a27;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .sheet-section {
+    padding: 8px 5px 4px;
+    color: #9a9a94;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .4px;
+  }
+  .sheet-option {
+    width: 100%;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border: 0;
+    border-radius: 12px;
+    padding: 0 9px;
+    background: transparent;
+    color: #343431;
+    font-size: 12px;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sheet-option.active {
+    background: #fff;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+  }
+  .sheet-option .radio {
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid #c9c9c2;
+    border-radius: 50%;
+    margin-left: auto;
+    flex: none;
+  }
+  .sheet-option.active .radio {
+    border: 4.5px solid #222;
+    background: #fff;
+  }
+  .sheet-option .checkbox {
+    width: 18px;
+    height: 18px;
+    border: 1.6px solid #c9c9c2;
+    border-radius: 6px;
+    margin-left: auto;
+    flex: none;
+    position: relative;
+    background: #fff;
+  }
+  .sheet-option.active .checkbox {
+    border-color: #222;
+    background: #222;
+  }
+  .sheet-option.active .checkbox::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 1.5px;
+    width: 5px;
+    height: 9px;
+    border: solid #fff;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(45deg);
+  }
+  .sheet-section-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sheet-hint {
+    color: #b0b0aa;
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  .sheet-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 10px 3px 0;
+    border-top: 1px solid #ededeb;
+  }
+  .sheet-summary { color: #7a7a74; font-size: 10px; font-weight: 700; }
+  .sheet-done {
+    height: 34px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 11px;
+    background: #fff;
+    color: #171817;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .08);
+  }
+  .quick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 0 3px 4px;
+  }
+  .quick-tile {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 0;
+    border-radius: 12px;
+    background: #f0f0ed;
+    color: #55554f;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .quick-tile.active {
+    background: #fff;
+    color: #171817;
+    box-shadow: 0 3px 9px rgba(0, 0, 0, .08);
+  }
+  .quick-icon {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: #deded8;
+    color: #6d6d66;
+    font-size: 8px;
+    font-weight: 800;
+  }
+  .quick-tile.active .quick-icon { background: #e9e9e4; color: #222; }
+  .sheet-group-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sheet-option-count { flex: none; color: #969690; font-size: 10px; font-weight: 600; }
+  .option-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 8px;
+    font-weight: 800;
+    flex: none;
+  }
+
+  .inline-filter-btn {
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: #ecece8;
+    color: #565650;
+    font-size: 10.5px;
+    font-weight: 800;
+    max-width: 154px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .inline-filter-btn.active {
+    background: #fff;
+    color: #171817;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .08);
+  }
+  .inline-source-trigger {
+    flex: none;
+    gap: 4px;
+    max-width: 164px;
+  }
+  .inline-source-trigger .trigger-funnel { flex: none; width: 12px; height: 12px; opacity: .72; }
+  .inline-source-trigger .source-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .inline-source-trigger .chevron { flex: none; margin-left: -1px; font-size: 8.5px; opacity: .6; }
+  .popover-anchor { position: relative; }
+  .popover-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: rgba(18, 20, 18, .16);
+  }
+  .popover {
+    position: absolute;
+    top: 35px;
+    right: 0;
+    z-index: 8;
+    width: 188px;
+    padding: 6px;
+    border: 1px solid #e4e4de;
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .16);
+  }
+  .popover .sheet-option { min-height: 34px; padding: 0 8px; font-size: 11px; }
+  .popover .sheet-option .radio { width: 14px; height: 14px; }
+  .popover .sheet-option.active .radio { border-width: 4px; }
+
+  .group-pill-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .group-pill-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 1px 3px;
+  }
+  .group-pill-row::-webkit-scrollbar { display: none; }
+  .group-pill {
+    flex: none;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px 0 5px;
+    border: 1px solid #e4e4de;
+    border-radius: 16px;
+    background: #fff;
+    color: #565650;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .group-pill.active {
+    background: #fff;
+    border-color: #e4e4de;
+    color: #171817;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, .10);
+  }
+  .group-pill-avatar {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 8.5px;
+    font-weight: 800;
+  }
+  .group-pill-name {
+    max-width: 78px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .group-more {
+    flex: none;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #deded8;
+    border-radius: 16px;
+    background: #f0f0ed;
+    color: #55554f;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .notes {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #deded8;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .55);
+    color: #6f6f68;
+    font-size: 11px;
+    line-height: 1.65;
+  }
+  .notes b { color: #3b3b37; }
+
+  @media (max-width: 720px) {
+    body { padding: 22px 12px 42px; }
+    h1 { font-size: 21px; }
+    .grid { grid-template-columns: 1fr; }
+    .variant-card { width: 100%; }
+    .phone-mount { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <header class="page-head">
+    <div class="eyebrow">CHRONOFLOW · FILTER EXPLORATION</div>
+    <h1>主日程 / 待办 · 来源切换交互方案</h1>
+    <p>每个手机都可直接点击。默认选中「全部」，列表会随筛选实时变化；同一套组件同时用于日历页和待办页，C 方案下方附日历页示例。</p>
+    <div class="legend-row">
+      <span class="legend-pill"><span class="legend-dot"></span>默认全部</span>
+      <span class="legend-pill">个人事项不显示群标记</span>
+      <span class="legend-pill">群事项保留群名称</span>
+      <span class="legend-pill">群数量多时也能扩展</span>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <script>
+    const GROUPS = [
+      { id: 'g1', name: '产品组', short: '产', color: '#2f8f5b', badge: '' },
+      { id: 'g2', name: 'QA_UI_Group_2215', short: 'QA', color: '#4f73d9', badge: 'blue' },
+      { id: 'g3', name: '周末徒步', short: '周', color: '#ef8a2b', badge: 'orange' },
+      { id: 'g4', name: '读书打卡', short: '读', color: '#7c5cd6', badge: 'blue' },
+      { id: 'g5', name: '产品运营协作群', short: '运', color: '#c85a7a', badge: 'orange' },
+    ];
+
+    const ITEMS = [
+      { title: '整理下周项目计划', meta: '今天 18:00', source: 'personal', groupId: null },
+      { title: '完成首页交互评审', meta: '今天 20:00', source: 'group', groupId: 'g1' },
+      { title: '回归测试群组通知', meta: '明天 10:00', source: 'group', groupId: 'g2' },
+      { title: '产品周会', meta: '周四 14:00', source: 'group', groupId: 'g1' },
+      { title: '准备徒步装备', meta: '周六 09:00', source: 'group', groupId: 'g3' },
+      { title: '预约牙医复查', meta: '周五 16:30', source: 'personal', groupId: null },
+      { title: '整理本周读书笔记', meta: '周日 20:00', source: 'group', groupId: 'g4' },
+      { title: '确认活动排期', meta: '后天 11:00', source: 'group', groupId: 'g5' },
+    ];
+
+    const CALENDAR_EVENTS = [
+      { year: 2026, month: 12, day: 28, time: '18:00', title: '整理下周项目计划', source: 'personal', groupId: null },
+      { year: 2026, month: 12, day: 28, time: '20:00', title: '完成首页交互评审', source: 'group', groupId: 'g1' },
+      { year: 2026, month: 12, day: 29, time: '10:00', title: '回归测试群组通知', source: 'group', groupId: 'g2' },
+      { year: 2026, month: 12, day: 30, time: '11:00', title: '确认活动排期', source: 'group', groupId: 'g5' },
+      { year: 2026, month: 12, day: 31, time: '14:00', title: '产品周会', source: 'group', groupId: 'g1' },
+      { year: 2027, month: 1, day: 1, time: '16:30', title: '预约牙医复查', source: 'personal', groupId: null },
+      { year: 2027, month: 1, day: 2, time: '09:00', title: '准备徒步装备', source: 'group', groupId: 'g3' },
+      { year: 2027, month: 1, day: 3, time: '20:00', title: '整理本周读书笔记', source: 'group', groupId: 'g4' },
+    ];
+
+    const FILTER_OPTIONS = [
+      { key: 'all', label: '全部', section: '快捷筛选' },
+      { key: 'personal', label: '个人', section: '快捷筛选' },
+      { key: 'groups', label: '全部群组', section: '快捷筛选' },
+      ...GROUPS.map(group => ({ key: `g:${group.id}`, label: group.name, section: '我的群组', group })),
+    ];
+
+    function isGroupFilter(filter) {
+      return filter === 'groups' || filter.startsWith('g:');
+    }
+
+    function groupIdsOfFilter(filter) {
+      if (filter === 'groups') return GROUPS.map(group => group.id);
+      if (filter.startsWith('g:')) {
+        const ids = filter.slice(2).split(',').filter(Boolean);
+        return GROUPS.map(group => group.id).filter(id => ids.includes(id));
+      }
+      return [];
+    }
+
+    function isAllGroupsFilter(filter) {
+      return filter === 'groups'
+        || (filter.startsWith('g:') && groupIdsOfFilter(filter).length === GROUPS.length);
+    }
+
+    function filterFromGroupIds(ids) {
+      const unique = GROUPS.map(group => group.id).filter(id => ids.includes(id));
+      if (!unique.length) return 'groups';
+      return `g:${unique.join(',')}`;
+    }
+
+    function groupColorsOfFilter(filter) {
+      if (!filter.startsWith('g:') || isAllGroupsFilter(filter)) return [];
+      return groupIdsOfFilter(filter)
+        .map(id => GROUPS.find(group => group.id === id)?.color)
+        .filter(Boolean);
+    }
+
+    function filterLabel(filter) {
+      if (filter === 'groups') return '全部群组';
+      if (filter.startsWith('g:')) {
+        const ids = groupIdsOfFilter(filter);
+        if (ids.length === GROUPS.length) return '全部群组';
+        if (ids.length === 1) return GROUPS.find(group => group.id === ids[0])?.name || '群组';
+        return `${ids.length} 个群组`;
+      }
+      return FILTER_OPTIONS.find(option => option.key === filter)?.label || '全部';
+    }
+
+    function matches(item, filter) {
+      if (filter === 'all') return true;
+      if (filter === 'personal') return item.source === 'personal';
+      if (filter === 'groups') return item.source === 'group';
+      if (filter.startsWith('g:')) {
+        return item.source === 'group' && groupIdsOfFilter(filter).includes(item.groupId);
+      }
+      return true;
+    }
+
+    function visibleItems(filter) {
+      return ITEMS.filter(item => matches(item, filter));
+    }
+
+    function groupOf(item) {
+      return GROUPS.find(group => group.id === item.groupId);
+    }
+
+    function listHtml(filter, headingExtra = '') {
+      const items = visibleItems(filter);
+      const heading = `
+        <div class="list-heading">
+          <div class="list-heading-left">
+            <span class="list-title">进行中</span>
+            <span class="list-count">${items.length}</span>
+          </div>
+          ${headingExtra}
+        </div>`;
+      if (!items.length) {
+        return heading + `
+          <div class="empty">
+            <div class="empty-icon">✓</div>
+            暂无待办
+          </div>`;
+      }
+      return heading + items.map(item => {
+        const group = groupOf(item);
+        const badge = group
+          ? `<span class="badge ${group.badge}">群组 · ${group.name}</span>`
+          : '';
+        return `
+          <div class="task-card">
+            <span class="task-check"></span>
+            <div class="task-main">
+              <div class="task-title">${item.title}</div>
+              <div class="task-meta">${badge}<span>${item.meta}</span></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function calendarDayKey(year, month, day) {
+      return `${year}-${month}-${day}`;
+    }
+
+    function buildCalendarCells(year, month) {
+      const first = new Date(year, month - 1, 1);
+      const offset = (first.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const cells = [];
+      for (let index = offset; index > 0; index -= 1) {
+        const date = new Date(year, month - 1, 1 - index);
+        cells.push({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate(), inMonth: false });
+      }
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        cells.push({ year, month, day, inMonth: true });
+      }
+      let next = new Date(year, month - 1, daysInMonth + 1);
+      while (cells.length % 7 !== 0) {
+        cells.push({ year: next.getFullYear(), month: next.getMonth() + 1, day: next.getDate(), inMonth: false });
+        next = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1);
+      }
+      return cells;
+    }
+
+    function shiftCalendarMonth(state, delta) {
+      const date = new Date(state.calYear, state.calMonth - 1 + delta, 1);
+      state.calYear = date.getFullYear();
+      state.calMonth = date.getMonth() + 1;
+      state.calSelected = calendarDayKey(state.calYear, state.calMonth, 1);
+    }
+
+    function calendarEventCardHtml(item) {
+      const group = item.source === 'group' ? GROUPS.find(entry => entry.id === item.groupId) : null;
+      const railColor = group ? group.color : '#62625c';
+      const badge = group ? `<span class="badge ${group.badge}">群组 · ${group.name}</span>` : '';
+      return `
+        <div class="task-card cal-event-card">
+          <span class="event-rail" style="background:${railColor}"></span>
+          <div class="task-main">
+            <div class="cal-event-top">
+              <span class="event-time" style="color:${railColor}">${item.time}</span>
+              <span class="event-tag">日程</span>
+              ${badge}
+            </div>
+            <div class="task-title">${item.title}</div>
+          </div>
+        </div>`;
+    }
+
+    function calendarPageHtml(state) {
+      const year = state.calYear || 2026;
+      const month = state.calMonth || 12;
+      const selectedKey = state.calSelected || '2026-12-28';
+      const [selYear, selMonth, selDay] = selectedKey.split('-').map(Number);
+      const visibleEvents = CALENDAR_EVENTS.filter(item => matches(item, state.filter));
+      const dotDays = new Set(visibleEvents.map(item => calendarDayKey(item.year, item.month, item.day)));
+      const selectedEvents = visibleEvents.filter(item => calendarDayKey(item.year, item.month, item.day) === selectedKey);
+      const monthCount = visibleEvents.filter(item => item.year === year && item.month === month).length;
+      const selectedDate = new Date(selYear, selMonth - 1, selDay);
+      const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const cells = buildCalendarCells(year, month).map(cell => {
+        const key = calendarDayKey(cell.year, cell.month, cell.day);
+        const active = key === selectedKey;
+        const hasEvent = dotDays.has(key);
+        return `<button class="cal-cell ${cell.inMonth ? '' : 'muted'} ${active ? 'active' : ''}" data-cal-day="${key}" aria-label="${cell.month}月${cell.day}日">
+          <span class="cal-day">${cell.day}</span>
+          ${hasEvent ? '<span class="cal-dot"></span>' : ''}
+        </button>`;
+      }).join('');
+      return `
+        ${phoneTop('日历', `<span class="top-count">${month}月 · ${monthCount} 项</span>`)}
+        <div class="cal-month-row">
+          <button class="cal-arrow" data-cal-prev aria-label="上个月">‹</button>
+          <div class="cal-month-title">${year}年${month}月</div>
+          <button class="cal-arrow" data-cal-next aria-label="下个月">›</button>
+        </div>
+        <div class="cal-weekdays">${['一', '二', '三', '四', '五', '六', '日'].map(day => `<span>${day}</span>`).join('')}</div>
+        <div class="cal-grid">${cells}</div>
+        <div class="cal-list-area">
+          <div class="cal-day-head">
+            <div class="cal-day-heading">
+              <span class="cal-day-title">${selMonth}月${selDay}日</span>
+              <span class="list-count">${selectedEvents.length}</span>
+              <span class="cal-day-sub">${weekNames[selectedDate.getDay()]}</span>
+            </div>
+            ${inlineSourceTriggerHtml(state)}
+          </div>
+          ${selectedEvents.length
+            ? selectedEvents.map(calendarEventCardHtml).join('')
+            : '<div class="empty"><div class="empty-icon">✓</div>暂无日程</div>'}
+        </div>
+        ${sheetHtml(state, state.filter, { multi: true })}`;
+    }
+
+    function navHtml(activeTab = '待办') {
+      const itemClass = name => `nav-item${activeTab === name ? ' active' : ''}`;
+      return `
+        <div class="fab">＋</div>
+        <nav class="bottom-nav">
+          <div class="${itemClass('首页')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9 20v-6h6v6"/></svg>
+            <span>首页</span>
+          </div>
+          <div class="${itemClass('待办')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+            <span>待办</span>
+          </div>
+          <div class="${itemClass('群组')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c.7-3 2.6-4.5 5.5-4.5s4.8 1.5 5.5 4.5"/><circle cx="17" cy="8" r="2.2"/><path d="M15.7 13.8c2.7-.2 4.3 1.2 4.8 4.2"/></svg>
+            <span>群组</span>
+          </div>
+          <div class="${itemClass('我的')}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.1"/><path d="M5 20c.7-4 3-6 7-6s6.3 2 7 6"/></svg>
+            <span>我的</span>
+          </div>
+        </nav>`;
+    }
+
+    function shell(inner, activeTab = '待办') {
+      return `<div class="phone"><div class="phone-screen">${inner}${navHtml(activeTab)}</div></div>`;
+    }
+
+    function phoneTop(title = '待办', extra = '') {
+      return `<div class="top-bar"><div class="top-title">${title}</div>${extra}</div>`;
+    }
+
+    function chipsHtml(filter, className = '') {
+      return `<div class="chips ${className}">${FILTER_OPTIONS.map(option => `
+        <button class="chip ${filter === option.key ? 'active' : ''} ${option.group ? 'group-chip' : ''}" data-filter="${option.key}">
+          ${option.label}
+        </button>`).join('')}</div>`;
+    }
+
+    function segmentedHtml(filter) {
+      const groupMode = filter === 'groups' || filter.startsWith('g:');
+      return `
+        <div class="segmented">
+          <button class="seg ${filter === 'all' ? 'active' : ''}" data-seg="all">全部</button>
+          <button class="seg ${filter === 'personal' ? 'active' : ''}" data-seg="personal">个人</button>
+          <button class="seg ${groupMode ? 'active' : ''}" data-seg="groups">群组</button>
+        </div>`;
+    }
+
+    function groupSubRowHtml(filter) {
+      const groupMode = filter === 'groups' || filter.startsWith('g:');
+      if (!groupMode) return '';
+      const chips = [
+        `<button class="sub-chip ${filter === 'groups' ? 'active' : ''}" data-filter="groups">全部群组</button>`,
+        ...GROUPS.map(group => `
+          <button class="sub-chip ${filter === `g:${group.id}` ? 'active' : ''}" data-filter="g:${group.id}">
+            <span class="dot" style="background:${group.color}"></span>${group.name}
+          </button>`),
+      ];
+      return `<div class="sub-row">${chips.join('')}</div>`;
+    }
+
+    function quickFilterTilesHtml(filter) {
+      const groupActive = filter === 'groups' || filter.startsWith('g:');
+      const quick = [
+        { key: 'all', label: '全部', icon: '全' },
+        { key: 'personal', label: '个人', icon: '个' },
+        { key: 'groups', label: '群组', icon: '群' },
+      ];
+      return `<div class="quick-grid">${quick.map(option => {
+        const active = option.key === 'groups' ? groupActive : filter === option.key;
+        return `<button class="quick-tile ${active ? 'active' : ''}" data-sheet-quick="${option.key}">
+          <span class="quick-icon">${option.icon}</span>${option.label}
+        </button>`;
+      }).join('')}</div>`;
+    }
+
+    function sheetSummary(filter) {
+      if (filter === 'all') return '显示全部来源';
+      if (filter === 'personal') return '仅看个人';
+      if (isAllGroupsFilter(filter)) return `全部群组 · ${visibleItems('groups').length} 项`;
+      const ids = groupIdsOfFilter(filter);
+      return `已选 ${ids.length} 个群组 · ${visibleItems(filter).length} 项`;
+    }
+
+    function sheetHtml(state, draft, { multi = false } = {}) {
+      const selectedIds = multi ? groupIdsOfFilter(draft) : [];
+      const allSelected = multi ? isAllGroupsFilter(draft) : draft === 'groups';
+      const indicatorClass = multi ? 'checkbox' : 'radio';
+      const groupRows = [
+        `<button class="sheet-option ${allSelected ? 'active' : ''}" data-sheet-filter="groups">
+          <span class="option-dot" style="background:#60605a">群</span>
+          <span class="sheet-group-name">全部群组</span>
+          <span class="sheet-option-count">${visibleItems('groups').length} 项</span>
+          <span class="${indicatorClass}"></span>
+        </button>`,
+        ...GROUPS.map(group => {
+          const key = `g:${group.id}`;
+          const checked = multi
+            ? draft.startsWith('g:') && selectedIds.includes(group.id)
+            : draft === key;
+          const actionAttr = multi
+            ? `data-sheet-toggle-group="${group.id}"`
+            : `data-sheet-filter="${key}"`;
+          return `<button class="sheet-option ${checked ? 'active' : ''}" ${actionAttr}>
+            <span class="option-dot" style="background:${group.color}">${group.short}</span>
+            <span class="sheet-group-name">${group.name}</span>
+            <span class="sheet-option-count">${visibleItems(key).length} 项</span>
+            <span class="${indicatorClass}"></span>
+          </button>`;
+        }),
+      ].join('');
+      const hint = multi ? '<span class="sheet-hint">可多选</span>' : '';
+      const footer = multi ? `
+        <div class="sheet-footer">
+          <span class="sheet-summary">${sheetSummary(draft)}</span>
+          <button class="sheet-done" data-sheet-done>完成</button>
+        </div>` : '';
+      return `
+        <div class="sheet-scrim ${state.sheetOpen ? 'open' : ''}" data-close-sheet aria-hidden="${state.sheetOpen ? 'false' : 'true'}">
+          <div class="sheet" data-sheet>
+            <div class="sheet-handle"></div>
+            <div class="sheet-title">按来源筛选</div>
+            ${quickFilterTilesHtml(draft)}
+            <div class="sheet-section sheet-section-row"><span>我的群组 · ${GROUPS.length}</span>${hint}</div>
+            <div class="sheet-group-list">${groupRows}</div>
+            ${footer}
+          </div>
+        </div>`;
+    }
+
+    function inlineSourceTriggerHtml(state) {
+      const filter = state.filter;
+      const label = filterLabel(filter);
+      const colors = groupColorsOfFilter(filter);
+      const dots = colors.length
+        ? `<span class="source-dots">${colors.slice(0, 3).map(color => `<span class="source-dot" style="background:${color}"></span>`).join('')}</span>`
+        : '';
+      return `<button class="inline-filter-btn inline-source-trigger ${filter !== 'all' ? 'active' : ''}" data-open-sheet aria-label="按来源筛选">
+        <svg class="trigger-funnel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6 7v5l-4 2v-7z"/></svg>
+        ${dots}
+        <span class="source-label">${label}</span>
+        <span class="chevron">▾</span>
+      </button>`;
+    }
+
+    function inlinePopoverHtml(state) {
+      if (!state.popoverOpen) return '';
+      const options = FILTER_OPTIONS.map(option => {
+        const dot = option.group
+          ? `<span class="option-dot" style="background:${option.group.color}">${option.group.short}</span>`
+          : `<span class="option-dot" style="background:${option.key === 'all' ? '#222' : option.key === 'personal' ? '#6f6f68' : '#8a8a84'}">${option.key === 'all' ? '全' : option.key === 'personal' ? '个' : '群'}</span>`;
+        return `
+          <button class="sheet-option ${state.filter === option.key ? 'active' : ''}" data-popover-filter="${option.key}">
+            ${dot}<span>${option.label}</span><span class="radio"></span>
+          </button>`;
+      }).join('');
+      return `
+        <div class="popover">${options}</div>`;
+    }
+
+    function groupPillRowHtml(filter) {
+      const groupMode = filter === 'groups' || filter.startsWith('g:');
+      if (!groupMode) return '';
+      const groups = GROUPS.map(group => `
+        <button class="group-pill ${filter === `g:${group.id}` ? 'active' : ''}" data-filter="g:${group.id}">
+          <span class="group-pill-avatar" style="background:${group.color}">${group.short}</span>
+          <span class="group-pill-name">${group.name.replace('QA_UI_Group_2215', 'QA_UI')}</span>
+        </button>`).join('');
+      const more = GROUPS.length > 3 ? '<button class="group-more" data-open-sheet>更多</button>' : '';
+      return `<div class="group-pill-wrap"><div class="group-pill-row">${groups}</div>${more}</div>`;
+    }
+
+    const VARIANTS = [
+      {
+        id: 'chips',
+        title: 'A · 修复版横滑胶囊',
+        tag: '现状修复',
+        desc: '<b>思路：</b>保留当前形式，只修掉被拉伸的 Bug，做成 32px 高的紧凑胶囊。默认「全部」在最左，群组名过长时截断。',
+        render(state) {
+          return shell(`
+            ${phoneTop('待办')}
+            <div class="filter-area">${chipsHtml(state.filter)}</div>
+            <div class="list-area">${listHtml(state.filter)}</div>`);
+        },
+      },
+      {
+        id: 'segmented',
+        title: 'B · 三段分段 + 群组二级',
+        tag: '层级清晰',
+        desc: '<b>思路：</b>第一行固定「全部 / 个人 / 群组」，只有选到群组时才出现第二行群名。群很多时也不会把第一行挤满。',
+        render(state) {
+          return shell(`
+            ${phoneTop('待办')}
+            <div class="filter-area">${segmentedHtml(state.filter)}${groupSubRowHtml(state.filter)}</div>
+            <div class="list-area">${listHtml(state.filter)}</div>`);
+        },
+      },
+      {
+        id: 'sheet',
+        title: 'C · 单行下拉筛选（优化）',
+        tag: '推荐',
+        recommended: true,
+        desc: '<b>优化点：</b>入口像 D 方案一样内嵌到「进行中」右侧，不单独占一行；按钮带漏斗图标和当前来源。底部面板把「全部 / 个人 / 群组」做成三宫格，下面按群组展示头像、全名和事项数量。群组支持多选，勾选多个群组后实时合并事项，底部「完成」收起面板。',
+        render(state) {
+          const trigger = inlineSourceTriggerHtml(state);
+          return shell(`
+            ${phoneTop('待办', `<span class="top-count">${visibleItems(state.filter).length} 项</span>`)}
+            <div class="list-area">${listHtml(state.filter, trigger)}</div>
+            ${sheetHtml(state, state.filter, { multi: true })}`);
+        },
+      },
+      {
+        id: 'sheet-calendar',
+        title: 'C · 日历页（同一入口）',
+        tag: '配套',
+        desc: '<b>思路：</b>与 C 方案共用同一套来源筛选。入口放到当天日期右侧，不额外占一行；点击打开底部多选面板。月历圆点与当天日程列表会随筛选实时变化，切换日期也可直接点月历。',
+        render(state) {
+          return shell(calendarPageHtml(state), '首页');
+        },
+      },
+      {
+        id: 'inline',
+        title: 'D · 列表标题内嵌筛选',
+        tag: '最省空间',
+        desc: '<b>思路：</b>不单独占一行，把筛选入口放到「进行中 5」右侧的胶囊按钮里，点击弹出小浮层。适合日历/待办都保持页面干净。',
+        render(state) {
+          const button = `
+            <div class="popover-anchor">
+              <button class="inline-filter-btn ${state.filter !== 'all' ? 'active' : ''}" data-open-popover>
+                ${filterLabel(state.filter)} <span style="font-size:9px;opacity:.7">▾</span>
+              </button>
+              ${inlinePopoverHtml(state)}
+            </div>`;
+          const scrim = state.popoverOpen ? '<div class="popover-scrim" data-close-popover></div>' : '';
+          return shell(`
+            ${phoneTop('待办', `<span class="top-count">${visibleItems(state.filter).length} 项</span>`)}
+            <div class="list-area">${listHtml(state.filter, button)}</div>
+            ${scrim}`);
+        },
+      },
+      {
+        id: 'avatars',
+        title: 'E · 群组头像横滑（优化）',
+        tag: '群组感',
+        desc: '<b>优化点：</b>保留三段切换，群组态改用紧凑的小头像胶囊，少占高度；去掉重复的「全部群组」，再点「群组」或已选群组即可回到全部；群多时右侧固定「更多」，打开完整群组面板。',
+        render(state) {
+          return shell(`
+            ${phoneTop('待办')}
+            <div class="filter-area">${segmentedHtml(state.filter)}${groupPillRowHtml(state.filter)}</div>
+            <div class="list-area">${listHtml(state.filter)}</div>
+            ${sheetHtml(state, state.sheetDraft || state.filter)}`);
+        },
+      },
+    ];
+
+    const grid = document.getElementById('grid');
+
+    function mountVariant(mount, variant, state) {
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      const previousList = mount.querySelector('.list-area');
+      const previousListScroll = previousList ? previousList.scrollTop : 0;
+      const previousCalList = mount.querySelector('.cal-list-area');
+      const previousCalScroll = previousCalList ? previousCalList.scrollTop : 0;
+      const previousRow = mount.querySelector('.group-pill-row');
+      const previousScroll = previousRow ? previousRow.scrollLeft : 0;
+      mount.innerHTML = variant.render(state);
+      const nextList = mount.querySelector('.list-area');
+      if (nextList) nextList.scrollTop = previousListScroll;
+      const nextCalList = mount.querySelector('.cal-list-area');
+      if (nextCalList) nextCalList.scrollTop = previousCalScroll;
+      if (window.scrollX !== pageScrollX || window.scrollY !== pageScrollY) {
+        window.scrollTo(pageScrollX, pageScrollY);
+      }
+      const row = mount.querySelector('.group-pill-row');
+      if (!row) return;
+      row.scrollLeft = previousScroll;
+      const active = row.querySelector('.group-pill.active');
+      if (!active) return;
+      const rowRect = row.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      if (activeRect.left < rowRect.left) row.scrollLeft -= rowRect.left - activeRect.left + 8;
+      else if (activeRect.right > rowRect.right) row.scrollLeft += activeRect.right - rowRect.right + 8;
+    }
+
+    function renderAll() {
+      grid.innerHTML = VARIANTS.map(variant => `
+        <section class="variant-card" data-variant="${variant.id}">
+          <div class="variant-head">
+            <div class="variant-title">${variant.title}</div>
+            <div class="variant-tag ${variant.recommended ? 'recommended' : ''}">${variant.tag}</div>
+          </div>
+          <div class="phone-mount" data-mount="${variant.id}"></div>
+          <div class="notes">${variant.desc}</div>
+        </section>`).join('');
+      for (const variant of VARIANTS) {
+        const mount = grid.querySelector(`[data-mount="${variant.id}"]`);
+        mountVariant(mount, variant, { filter: 'all', sheetOpen: false, popoverOpen: false });
+      }
+      bindEvents();
+    }
+
+    function rerenderVariant(card, variant, state) {
+      const mount = card.querySelector(`[data-mount="${variant.id}"]`);
+      mountVariant(mount, variant, state);
+      bindEvents(card);
+    }
+
+    function findState(card) {
+      return card._state || (card._state = {
+        filter: 'all',
+        groupFilter: 'groups',
+        sheetDraft: 'all',
+        sheetOpen: false,
+        popoverOpen: false,
+        calYear: 2026,
+        calMonth: 12,
+        calSelected: '2026-12-28',
+      });
+    }
+
+    function syncSheetSelection(card, state) {
+      const draft = state.sheetDraft || state.filter;
+      const groupActive = draft === 'groups' || draft.startsWith('g:');
+      card.querySelectorAll('[data-sheet-quick]').forEach(button => {
+        const key = button.dataset.sheetQuick;
+        const active = key === 'groups' ? groupActive : draft === key;
+        button.classList.toggle('active', active);
+      });
+      card.querySelectorAll('[data-sheet-filter]').forEach(button => {
+        button.classList.toggle('active', button.dataset.sheetFilter === draft);
+      });
+    }
+
+    function setSheetOpen(card, state, open) {
+      state.sheetOpen = open;
+      const scrim = card.querySelector('.sheet-scrim');
+      if (!scrim) return;
+      if (open) state.sheetDraft = state.filter;
+      scrim.classList.toggle('open', open);
+      scrim.setAttribute('aria-hidden', open ? 'false' : 'true');
+      if (open) syncSheetSelection(card, state);
+    }
+
+    function bindEvents(onlyCard) {
+      const cards = onlyCard ? [onlyCard] : Array.from(grid.querySelectorAll('.variant-card'));
+      cards.forEach(card => {
+        const variant = VARIANTS.find(item => item.id === card.dataset.variant);
+        const state = findState(card);
+        const isMultiSheet = variant.id === 'sheet' || variant.id === 'sheet-calendar';
+
+        card.querySelectorAll('[data-filter]').forEach(button => {
+          button.addEventListener('click', () => {
+            const next = button.dataset.filter;
+            state.filter = button.classList.contains('group-pill') && state.filter === next ? 'groups' : next;
+            state.sheetOpen = false;
+            state.popoverOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-seg]').forEach(button => {
+          button.addEventListener('click', () => {
+            const next = button.dataset.seg;
+            state.filter = next;
+            state.sheetOpen = false;
+            state.popoverOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-open-sheet]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.popoverOpen = false;
+            setSheetOpen(card, state, true);
+          });
+        });
+
+        card.querySelectorAll('[data-close-sheet]').forEach(layer => {
+          layer.addEventListener('click', event => {
+            if (event.target.closest('[data-sheet]')) return;
+            setSheetOpen(card, state, false);
+          });
+        });
+
+        card.querySelectorAll('[data-sheet-filter]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.filter = button.dataset.sheetFilter;
+            state.sheetDraft = state.filter;
+            if (isMultiSheet) {
+              state.groupFilter = state.filter;
+              state.sheetOpen = true;
+              rerenderVariant(card, variant, state);
+              return;
+            }
+            state.sheetOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-sheet-toggle-group]').forEach(button => {
+          button.addEventListener('click', () => {
+            const groupId = button.dataset.sheetToggleGroup;
+            let selected;
+            if (state.filter.startsWith('g:')) {
+              selected = groupIdsOfFilter(state.filter);
+              selected = selected.includes(groupId)
+                ? selected.filter(id => id !== groupId)
+                : [...selected, groupId];
+              if (!selected.length) {
+                state.filter = 'groups';
+                state.groupFilter = 'groups';
+                state.sheetDraft = 'groups';
+                state.sheetOpen = true;
+                rerenderVariant(card, variant, state);
+                return;
+              }
+            } else {
+              selected = [groupId];
+            }
+            state.filter = filterFromGroupIds(selected);
+            state.groupFilter = state.filter;
+            state.sheetDraft = state.filter;
+            state.sheetOpen = true;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-sheet-done]').forEach(button => {
+          button.addEventListener('click', () => {
+            setSheetOpen(card, state, false);
+          });
+        });
+
+        card.querySelectorAll('[data-sheet-quick]').forEach(button => {
+          button.addEventListener('click', () => {
+            const next = button.dataset.sheetQuick;
+            if (isMultiSheet) {
+              if (next === 'groups') {
+                state.filter = state.groupFilter || 'groups';
+                state.sheetDraft = state.filter;
+                state.sheetOpen = true;
+                rerenderVariant(card, variant, state);
+                return;
+              }
+              state.filter = next;
+              state.sheetDraft = next;
+              state.sheetOpen = false;
+              rerenderVariant(card, variant, state);
+              return;
+            }
+            if (next === 'groups') {
+              state.sheetDraft = 'groups';
+              syncSheetSelection(card, state);
+              return;
+            }
+            state.filter = next;
+            state.sheetDraft = next;
+            state.sheetOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-open-popover]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.popoverOpen = !state.popoverOpen;
+            state.sheetOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-close-popover]').forEach(layer => {
+          layer.addEventListener('click', () => {
+            state.popoverOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-popover-filter]').forEach(button => {
+          button.addEventListener('click', () => {
+            state.filter = button.dataset.popoverFilter;
+            state.popoverOpen = false;
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-day]').forEach(button => {
+          button.addEventListener('click', () => {
+            const [year, month, day] = button.dataset.calDay.split('-').map(Number);
+            state.calYear = year;
+            state.calMonth = month;
+            state.calSelected = calendarDayKey(year, month, day);
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-prev]').forEach(button => {
+          button.addEventListener('click', () => {
+            shiftCalendarMonth(state, -1);
+            rerenderVariant(card, variant, state);
+          });
+        });
+
+        card.querySelectorAll('[data-cal-next]').forEach(button => {
+          button.addEventListener('click', () => {
+            shiftCalendarMonth(state, 1);
+            rerenderVariant(card, variant, state);
+          });
+        });
+      });
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

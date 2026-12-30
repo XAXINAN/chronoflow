@@ -25,6 +25,7 @@ public record RecurrenceRule(int interval, String unit, String endType, LocalDat
 
     public static RecurrenceRule parse(JsonNode value, OffsetDateTime startAt) {
         if (value == null || value.isNull()) return null;
+        if (startAt == null) throw ApiException.unprocessable("重复日程至少需要开始时间或结束时间");
         if (!value.isObject()) throw ApiException.unprocessable("重复规则无效");
         JsonNode interval = value.get("interval");
         JsonNode unit = value.get("unit");

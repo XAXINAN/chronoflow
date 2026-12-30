@@ -5,7 +5,7 @@ import jakarta.validation.constraints.*;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-public record EventRequest(@NotBlank @Size(max=200) String title, @NotNull OffsetDateTime start_at,
+public record EventRequest(@NotBlank @Size(max=200) String title, OffsetDateTime start_at, OffsetDateTime end_at,
                            @Size(max=4000, message="备注长度不能超过 4000 个字符") String notes,
                            @Size(max=200) String place_name, @Size(max=500) String address,
                            @DecimalMin("-90.0") @DecimalMax("90.0") Double latitude,

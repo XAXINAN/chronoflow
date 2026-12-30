@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>专利附图预览与打印</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f2f2f2; color: #000; font-family: "Microsoft YaHei", "SimSun", sans-serif; }
+    header { padding: 20px 28px; background: #fff; border-bottom: 1px solid #bbb; }
+    header h1 { margin: 0 0 8px; font-size: 22px; }
+    header p { margin: 0; font-size: 14px; line-height: 1.7; }
+    main { padding: 24px; }
+    figure { margin: 0 auto 28px; padding: 20px; max-width: 1500px; background: #fff; border: 1px solid #ccc; page-break-after: always; }
+    figure:last-child { page-break-after: auto; }
+    img { display: block; width: 100%; height: auto; border: 1px solid #ddd; background: #fff; }
+    figcaption { padding-top: 10px; text-align: center; font-size: 16px; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: #fff; }
+      header { display: none; }
+      main { padding: 0; }
+      figure { max-width: none; margin: 0; padding: 0; border: 0; }
+      img { border: 0; max-height: 170mm; object-fit: contain; }
+      figcaption { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>时纪流任务条专利附图</h1>
+    <p>共 6 张黑白线条附图。点击浏览器“打印 → 另存为 PDF”可导出横向页面；图1至图3为必要附图，图4至图6为补充附图。</p>
+  </header>
+  <main>
+    <figure><img src="图1_系统功能框图.svg" alt="图1 系统功能框图" /><figcaption>图1 系统功能框图</figcaption></figure>
+    <figure><img src="图2_主方法流程图.svg" alt="图2 主方法流程图" /><figcaption>图2 主方法流程图</figcaption></figure>
+    <figure><img src="图3_窗口状态转移图.svg" alt="图3 窗口状态转移图" /><figcaption>图3 窗口状态转移图</figcaption></figure>
+    <figure><img src="图4_双悬浮任务窗口结构图.svg" alt="图4 双悬浮任务窗口结构图" /><figcaption>图4 双悬浮任务窗口结构图</figcaption></figure>
+    <figure><img src="图5_多源信号时序图.svg" alt="图5 多源信号时序图" /><figcaption>图5 多源信号时序图</figcaption></figure>
+    <figure><img src="图6_锁屏解锁分屏旋转处理流程图.svg" alt="图6 锁屏、解锁、分屏和旋转处理流程图" /><figcaption>图6 锁屏、解锁、分屏和旋转处理流程图</figcaption></figure>
+  </main>
+</body>
+</html>

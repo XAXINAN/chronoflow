@@ -1,5 +1,5 @@
 import type { EventItem, Recurrence, TodoItem } from '../../shared/models/api';
-import { nextOccurrence } from './schedule';
+import { eventAnchor, eventAnchorTime, nextOccurrence } from './schedule';
 
 /**
  * 系统日历单向导出的纯数据转换（旧版原生 CalendarContract 模式）。
@@ -17,7 +17,7 @@ export const SYSTEM_CALENDAR_TASK_DEFAULT_END_MS = 365 * 24 * 60 * 60_000;
 export const SYSTEM_CALENDAR_BACKFILL_DAYS_BACK = 30;
 export const SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD = 365;
 export const SYSTEM_CALENDAR_TIMEZONE = 'Asia/Shanghai';
-/** App 日程只有一个时间点；系统日历里开始与结束时间相同，不占用时段。 */
+/** 只有单边时间时系统日历不占用额外时段；双边时间使用真实时长。 */
 export const SYSTEM_CALENDAR_DURATION_MS = 0;
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -64,16 +64,19 @@ export function recurrenceToRrule(recurrence: Recurrence | null | undefined): st
 
 /** 把日程转成原生模块要的字段；时间坏掉的条目直接抛错。 */
 export function buildSystemCalendarEvent(event: EventItem): SystemCalendarEvent {
-  const startMillis = Date.parse(event.start_at);
+  const anchor = eventAnchor(event);
+  const startMillis = anchor?.getTime() ?? NaN;
   if (!Number.isFinite(startMillis)) {
     throw new Error(`日程时间格式不正确：${event.title}`);
   }
-  // 目标应用的日程只有一个时间点：开始与结束时间相同。
+  const parsedEnd = event.end_at ? Date.parse(event.end_at) : NaN;
+  const endMillis = event.start_at && Number.isFinite(parsedEnd) && parsedEnd >= startMillis
+    ? parsedEnd : startMillis + SYSTEM_CALENDAR_DURATION_MS;
   return {
     eventId: event.id,
     title: event.title,
     startMillis,
-    endMillis: startMillis + SYSTEM_CALENDAR_DURATION_MS,
+    endMillis,
     allDay: false,
     timezone: SYSTEM_CALENDAR_TIMEZONE,
     rrule: recurrenceToRrule(event.recurrence),
@@ -98,7 +101,7 @@ export function systemCalendarEventOccurrences(
     if (!occurrence || occurrence.getTime() > rangeEnd.getTime()) return result;
     if (result.length >= 500) throw new Error('重复日程在同步范围内的次数过多');
     const startMillis = occurrence.getTime();
-    result.push({ ...base, startMillis, endMillis: startMillis + SYSTEM_CALENDAR_DURATION_MS, rrule: '' });
+    result.push({ ...base, startMillis, endMillis: startMillis + (base.endMillis - base.startMillis), rrule: '' });
     cursor = new Date(startMillis + 1);
   }
 }
@@ -108,8 +111,8 @@ export function selectedSystemCalendarEventOccurrences(event: EventItem, rangeSt
   if (!event.recurrence) return [buildSystemCalendarEvent(event)];
   const current = systemCalendarEventOccurrences(event, rangeStart, rangeEnd);
   if (current.length) return current;
-  const start = new Date(event.start_at);
-  if (!Number.isFinite(start.getTime())) throw new Error(`日程时间格式不正确：${event.title}`);
+  const start = eventAnchor(event);
+  if (!start) throw new Error(`日程时间格式不正确：${event.title}`);
   return systemCalendarEventOccurrences(event, new Date(start.getTime() - 1), new Date(start.getTime() + SYSTEM_CALENDAR_BACKFILL_DAYS_FORWARD * DAY_MS));
 }
 
@@ -219,12 +222,12 @@ export function isSystemCalendarEventInBackfillRange(
   rangeStart: Date,
   rangeEnd: Date,
 ): boolean {
-  const first = new Date(event.start_at);
-  if (!Number.isFinite(first.getTime())) return false;
+  const first = eventAnchorTime(event);
+  if (!Number.isFinite(first)) return false;
   const startMs = rangeStart.getTime();
   const endMs = rangeEnd.getTime();
   if (!event.recurrence) {
-    return first.getTime() >= startMs && first.getTime() <= endMs;
+    return first >= startMs && first <= endMs;
   }
   const next = nextOccurrence(event, new Date(startMs - 1));
   return next !== null && next.getTime() <= endMs;

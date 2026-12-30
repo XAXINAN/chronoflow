@@ -58,7 +58,7 @@ export function useTodoController(token: string | null, todos: TodoItem[], load:
   async function addTodo() {
     if (!token || !newTodo.trim() || todoAdding) return;
     if (attachmentBusy) {
-      Alert.alert('附件仍在上传', '请等待附件上传完成后再保存。');
+      Alert.alert('附件仍在上传，请稍后保存');
       return;
     }
     setTodoAdding(true);

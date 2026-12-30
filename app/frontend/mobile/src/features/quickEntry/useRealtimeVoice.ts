@@ -83,7 +83,7 @@ export function useRealtimeVoice({ token, onFinal, onError }: Options) {
     if (phaseRef.current !== 'idle') return;
     if (!token) { onErrorRef.current('请先登录后再使用语音输入'); return; }
     const native = nativeVoice();
-    if (!isAndroid() || !native) { onErrorRef.current('当前安装包不支持实时语音输入，请使用最新的 Android 安装包'); return; }
+    if (!isAndroid() || !native) { onErrorRef.current('当前版本暂不支持实时语音输入，请更新应用。'); return; }
     phaseRef.current = 'connecting';
     releaseRef.current = null;
     setPhase('connecting');

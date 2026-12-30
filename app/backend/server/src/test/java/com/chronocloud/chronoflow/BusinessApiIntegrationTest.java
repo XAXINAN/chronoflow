@@ -139,6 +139,7 @@ class BusinessApiIntegrationTest {
         jdbc.update("DELETE FROM admin_token_versions");
         jdbc.update("DELETE FROM verification_challenges");
         jdbc.update("DELETE FROM verification_sends");
+        jdbc.update("DELETE FROM push_devices");
         jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM chronoflow_number_claims");
     }

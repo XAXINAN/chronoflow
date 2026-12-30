@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import { useAppDialog } from '../../shared/components/AppDialog';
+import { AttachmentImageViewer } from '../../shared/components/AttachmentImageViewer';
 import type {
   AttachmentItem,
   GroupEventItem,
@@ -12,7 +13,7 @@ import type {
   GroupTodoMemberState,
   GroupTodoProgress,
 } from '../../shared/models/api';
-import { openAttachmentDocument } from '../../shared/services/attachments';
+import { openAttachmentDocument, refreshAttachmentUrl } from '../../shared/services/attachments';
 import { dateFromKey, formatChineseDate } from '../../shared/domain/schedule';
 import { iconMuted, inkStrong, surface } from '../../shared/styles/theme';
 import { groupEventTime, groupMemberAudienceLabel, groupTodoDueLabel, shortDateTime } from './groupFormat';
@@ -62,11 +63,35 @@ function DetailRow({ icon, label, value }: { icon: React.ComponentProps<typeof M
 
 function AttachmentRows({ token, attachments }: { token: string | null; attachments: AttachmentItem[] }) {
   const Alert = useAppDialog();
+  const [preview, setPreview] = useState<{ item: AttachmentItem; url: string } | null>(null);
+  const previewRefreshedRef = useRef(false);
   if (!attachments.length) return null;
   async function open(item: AttachmentItem) {
     if (!token) return;
+    if (item.image) {
+      try {
+        let url: string | null = null;
+        try { url = await refreshAttachmentUrl(token, item.id); }
+        catch { url = item.url; }
+        if (!url) throw new Error('图片地址暂时不可用，请稍后重试。');
+        previewRefreshedRef.current = false;
+        setPreview({ item, url });
+      } catch (error) {
+        Alert.alert('无法打开附件', error instanceof Error ? error.message : '请稍后重试');
+      }
+      return;
+    }
     try { await openAttachmentDocument(token, item); }
     catch (error) { Alert.alert('无法打开附件', error instanceof Error ? error.message : '请稍后重试'); }
+  }
+  async function refreshPreviewUrl() {
+    if (!token || !preview || previewRefreshedRef.current) return;
+    previewRefreshedRef.current = true;
+    try {
+      setPreview({ item: preview.item, url: await refreshAttachmentUrl(token, preview.item.id) });
+    } catch {
+      Alert.alert('图片地址暂时不可用', '请稍后重试');
+    }
   }
   return <View style={{ marginTop: 14 }}>
     <Text style={{ color: '#242424', fontSize: 13, fontWeight: '700', marginBottom: 6 }}>附件</Text>
@@ -75,6 +100,16 @@ function AttachmentRows({ token, attachments }: { token: string | null; attachme
       <Text style={{ flex: 1, color: '#242424', fontSize: 13 }} numberOfLines={1}>{item.file_name}</Text>
       <MaterialDesignIcons name="chevron-right" size={18} color={iconMuted} />
     </Pressable>)}
+    <AttachmentImageViewer
+      visible={preview != null}
+      uri={preview?.url ?? null}
+      fileName={preview?.item.file_name ?? ''}
+      mimeType={preview?.item.content_type ?? 'image/jpeg'}
+      token={token}
+      attachmentId={preview?.item.id}
+      onClose={() => setPreview(null)}
+      onImageError={() => void refreshPreviewUrl()}
+    />
   </View>;
 }
 

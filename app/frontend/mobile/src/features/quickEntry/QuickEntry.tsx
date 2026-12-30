@@ -18,7 +18,7 @@ import { styles as appStyles } from '../../shared/styles/appStyles';
 import { eventBatchPayload, prepareBatchAttachmentCopies } from '../../shared/domain/eventBatch';
 import type { BatchDraft, BatchEvent } from '../../shared/domain/eventBatch';
 import type { AttachmentItem, EventItem } from '../../shared/models/api';
-import { quickEntryAttachments, quickEntryTomorrowFallback, recognizedEntries, recognizedEventEntry } from '../../shared/domain/quickEntry';
+import { quickEntryAttachments, quickEntryTomorrowFallback, recognizedEntries, recognizedEventEntry, recognizedTimeLabel, recognizedTimeRange } from '../../shared/domain/quickEntry';
 import type { RecognizedEntry } from '../../shared/domain/quickEntry';
 import { captureAttachmentPhoto, deleteUnboundAttachment, pickAttachmentDocuments, pickAttachmentImages, refreshAttachmentUrl, uploadPickedAttachments } from '../../shared/services/attachments';
 import type { PickedAttachment } from '../../shared/services/attachments';
@@ -128,7 +128,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
       const result = await requestQuickEntry(token, { kind, text, files: encoded, local_now: toLocalOffsetString(requestTime), signal: controller.signal });
       if (alive.current) {
         const recognized = recognizedEntries(result);
-        const hasResult = recognized.some(item => [item.title, item.time, item.notes, item.place_name, item.address].some(value => typeof value === 'string' && value.trim()));
+        const hasResult = recognized.some(item => [item.title, item.time, item.start_time, item.end_time, item.notes, item.place_name, item.address].some(value => typeof value === 'string' && value.trim()));
         if (!hasResult) { Alert.alert(kind === 'event' ? '未识别到日程' : '未识别到待办'); return; }
         const pending = files.filter(file => file.id === undefined);
         const accepted = pending.length ? await onAdd(pending.map(file => file.picked)) : [];
@@ -145,7 +145,11 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
         const knownIds = new Set(attachmentsRef.current.filter(item => !isPendingAttachment(item)).map(item => (item as AttachmentItem).id));
         const finalAttachments: DraftAttachment[] = [...attachmentsRef.current, ...uploaded.filter(item => !knownIds.has(item.id))];
         discardAttachments(drafts.flatMap(draft => draft.attachments ?? []));
-        const entries = recognized.map(item => { const entry = kind === 'event' ? recognizedEventEntry(item) : item; return { ...entry, time: entry.time || (recognized.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') }; });
+        const entries = recognized.map(item => {
+          const entry = kind === 'event' ? recognizedEventEntry(item) : item;
+          const range = recognizedTimeRange(entry);
+          return { ...entry, time: entry.time || range.start || range.end || (recognized.length === 1 ? quickEntryTomorrowFallback(text, requestTime, encoded.length > 0) : '') };
+        });
         const hasMoreResults = result.has_more === true;
         setHasMore(hasMoreResults);
         if (kind === 'event' && entries.length === 1 && !hasMoreResults) {
@@ -318,7 +322,7 @@ function QuickEntryContent({ token, kind, attachments, busy, onAdd, onRemove, on
             {drafts.map((item, index) => <View key={index} style={s.reviewListCard}>
               <Pressable disabled={working || batchLocked} onPress={() => { if (selecting) toggleDraftSelection(index); else { editBaseline.current = item; setEditingIndex(index); } }} onLongPress={() => { if (!selecting) { setSelecting(true); setSelectedDrafts(new Set([index])); } }} accessibilityRole="button" accessibilityLabel={`${selecting ? "选择" : "编辑"}日程 ${item.title || index + 1}`} accessibilityState={selecting ? { selected: selectedDrafts.has(index) } : undefined} style={s.reviewItem}>
                 <View style={s.reviewIcon}><MaterialDesignIcons name="calendar-blank-outline" size={20} color={themeTokens.textDarkMuted} /></View>
-                <View style={s.reviewDetails}><Text style={s.reviewTitle} numberOfLines={2}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta} numberOfLines={1}>{item.time ? item.time.replace('T', ' ') : '日期和时间待选择'}{item.place_name ? ` · ${item.place_name}` : ''}</Text></View>
+                <View style={s.reviewDetails}><Text style={s.reviewTitle} numberOfLines={2}>{item.title || '未命名日程'}</Text><Text style={s.reviewMeta} numberOfLines={1}>{recognizedTimeLabel(item) || '日期和时间待选择'}{item.place_name ? ` · ${item.place_name}` : ''}</Text></View>
                 <MaterialDesignIcons name={selecting ? (selectedDrafts.has(index) ? "checkbox-marked" : "checkbox-blank-outline") : "chevron-right"} size={20} color={selecting && selectedDrafts.has(index) ? themeTokens.inkStrong : themeTokens.textDisabledLight} />
               </Pressable>
             </View>)}

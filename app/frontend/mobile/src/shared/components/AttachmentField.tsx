@@ -1,7 +1,7 @@
 import * as themeTokens from '../styles/theme';
-import { inkStrong, surface } from '../styles/theme';
+import { inkStrong } from '../styles/theme';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Modal, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
 import type { AttachmentItem } from '../models/api';
 import {
@@ -16,6 +16,7 @@ import type { AttachmentSource, DraftAttachment } from '../domain/attachments';
 import { openAttachmentDocument, refreshAttachmentUrl } from '../services/attachments';
 import { styles } from '../styles/appStyles';
 import { useAppDialog } from './AppDialog';
+import { AttachmentImageViewer } from './AttachmentImageViewer';
 
 type Props = {
   token: string | null;
@@ -166,15 +167,15 @@ export function AttachmentField({ token, attachments, busy, progress, maxTotalBy
     {busy && <Text style={styles.attachmentBusy}>{progress || '附件上传中…'}</Text>}
     {error && <Text style={styles.attachmentError}>{error}</Text>}
 
-    <Modal visible={preview != null} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
-      <View style={styles.attachmentPreviewBackdrop}>
-        {previewUrl && <Image source={{ uri: previewUrl }} resizeMode="contain"
-          style={styles.attachmentPreviewImage} onError={() => void refreshPreview()} />}
-        <Pressable onPress={() => setPreview(null)} accessibilityRole="button" accessibilityLabel="关闭附件预览"
-          style={styles.attachmentPreviewClose}>
-          <MaterialDesignIcons name="close" size={20} color={surface} />
-        </Pressable>
-      </View>
-    </Modal>
+    <AttachmentImageViewer
+      visible={preview != null}
+      uri={previewUrl}
+      fileName={preview?.file_name ?? ''}
+      mimeType={preview?.content_type ?? 'image/jpeg'}
+      token={token}
+      attachmentId={preview && !isPendingAttachment(preview) ? preview.id : undefined}
+      onClose={() => setPreview(null)}
+      onImageError={() => void refreshPreview()}
+    />
   </View>;
 }

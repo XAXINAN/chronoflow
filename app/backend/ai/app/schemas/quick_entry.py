@@ -22,6 +22,8 @@ class QuickEntryInput(BaseModel):
 class QuickEntryDraft(BaseModel):
     title: str = Field(default='', max_length=200)
     time: str = Field(default='', max_length=40)
+    start_time: str = Field(default='', max_length=40)
+    end_time: str = Field(default='', max_length=40)
     notes: str = Field(default='', max_length=4000)
     place_name: str = Field(default='', max_length=200)
     address: str = Field(default='', max_length=500)

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const src = path.join(here, '..', 'src', 'features');
 
-const { occurrenceAt, nextOccurrence, isOccurrence, positiveIntegerInput, eventTimeLabel } = await import(pathToFileURL(path.join(src, 'calendar', 'schedule.ts')).href);
+const { occurrenceAt, nextOccurrence, isOccurrence, positiveIntegerInput, eventTimeLabel, eventTimeRangeError } = await import(pathToFileURL(path.join(src, 'calendar', 'schedule.ts')).href);
 const { reminderCandidates } = await import(pathToFileURL(path.join(src, 'calendar', 'reminders.ts')).href);
 const { getScheduleUrgencyStats } = await import(pathToFileURL(path.join(src, 'statistics', 'statistics.ts')).href);
 
@@ -24,9 +24,20 @@ assert.equal(positiveIntegerInput('525601', 525600), null);
 // 日程时间模型：仅开始/仅结束分别标注，双端显示完整时间范围。
 const morning = new Date(2026, 11, 3, 9, 30);
 const evening = new Date(2026, 11, 3, 18, 0);
-assert.equal(eventTimeLabel({ start_at: morning.toISOString(), end_at: null }), '开始 09:30');
-assert.equal(eventTimeLabel({ start_at: null, end_at: evening.toISOString() }), '结束 18:00');
+const noon = new Date(2026, 11, 3, 12, 0);
+const midnight = new Date(2026, 11, 3, 0, 0);
+assert.equal(eventTimeLabel({ start_at: morning.toISOString(), end_at: null }), '开始于 09:30');
+assert.equal(eventTimeLabel({ start_at: null, end_at: evening.toISOString() }), '结束于 18:00');
 assert.equal(eventTimeLabel({ start_at: morning.toISOString(), end_at: evening.toISOString() }), '09:30–18:00');
+assert.equal(eventTimeLabel({ start_at: noon.toISOString(), end_at: null }), '开始于 12:00');
+assert.equal(eventTimeLabel({ start_at: midnight.toISOString(), end_at: null }), '开始于 00:00');
+assert.equal(eventTimeRangeError('', ''), 'missing');
+assert.equal(eventTimeRangeError('2026-12-30T09:00', ''), null);
+assert.equal(eventTimeRangeError('', '2026-12-30T18:00'), null);
+assert.equal(eventTimeRangeError('2026-12-30T09:00', '2026-12-30T09:00'), null);
+assert.equal(eventTimeRangeError('2026-12-30T18:00', '2026-12-30T09:00'), 'reversed');
+assert.equal(eventTimeRangeError('2026-02-30T09:00', ''), 'invalidStart');
+assert.equal(eventTimeRangeError('', '2026-02-30T09:00'), 'invalidEnd');
 
 // 月末 clamp：1/31 → 2/28 → 3/31，且不产生漂移。
 assert.equal(occurrenceAt(first, rule, 1).getDate(), 28);

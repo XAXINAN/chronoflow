@@ -12,9 +12,10 @@ type Props = {
   onChange: (value: Date) => void;
   onCancel: () => void;
   onConfirm: () => void;
+  onClear?: () => void;
 };
 
-export const GroupDateTimePickerSheet = memo(function GroupDateTimePickerSheet({ visible, value, title, mode, minimumDate, onChange, onCancel, onConfirm }: Props) {
+export const GroupDateTimePickerSheet = memo(function GroupDateTimePickerSheet({ visible, value, title, mode, minimumDate, onChange, onCancel, onConfirm, onClear }: Props) {
   const { width } = useWindowDimensions();
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
     <View style={styles.backdrop}>
@@ -33,6 +34,7 @@ export const GroupDateTimePickerSheet = memo(function GroupDateTimePickerSheet({
         />}
         <View style={styles.actions}>
           <Pressable onPress={onCancel} style={styles.cancel} accessibilityRole="button"><Text style={styles.cancelText}>取消</Text></Pressable>
+          {onClear && <Pressable onPress={onClear} style={styles.clear} accessibilityRole="button" accessibilityLabel="清除时间"><Text style={styles.clearText}>清除</Text></Pressable>}
           <Pressable onPress={onConfirm} style={styles.confirm} accessibilityRole="button"><Text style={styles.confirmText}>确定</Text></Pressable>
         </View>
       </View>
@@ -47,6 +49,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: line },
   cancel: { flex: 1, minHeight: 46, borderRadius: 11, backgroundColor: '#f2f2f1', alignItems: 'center', justifyContent: 'center' },
   cancelText: { color: ink, fontSize: 14, fontWeight: '700' },
+  clear: { flex: 1, minHeight: 46, borderRadius: 11, backgroundColor: '#f2f2f1', alignItems: 'center', justifyContent: 'center' },
+  clearText: { color: '#d43838', fontSize: 14, fontWeight: '700' },
   confirm: { flex: 1, minHeight: 46, borderRadius: 11, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' },
   confirmText: { color: 'white', fontSize: 14, fontWeight: '700' },
 });

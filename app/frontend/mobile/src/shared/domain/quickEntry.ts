@@ -27,7 +27,23 @@ export function quickEntryTomorrowFallback(text: string, now: Date, hasFiles: bo
   return `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
 }
 
-export type RecognizedEntry = { title: string; time: string; notes: string; place_name: string; address: string };
+export type RecognizedEntry = { title: string; time: string; start_time?: string; end_time?: string; notes: string; place_name: string; address: string };
+
+/** 新识别结果使用 start_time/end_time；旧服务只返回 time 时按开始时间兼容。 */
+export function recognizedTimeRange(entry: { time?: string; start_time?: string; end_time?: string }): { start: string; end: string } {
+  const structured = typeof entry.start_time === 'string' || typeof entry.end_time === 'string';
+  if (structured) return { start: (entry.start_time ?? '').trim(), end: (entry.end_time ?? '').trim() };
+  return { start: (entry.time ?? '').trim(), end: '' };
+}
+
+export function recognizedTimeLabel(entry: { time?: string; start_time?: string; end_time?: string }): string {
+  const { start, end } = recognizedTimeRange(entry);
+  const format = (value: string) => value.replace('T', ' ');
+  if (start && end) return `${format(start)}–${format(end)}`;
+  if (start) return `开始于 ${format(start)}`;
+  if (end) return `结束于 ${format(end)}`;
+  return '';
+}
 
 /** Recognition text is not a map selection; keep it as a detailed address. */
 export function recognizedAddress(placeName: string | null | undefined, address: string | null | undefined): string {
@@ -40,7 +56,12 @@ export function recognizedAddress(placeName: string | null | undefined, address:
 }
 
 export function recognizedEventEntry(entry: RecognizedEntry): RecognizedEntry {
-  return { title: entry.title ?? '', time: entry.time ?? '', notes: entry.notes ?? '', place_name: '', address: recognizedAddress(entry.place_name, entry.address) };
+  return {
+    title: entry.title ?? '', time: entry.time ?? '',
+    ...(entry.start_time !== undefined ? { start_time: entry.start_time } : {}),
+    ...(entry.end_time !== undefined ? { end_time: entry.end_time } : {}),
+    notes: entry.notes ?? '', place_name: '', address: recognizedAddress(entry.place_name, entry.address),
+  };
 }
 
 /** Accept both the current single-result response and the multi-result response. */

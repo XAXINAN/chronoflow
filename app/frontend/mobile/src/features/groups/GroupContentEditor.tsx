@@ -36,8 +36,8 @@ type PickerTarget = 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'dueDate
 
 function pickerValueOf(target: PickerTarget, start: Date | null, end: Date | null, due: Date | null, repeatEnd: Date) {
   if (target === 'startDate' || target === 'startTime') return start ?? new Date();
-  if (target === 'endDate' || target === 'endTime') return end ?? new Date((start ?? new Date()).getTime() + 3_600_000);
-  if (target === 'dueDate' || target === 'dueTime') return due ?? new Date(Date.now() + 86_400_000);
+  if (target === 'endDate' || target === 'endTime') return end ?? new Date();
+  if (target === 'dueDate' || target === 'dueTime') return due ?? new Date();
   return repeatEnd;
 }
 
@@ -109,9 +109,9 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
     setNotes(editingEvent?.notes ?? '');
     setPlaceName(target.item?.place_name ?? '');
     setAddress(editingEvent?.address ?? '');
-    const defaultStart = target.kind === 'event' && !editingEvent ? new Date() : null;
+    const defaultStart = editingEvent?.start_at ? new Date(editingEvent.start_at) : null;
     if (defaultStart) defaultStart.setSeconds(0, 0);
-    setStartDate(editingEvent?.start_at ? new Date(editingEvent.start_at) : defaultStart);
+    setStartDate(defaultStart);
     setEndDate(editingEvent?.end_at ? new Date(editingEvent.end_at) : null);
     setDueDate(editingTodo?.due_at ? new Date(editingTodo.due_at) : null);
     const recurrence = editingEvent?.recurrence ?? null;
@@ -145,15 +145,15 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
 
   const applyPicker = useCallback(() => {
     if (!pickerTarget) return;
-    if (pickerTarget === 'startDate') setStartDate(current => withDatePart(current ?? new Date(), pickerValue));
-    else if (pickerTarget === 'startTime') setStartDate(current => withTimePart(current ?? new Date(), pickerValue));
-    else if (pickerTarget === 'endDate') setEndDate(current => withDatePart(current ?? new Date((startDate ?? new Date()).getTime() + 3_600_000), pickerValue));
-    else if (pickerTarget === 'endTime') setEndDate(current => withTimePart(current ?? new Date((startDate ?? new Date()).getTime() + 3_600_000), pickerValue));
-    else if (pickerTarget === 'dueDate') setDueDate(current => withDatePart(current ?? new Date(Date.now() + 86_400_000), pickerValue));
-    else if (pickerTarget === 'dueTime') setDueDate(current => withTimePart(current ?? new Date(Date.now() + 86_400_000), pickerValue));
+    if (pickerTarget === 'startDate') setStartDate(current => withDatePart(current ?? pickerValue, pickerValue));
+    else if (pickerTarget === 'startTime') setStartDate(current => withTimePart(current ?? pickerValue, pickerValue));
+    else if (pickerTarget === 'endDate') setEndDate(current => withDatePart(current ?? pickerValue, pickerValue));
+    else if (pickerTarget === 'endTime') setEndDate(current => withTimePart(current ?? pickerValue, pickerValue));
+    else if (pickerTarget === 'dueDate') setDueDate(current => withDatePart(current ?? pickerValue, pickerValue));
+    else if (pickerTarget === 'dueTime') setDueDate(current => withTimePart(current ?? pickerValue, pickerValue));
     else setRepeatEndValue(dateKey(pickerValue));
     setPickerTarget(null);
-  }, [pickerTarget, pickerValue, startDate]);
+  }, [pickerTarget, pickerValue]);
 
   const closePicker = useCallback(() => setPickerTarget(null), []);
   const closeEditor = useCallback(() => {
@@ -168,20 +168,6 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
   const occurrenceOnly = editingRecurringEvent && editScope === 'occurrence';
   const repeatEndDate = dateFromKey(repeatEndValue);
   const repeatEndDateLabel = repeatEndDate ? formatChineseDate(repeatEndDate) : '请选择日期';
-
-  function toggleStartDate() {
-    if (startDate) { setStartDate(null); return; }
-    const next = new Date();
-    next.setSeconds(0, 0);
-    setStartDate(next);
-  }
-
-  function toggleEndDate() {
-    if (endDate) { setEndDate(null); return; }
-    const next = startDate ? new Date(startDate.getTime() + 3_600_000) : new Date();
-    next.setSeconds(0, 0);
-    setEndDate(next);
-  }
 
   function chooseRepeatEndType(next: 'date' | 'count') {
     setRepeatEndType(next);
@@ -214,10 +200,10 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
     }
 
     if (target.kind === 'event') {
-      if (!startDate && !endDate) { Alert.alert('请填写开始或结束时间'); return; }
+      if (!startDate && !endDate) { Alert.alert('请选择开始时间或截止时间'); return; }
       if (startDate && !Number.isFinite(startDate.getTime())) { Alert.alert('开始时间无效'); return; }
-      if (endDate && !Number.isFinite(endDate.getTime())) { Alert.alert('结束时间无效'); return; }
-      if (startDate && endDate && endDate.getTime() < startDate.getTime()) { Alert.alert('结束时间不能早于开始时间'); return; }
+      if (endDate && !Number.isFinite(endDate.getTime())) { Alert.alert('截止时间无效'); return; }
+      if (startDate && endDate && endDate.getTime() < startDate.getTime()) { Alert.alert('截止时间不能早于开始时间'); return; }
       let recurrence: Recurrence | null = null;
       if (repeat) {
         const interval = positiveIntegerInput(repeatEvery, 10000);
@@ -296,12 +282,18 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
   const pickerMode = pickerTarget === 'startTime' || pickerTarget === 'endTime' || pickerTarget === 'dueTime' ? 'time' : 'date';
   const pickerTitle = pickerTarget === 'startDate' ? '开始日期'
     : pickerTarget === 'startTime' ? '开始时间'
-      : pickerTarget === 'endDate' ? '结束日期'
-        : pickerTarget === 'endTime' ? '结束时间'
+      : pickerTarget === 'endDate' ? '截止日期'
+        : pickerTarget === 'endTime' ? '截止时间'
           : pickerTarget === 'dueDate' ? '截止日期'
             : pickerTarget === 'dueTime' ? '截止时间'
               : '重复结束日期';
   const pickerMinimumDate = pickerTarget === 'repeatEnd' ? (startDate ?? endDate ?? undefined) : undefined;
+  const pickerClearable = (pickerTarget === 'startDate' || pickerTarget === 'startTime') ? startDate !== null : (pickerTarget === 'endDate' || pickerTarget === 'endTime') ? endDate !== null : false;
+  function clearPickerValue() {
+    if (pickerTarget === 'startDate' || pickerTarget === 'startTime') setStartDate(null);
+    else if (pickerTarget === 'endDate' || pickerTarget === 'endTime') setEndDate(null);
+    setPickerTarget(null);
+  }
 
   const memberPicker = memberPickerOpen ? <GroupScreenModal ref={memberPickerRef} onClose={() => setMemberPickerOpen(false)}>
       <GroupModalSafeArea style={gs.modalSafe}>
@@ -371,46 +363,36 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
           <TextInput value={title} onChangeText={setTitle} maxLength={target.kind === 'event' ? 200 : 300} placeholder={target.kind === 'event' ? '日程名称' : '待办名称'} style={styles.formInput} />
 
           {target.kind === 'event' ? <>
-            <Text style={styles.formLabel}>时间范围 <Text style={{ color: dangerBright }}>*</Text></Text>
-            <View style={styles.formToggleRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.formLabelNoMargin}>开始时间</Text>
-                <Text style={styles.helper}>{startDate ? '显示在开始日期，提醒和重复以此为准' : '未设置'}</Text>
-              </View>
-              <Pressable onPress={toggleStartDate} style={[styles.switch, !!startDate && styles.switchOn]} accessibilityRole="switch" accessibilityState={{ checked: !!startDate }}>
-                <View style={[styles.switchKnob, !!startDate && styles.switchKnobOn]} />
-              </Pressable>
+            <View style={styles.formRequiredLabelRow}>
+              <Text style={styles.formLabelNoMargin}>开始时间和截止时间</Text>
+              <Text style={[styles.formLabelNoMargin, { color: dangerBright }]}>*</Text>
             </View>
-            {startDate && <View style={styles.dateTimeRow}>
-              <Pressable style={styles.dateTimeButton} onPress={() => openPicker('startDate')} accessibilityRole="button" accessibilityLabel="选择开始日期">
-                <Text style={styles.dateTimeCaption}>日期</Text>
-                <Text style={styles.dateTimeValue}>{formatChineseDate(startDate)}</Text>
-              </Pressable>
-              <Pressable style={styles.dateTimeButton} onPress={() => openPicker('startTime')} accessibilityRole="button" accessibilityLabel="选择开始时间">
-                <Text style={styles.dateTimeCaption}>时间</Text>
-                <Text style={styles.dateTimeValue}>{clockLabel(startDate, '--:--')}</Text>
-              </Pressable>
-            </View>}
-            <View style={styles.formToggleRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.formLabelNoMargin}>结束时间</Text>
-                <Text style={styles.helper}>{endDate ? '作为日程结束时间展示' : '可选'}</Text>
+            <View style={styles.dateTimeGrid}>
+              <View style={styles.dateTimeGroup}>
+                <View style={styles.dateTimeGridRow}>
+                  <Pressable style={[styles.dateTimeGridButton, styles.dateTimeDateButton]} onPress={() => openPicker('startDate')} accessibilityRole="button" accessibilityLabel="选择开始日期">
+                    <Text style={styles.dateTimeCaption}>日期</Text>
+                    <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !startDate && styles.dateTimePlaceholder]}>{startDate ? formatChineseDate(startDate) : '选择日期'}</Text>
+                  </Pressable>
+                  <Pressable style={[styles.dateTimeGridButton, styles.dateTimeClockButton]} onPress={() => openPicker('startTime')} accessibilityRole="button" accessibilityLabel="选择开始时间">
+                    <Text style={styles.dateTimeCaption}>时间</Text>
+                    <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !startDate && styles.dateTimePlaceholder]}>{clockLabel(startDate, '选择时间')}</Text>
+                  </Pressable>
+                </View>
               </View>
-              <Pressable onPress={toggleEndDate} style={[styles.switch, !!endDate && styles.switchOn]} accessibilityRole="switch" accessibilityState={{ checked: !!endDate }}>
-                <View style={[styles.switchKnob, !!endDate && styles.switchKnobOn]} />
-              </Pressable>
+              <View style={styles.dateTimeGroup}>
+                <View style={styles.dateTimeGridRow}>
+                  <Pressable style={[styles.dateTimeGridButton, styles.dateTimeDateButton]} onPress={() => openPicker('endDate')} accessibilityRole="button" accessibilityLabel="选择截止日期">
+                    <Text style={styles.dateTimeCaption}>日期</Text>
+                    <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !endDate && styles.dateTimePlaceholder]}>{endDate ? formatChineseDate(endDate) : '选择日期'}</Text>
+                  </Pressable>
+                  <Pressable style={[styles.dateTimeGridButton, styles.dateTimeClockButton]} onPress={() => openPicker('endTime')} accessibilityRole="button" accessibilityLabel="选择截止时间">
+                    <Text style={styles.dateTimeCaption}>时间</Text>
+                    <Text numberOfLines={1} style={[styles.dateTimeValueSmall, !endDate && styles.dateTimePlaceholder]}>{clockLabel(endDate, '选择时间')}</Text>
+                  </Pressable>
+                </View>
+              </View>
             </View>
-            {endDate && <View style={styles.dateTimeRow}>
-              <Pressable style={styles.dateTimeButton} onPress={() => openPicker('endDate')} accessibilityRole="button" accessibilityLabel="选择结束日期">
-                <Text style={styles.dateTimeCaption}>日期</Text>
-                <Text style={styles.dateTimeValue}>{formatChineseDate(endDate)}</Text>
-              </Pressable>
-              <Pressable style={styles.dateTimeButton} onPress={() => openPicker('endTime')} accessibilityRole="button" accessibilityLabel="选择结束时间">
-                <Text style={styles.dateTimeCaption}>时间</Text>
-                <Text style={styles.dateTimeValue}>{clockLabel(endDate, '--:--')}</Text>
-              </Pressable>
-            </View>}
-            <Text style={styles.helper}>至少填写一项；未填开始时按结束时间计算提醒和重复。</Text>
             <Text style={styles.formLabel}>备注</Text>
             <TextInput value={notes} onChangeText={setNotes} maxLength={4000} multiline placeholder="添加备注" style={[styles.formInput, styles.multiline]} />
             <Text style={styles.formLabel}>地点</Text>
@@ -501,6 +483,7 @@ export function GroupContentEditor({ token, currentUserId, group, members, targe
       title={pickerTitle}
       mode={pickerMode}
       minimumDate={pickerMinimumDate}
+      onClear={pickerClearable ? clearPickerValue : undefined}
       onChange={setPickerValue}
       onCancel={closePicker}
       onConfirm={applyPicker}

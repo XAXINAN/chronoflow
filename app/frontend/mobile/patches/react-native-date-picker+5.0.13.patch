@@ -32,3 +32,19 @@ index 9ec8b2f..0ee838a 100644
      </style>
  </resources>
 \ No newline at end of file
+diff --git a/node_modules/react-native-date-picker/android/src/main/java/com/henninghall/date_picker/DerivedData.java b/node_modules/react-native-date-picker/android/src/main/java/com/henninghall/date_picker/DerivedData.java
+index 9612238..88e9af8 100644
+--- a/node_modules/react-native-date-picker/android/src/main/java/com/henninghall/date_picker/DerivedData.java
++++ b/node_modules/react-native-date-picker/android/src/main/java/com/henninghall/date_picker/DerivedData.java
+@@ -98,10 +98,9 @@
+     public int getRootLayout() {
+         return R.layout.native_picker;
+     }
+ 
+     public boolean usesAmPm(){
+-        if(state.getIs24HourSource() == locale) return LocaleUtils.localeUsesAmPm(state.getLocale());
+-        return Utils.deviceUsesAmPm();
++        return false;
+     }
+ 
+     public boolean hasOnly2Wheels(){

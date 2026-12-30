@@ -10,7 +10,7 @@ export function positiveIntegerInput(value: string, maximum: number): number | n
 export const dateKey = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 export const localInput = (date = new Date()) => `${dateKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
-/** 日程的时间锚点：优先开始时间，没有开始时使用结束时间。重复和提醒都以此为准。 */
+/** 日程的时间锚点：优先开始时间；兼容旧数据时回退到结束时间。 */
 export function eventAnchorValue(event: Pick<EventItem, 'start_at' | 'end_at'>): string | null {
   return event.start_at ?? event.end_at ?? null;
 }
@@ -24,6 +24,27 @@ export function eventAnchor(event: Pick<EventItem, 'start_at' | 'end_at'>): Date
 
 export function eventAnchorTime(event: Pick<EventItem, 'start_at' | 'end_at'>): number {
   return eventAnchor(event)?.getTime() ?? NaN;
+}
+
+export type EventTimeRangeError = 'missing' | 'invalidStart' | 'invalidEnd' | 'reversed';
+
+function localDateTime(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day, hour, minute, 0, 0);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && date.getMinutes() === minute ? date : null;
+}
+
+/** 日程时间允许只填开始、只填截止或两者都填；两者都填时截止不得早于开始。 */
+export function eventTimeRangeError(startAt: string, endAt: string): EventTimeRangeError | null {
+  if (!startAt && !endAt) return 'missing';
+  const start = startAt ? localDateTime(startAt) : null;
+  const end = endAt ? localDateTime(endAt) : null;
+  if (startAt && !start) return 'invalidStart';
+  if (endAt && !end) return 'invalidEnd';
+  if (start && end && end.getTime() < start.getTime()) return 'reversed';
+  return null;
 }
 
 function clockLabel(date: Date): string {
@@ -46,8 +67,8 @@ export function eventTimeLabel(event: Pick<EventItem, 'start_at' | 'end_at'>): s
     }
     return `${dateClockLabel(validStart)}–${dateClockLabel(validEnd)}`;
   }
-  if (validStart) return `开始 ${clockLabel(validStart)}`;
-  if (validEnd) return `结束 ${clockLabel(validEnd)}`;
+  if (validStart) return `开始于 ${clockLabel(validStart)}`;
+  if (validEnd) return `结束于 ${clockLabel(validEnd)}`;
   return '时间待定';
 }
 

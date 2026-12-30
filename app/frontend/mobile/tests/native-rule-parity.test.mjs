@@ -29,6 +29,11 @@ bands.forEach((match, index) => {
 const payloadVersion = Number(/const val PAYLOAD_VERSION = (\d+)/.exec(kotlin)?.[1]);
 assert.equal(buildTaskBarPayload({ events: [], todos: [], now: Date.now() }).version, payloadVersion);
 
+// 任务条时间标签必须使用 24 小时制，中午 12 点显示「12:00」而不是 12 小时制的 0/12 点。
+assert.match(kotlin, /Calendar\.HOUR_OF_DAY/);
+assert.match(kotlin, /"%02d:%02d"\.format\(target\.get\(Calendar\.HOUR_OF_DAY\), target\.get\(Calendar\.MINUTE\)\)/);
+assert.doesNotMatch(kotlin, /Calendar\.AM_PM|Calendar\.HOUR\b/);
+
 // Android 组件的日期/时间标签与排序语义必须与 shared/domain/widgetDisplay.ts 对齐。
 assert.match(java, /private static String shortDayLabel\(Date date, Date now\) \{[\s\S]*?if \(key\.equals\(dayKey\(now\)\)\) return timeLabel\(date\);[\s\S]*?return "明天";[\s\S]*?"M\/d"/);
 assert.match(java, /private static String dayLabel\(Date date, Date now\) \{[\s\S]*?return "今天";[\s\S]*?return "明天";[\s\S]*?"M月d日"/);

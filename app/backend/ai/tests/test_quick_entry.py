@@ -2,6 +2,7 @@ import base64
 import io
 import unittest
 import zipfile
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -50,6 +51,77 @@ class QuickEntryTests(unittest.IsolatedAsyncioTestCase):
             ambiguous = await quick_entry(QuickEntryInput(kind='event', text='明天或者后天开会', local_now='2026-12-31T17:56:00+08:00'), user=None)
         self.assertEqual(result.time, '2027-01-01')
         self.assertEqual(ambiguous.time, '')
+
+    async def test_explicit_noon_twelve_is_not_saved_as_midnight(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"title":"英语考试","time":"2027-01-07T00:00"}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日中午12点英语考试', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual(result.time, '2027-01-07T12:00')
+
+    async def test_explicit_noon_twelve_preserves_minutes_and_other_items(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"items":[{"title":"英语考试","time":"2027-01-07T00:30"},{"title":"毛概","time":"2027-01-09"}]}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日中午12点半英语考试，1月9日毛概', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual([(item.title, item.time) for item in result.items], [('英语考试', '2027-01-07T12:30'), ('毛概', '2027-01-09')])
+
+    async def test_explicit_midnight_is_not_changed_to_noon(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"title":"午夜发布","time":"2027-01-07T00:00"}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日凌晨0点发布', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual(result.time, '2027-01-07T00:00')
+
+    async def test_structured_start_and_end_times_are_preserved(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"items":[{"title":"会议","start_time":"2027-01-07T09:00","end_time":"2027-01-07T11:00"}]}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日9点到11点开会', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual((result.start_time, result.end_time, result.time), ('2027-01-07T09:00', '2027-01-07T11:00', '2027-01-07T09:00'))
+        self.assertEqual((result.items[0].start_time, result.items[0].end_time), ('2027-01-07T09:00', '2027-01-07T11:00'))
+
+    async def test_end_only_does_not_invent_start(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"title":"交作业","end_time":"2027-01-07T18:00"}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日18点前交作业', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual((result.start_time, result.end_time, result.time), ('', '2027-01-07T18:00', '2027-01-07T18:00'))
+
+    async def test_noon_normalization_applies_to_range_fields(self):
+        class Model:
+            async def ainvoke(self, messages):
+                return SimpleNamespace(content='{"title":"会议","start_time":"2027-01-07T00:00","end_time":"2027-01-07T00:30"}')
+        provider = SimpleNamespace(create_chat_model=lambda: Model())
+        body = QuickEntryInput(kind='event', text='2027年1月7日中午12点到12点半开会', local_now='2026-12-31T17:56:00+08:00')
+        with patch('app.services.quick_entry_service.llm_provider', return_value=provider):
+            result = await quick_entry(body, user=None)
+        self.assertEqual((result.start_time, result.end_time), ('2027-01-07T12:00', '2027-01-07T12:30'))
+
+    def test_prompt_requires_24_hour_clock(self):
+        from app.services.prompts import build_quick_entry_content
+        content = build_quick_entry_content('event', '中午12点开会', datetime.fromisoformat('2026-12-31T17:56:00+08:00'))
+        prompt = content[0]['text']
+        self.assertIn('24 小时制', prompt)
+        self.assertIn('12:00', prompt)
+        self.assertIn('00:00', prompt)
+        self.assertIn('start_time', prompt)
+        self.assertIn('end_time', prompt)
 
     async def test_pdf_image_and_text_share_one_model_call(self):
         calls = []

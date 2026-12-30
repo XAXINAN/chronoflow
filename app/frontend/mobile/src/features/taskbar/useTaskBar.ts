@@ -9,6 +9,7 @@ import { ApiError } from '../../shared/services/api';
 import { completeTodo } from '../../shared/services/todos';
 import {
   TASK_BAR_BATTERY_HINT_KEY,
+  TASK_BAR_BACKGROUND_SETTINGS_KEY,
   TASK_BAR_DESKTOP_KEY,
   TASK_BAR_ENABLED_KEY,
   TASK_BAR_STATUS_KEY,
@@ -94,6 +95,7 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
   const [usageAccess, setUsageAccess] = useState(false);
   const [notificationsAllowed, setNotificationsAllowed] = useState(false);
   const [batteryOptimizationIgnored, setBatteryOptimizationIgnored] = useState(false);
+  const [backgroundSettingsConfirmed, setBackgroundSettingsConfirmed] = useState(false);
   const [running, setRunning] = useState(false);
   const [lockScreenHideTitles, setLockScreenHideTitles] = useState(false);
   const [pendingItems, setPendingItems] = useState<PendingTaskBarCompletion[]>([]);
@@ -107,10 +109,18 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
   const failureNoticeRef = useRef('');
   const pendingPermissionRef = useRef<'desktop' | 'status' | null>(null);
   const pendingPermissionLeftAppRef = useRef(false);
+  const pendingBackgroundSettingsRef = useRef(false);
+  const pendingBackgroundSettingsLeftAppRef = useRef(false);
   const batteryHintCheckedRef = useRef(false);
   const setDesktopModeRef = useRef<(next: boolean) => Promise<boolean>>(async () => false);
   const setStatusModeRef = useRef<(next: boolean) => Promise<boolean>>(async () => false);
   const enabled = desktopEnabled || statusEnabled;
+
+  useEffect(() => {
+    void AsyncStorage.getItem(TASK_BAR_BACKGROUND_SETTINGS_KEY)
+      .then(value => setBackgroundSettingsConfirmed(value === '1'))
+      .catch(() => undefined);
+  }, []);
 
   const armPendingPermission = useCallback((kind: 'desktop' | 'status') => {
     pendingPermissionRef.current = kind;
@@ -200,7 +210,12 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
   }, []);
 
   const requestBackgroundSettings = useCallback(async () => {
-    return openTaskBarBackgroundSettings();
+    const opened = await openTaskBarBackgroundSettings();
+    if (opened) {
+      pendingBackgroundSettingsRef.current = true;
+      pendingBackgroundSettingsLeftAppRef.current = false;
+    }
+    return opened;
   }, []);
 
   const ensureKeepAlive = useCallback(async () => {
@@ -529,11 +544,37 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
     // 原生悬浮条滑动关闭、通知卡片删除时只改动对应入口，前台低频对账一次即可同步 UI。
     const modePoll = setInterval(checkNativeState, 1_200);
     const subscription = AppState.addEventListener('change', state => {
-      if ((state === 'background' || state === 'inactive') && pendingPermissionRef.current) {
-        pendingPermissionLeftAppRef.current = true;
+      if (state === 'background' || state === 'inactive') {
+        if (pendingPermissionRef.current) pendingPermissionLeftAppRef.current = true;
+        if (pendingBackgroundSettingsRef.current) pendingBackgroundSettingsLeftAppRef.current = true;
         return;
       }
       if (state === 'active') {
+        if (pendingBackgroundSettingsRef.current && pendingBackgroundSettingsLeftAppRef.current) {
+          pendingBackgroundSettingsRef.current = false;
+          pendingBackgroundSettingsLeftAppRef.current = false;
+          Alert.alert(
+            '本机后台设置',
+            '已在本机后台管理中允许时纪流后台运行吗？',
+            [
+              {
+                text: '还没设置',
+                style: 'cancel',
+                onPress: () => {
+                  setBackgroundSettingsConfirmed(false);
+                  void AsyncStorage.removeItem(TASK_BAR_BACKGROUND_SETTINGS_KEY).catch(() => undefined);
+                },
+              },
+              {
+                text: '已完成',
+                onPress: () => {
+                  setBackgroundSettingsConfirmed(true);
+                  void AsyncStorage.setItem(TASK_BAR_BACKGROUND_SETTINGS_KEY, '1').catch(() => undefined);
+                },
+              },
+            ],
+          );
+        }
         handleActive(pendingPermissionRef.current !== null && pendingPermissionLeftAppRef.current);
       }
     });
@@ -541,7 +582,7 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
       clearInterval(modePoll);
       subscription.remove();
     };
-  }, [applyModes, clearPendingPermission, flushCompletions, persistModes, ready, refreshPermissions, showMissingPermissionReminder, shutdown, sync, token, userId]);
+  }, [Alert, applyModes, clearPendingPermission, flushCompletions, persistModes, ready, refreshPermissions, showMissingPermissionReminder, shutdown, sync, token, userId]);
 
   const setDesktopMode = useCallback(async (next: boolean) => {
     if (!taskBarNativeAvailable || userId == null) return false;
@@ -712,6 +753,7 @@ export function useTaskBar({ token, userId, events, todos, groupEvents, groupTod
     usageAccess,
     notificationsAllowed,
     batteryOptimizationIgnored,
+    backgroundSettingsConfirmed,
     lockScreenHideTitles,
     itemCount: summary.total,
     summary,

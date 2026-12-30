@@ -17,6 +17,7 @@ type Props = {
   usageAccess: boolean;
   notificationsAllowed: boolean;
   batteryOptimizationIgnored: boolean;
+  backgroundSettingsConfirmed: boolean;
   lockScreenHideTitles: boolean;
   pendingCount: number;
   onToggleDesktop: (value: boolean) => Promise<boolean>;
@@ -193,17 +194,18 @@ export function TaskBarSettingsScreen(props: Props) {
         <PermissionRow
           label="电池优化"
           granted={props.batteryOptimizationIgnored}
-          grantedLabel="不限制"
+          grantedLabel="已成功"
           actionLabel="去设置"
           onPress={handleBatteryOptimization}
-          accessibilityLabel={props.batteryOptimizationIgnored ? '电池优化已设为不限制，打开系统设置' : '去设置电池优化'}
+          accessibilityLabel={props.batteryOptimizationIgnored ? '电池优化已成功，打开系统设置' : '去设置电池优化'}
         />
         <PermissionRow
           label="本机后台设置"
-          granted={false}
+          granted={props.backgroundSettingsConfirmed}
+          grantedLabel="已成功"
           actionLabel="去设置"
           onPress={handleBackgroundSettings}
-          accessibilityLabel="打开本机后台设置"
+          accessibilityLabel={props.backgroundSettingsConfirmed ? '本机后台设置已成功，打开系统设置' : '去设置本机后台设置'}
           last
         />
       </View>

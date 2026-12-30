@@ -1,6 +1,8 @@
 export type RecognitionPrefill = {
   title?: string;
   time?: string;
+  start_time?: string;
+  end_time?: string;
   notes?: string;
 };
 
@@ -20,11 +22,15 @@ export function pickRecognitionPrefill(items: readonly RecognitionPrefill[]): Re
   for (const item of items) {
     const title = typeof item.title === 'string' ? item.title.trim() : '';
     const time = validRecognitionTime(item.time) ?? '';
+    const startTime = validRecognitionTime(item.start_time) ?? '';
+    const endTime = validRecognitionTime(item.end_time) ?? '';
     const notes = typeof item.notes === 'string' ? item.notes.trim() : '';
-    if (title || time || notes) {
+    if (title || time || startTime || endTime || notes) {
       const draft: RecognitionPrefill = {};
       if (title) draft.title = title;
       if (time) draft.time = time;
+      if (startTime) draft.start_time = startTime;
+      if (endTime) draft.end_time = endTime;
       if (notes) draft.notes = notes;
       return draft;
     }

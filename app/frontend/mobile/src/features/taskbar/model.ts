@@ -57,6 +57,17 @@ function normalizeGroupName(value: string | null | undefined): string | undefine
   return name ? name.slice(0, 100) : undefined;
 }
 
+function isVisibleGroupItem(
+  item: Pick<GroupEventItem, 'in_audience' | 'can_manage' | 'publisher_id'>,
+  currentUserId: number | null,
+): boolean {
+  // 服务端只会返回当前用户可见的群事项；in_audience 对发布者和管理员会是 false，
+  // 不能单独作为可见性条件，否则自己发布的群日程/群待办会被任务条误排除。
+  return item.in_audience
+    || item.can_manage
+    || (currentUserId != null && item.publisher_id === currentUserId);
+}
+
 /**
  * 统一任务条的输入。
  *
@@ -66,7 +77,7 @@ function normalizeGroupName(value: string | null | undefined): string | undefine
  * - 逾期待办继续留在「紧急」并由原生端标注逾期，不静默丢弃。
  * - 没有截止时间的待办都不进任务条，任务条只呈现能排出先后的事。
  * - 重复日程取“当前时间之后的下一次发生”，而不是原始 start_at。
- * - 群事项只展示分配给当前用户且尚未完成的内容，不展示自己发布或仅作为管理者可见的内容。
+ * - 群事项展示当前用户可见（接收对象、发布者或管理员）且尚未完成/尚未开始的内容。
  */
 export function buildTaskBarPayload({
   events,
@@ -112,8 +123,7 @@ export function buildTaskBarPayload({
   // 服务端会把重复日程展开成多次 occurrence；任务条只展示每个日程的下一次发生。
   const nextGroupEvents = new Map<number, { at: number; event: GroupEventItem }>();
   for (const event of groupEvents) {
-    if (!event.in_audience) continue;
-    if (currentUserId != null && event.publisher_id === currentUserId) continue;
+    if (!isVisibleGroupItem(event, currentUserId)) continue;
     const at = validTime(event.start_at ?? event.end_at);
     if (at === null || at < now) continue;
     const current = nextGroupEvents.get(event.id);
@@ -134,8 +144,7 @@ export function buildTaskBarPayload({
   }
 
   for (const todo of groupTodos) {
-    if (!todo.in_audience) continue;
-    if (currentUserId != null && todo.publisher_id === currentUserId) continue;
+    if (!isVisibleGroupItem(todo, currentUserId)) continue;
     if (todo.completed) continue;
     const at = validTime(todo.due_at);
     if (at === null) continue;

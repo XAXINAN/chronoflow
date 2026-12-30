@@ -174,6 +174,8 @@ export function parseWidgetPendingActions(raw: string): number[] {
 
 export interface ShareNativeModule {
   consumePending(): Promise<string | null>;
+  saveImageToGallery?(path: string, fileName: string, mimeType: string): Promise<boolean>;
+  shareImage?(path: string, mimeType: string, fileName: string): Promise<boolean>;
 }
 
 export const SHARE_READY_EVENT = 'ChronoflowShareReady';

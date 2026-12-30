@@ -170,6 +170,7 @@ export function ProfileContent({
         usageAccess={taskBar.usageAccess}
         notificationsAllowed={taskBar.notificationsAllowed}
         batteryOptimizationIgnored={taskBar.batteryOptimizationIgnored}
+        backgroundSettingsConfirmed={taskBar.backgroundSettingsConfirmed}
         lockScreenHideTitles={taskBar.lockScreenHideTitles}
         pendingCount={taskBar.pendingCount}
         onToggleDesktop={taskBar.setDesktopEnabled}
